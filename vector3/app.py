@@ -1,0 +1,67 @@
+"""Starts the app:  .venv/bin/python -m vector3.app"""
+import fcntl
+import signal
+import sys
+from pathlib import Path
+
+from PySide6.QtCore import QTimer
+from PySide6.QtWidgets import QApplication, QMessageBox
+
+from .window import MainWindow
+from .worker import PrinterWorker
+
+LOGS = Path(__file__).resolve().parents[1] / "logs"
+
+
+def lock_file():
+    # One per person, not per copy of the code: there is only one printer.
+    return Path.home() / "Library" / "Application Support" / "Vector 3" / "app.lock"
+
+
+def only_copy(path):
+    """An open file to hold on to, or None if the app is already running.
+
+    The Mac releases the lock by itself when the app ends, even in a crash.
+    """
+    path.parent.mkdir(parents=True, exist_ok=True)
+    held = open(path, "w")
+    try:
+        fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        held.close()
+        return None
+    return held
+
+
+def say_already_running():
+    QMessageBox.warning(None, "Vector 3", "Vector 3 is already open. Use the window that is "
+                        "already there: two copies must not control one printer.")
+
+
+def main():
+    app = QApplication.instance() or QApplication(sys.argv[:1])
+    app.setApplicationName("Vector 3")
+    lock = only_copy(lock_file())
+    if lock is None:
+        say_already_running()
+        return 1
+    worker = PrinterWorker(log_dir=LOGS)
+    window = MainWindow(worker)
+    # Ctrl+C and "kill" close the window the safe way too. Python only notices
+    # them while it is running, hence the timer.
+    for each in (signal.SIGINT, signal.SIGTERM):
+        signal.signal(each, lambda *_: window.close())
+    wake = QTimer(interval=200)
+    wake.timeout.connect(lambda: None)
+    wake.start()
+    try:
+        window.show()
+        return app.exec()
+    finally:
+        worker.finish()                 # heaters off first, if closing did not do it
+        window.connection.close_port()
+        del lock                        # held until here
+
+
+if __name__ == "__main__":
+    sys.exit(main())
