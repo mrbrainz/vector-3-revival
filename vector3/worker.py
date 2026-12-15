@@ -13,8 +13,9 @@ from dataclasses import dataclass
 from PySide6.QtCore import QObject, Signal
 
 from . import link as L
+from . import ports
 from .gate import Refused
-from .safety import Supervisor
+from .safety import Stopped, Supervisor
 
 # What the printer says about once a second while it waits to reach a temperature.
 PROGRESS = re.compile(r"T:\s*(-?\d+)(?:\s+B:\s*(-?\d+))?")
@@ -26,6 +27,7 @@ class Reading:
     bed: int | None             # None: no new bed reading this time
     nozzle_target: float
     bed_target: float
+    homed: bool
 
 
 def in_plain_words(problem):
@@ -38,7 +40,12 @@ def in_plain_words(problem):
     return f"Something went wrong in the app: {problem!r}"
 
 
+class Abandoned(L.CannotConnect):
+    """Stop or closing cut the connecting short."""
+
+
 class PrinterWorker(QObject):
+    CONNECTING = "Connecting"
     state_changed = Signal(str)         # one of the states in link.py
     reading = Signal(object)            # Reading
     busy_changed = Signal(str)          # what it is doing, "" when idle
@@ -56,7 +63,9 @@ class PrinterWorker(QObject):
                                      guard_args=guard_args)
         self.link = link
         self._open = False              # connected at some point and not closed since
-        self._connecting = False
+        self._abandon = False           # give up on connecting
+        self._stop_thread = None
+        self._stop_wanted = None        # the reason, while one is still to be done
         self._bed_trusted = False
         self._close_thread = None
         self._news = threading.Condition()      # guards the four below
@@ -96,17 +105,22 @@ class PrinterWorker(QObject):
         return self.submit(lambda printer: printer.link.ask(command, timeout), doing)
 
     def connect_to(self, port):
-        return self.submit(lambda _: self._connect(port), "Connecting")
+        return self.submit(lambda _: self._connect(port), self.CONNECTING)
 
     def choose_material(self, name):
         return self.submit(lambda _: self._choose(name), "Changing material")
 
     def stop_printer(self, reason="Stopped by you."):
-        """Heaters off now, ahead of everything else. Ends with `stopped`."""
+        """Heaters off now, whatever is going on. Ends with `stopped`.
+
+        Pressing again while a stop is running adds at most one more.
+        """
         with self._news:
             self._drop_jobs()
-        threading.Thread(target=self.supervisor.stop, args=(reason,),
-                         name="stop", daemon=True).start()
+            self._stop_wanted = reason
+            if self._stop_thread is None:
+                self._stop_thread = threading.Thread(target=self._stop, name="stop", daemon=True)
+                self._stop_thread.start()
 
     def carry_on(self):
         """After a stop: the person has seen why and wants to continue."""
@@ -123,9 +137,12 @@ class PrinterWorker(QObject):
         with self._news:
             self._closing = True
             self._drop_jobs()
-        if not self._close_in_progress():
+        if not self.close_in_progress():
             self._close_thread = threading.Thread(target=self._close, name="closing", daemon=True)
             self._close_thread.start()
+
+    def close_in_progress(self):
+        return self._close_thread is not None and self._close_thread.is_alive()
 
     def stay_open(self):
         """The app is not closing after all: accept work again."""
@@ -139,7 +156,7 @@ class PrinterWorker(QObject):
             self._ending = True
             self._drop_jobs()
             self._news.notify_all()
-        if self._open and not self._close_in_progress():
+        if self._open and not self.close_in_progress():
             self.supervisor.close()     # not the usual way out: heaters off first
             self._open = False
         self.link.disconnect()          # also ends any wait for a reply
@@ -163,7 +180,7 @@ class PrinterWorker(QObject):
             result = work(self.supervisor)
         except Exception as problem:    # the worker must survive anything
             failure = problem
-            if not (self._closing or self._ending):
+            if not (self._closing or self._ending or isinstance(problem, Abandoned)):
                 self._tell(self.problem, in_plain_words(problem))
         with self._news:
             self._doing = ""
@@ -179,17 +196,22 @@ class PrinterWorker(QObject):
             raise L.CannotConnect("Already connected.")
         if self.retrying:
             raise L.CannotConnect("The app is already trying to reach the printer.")
-        self._connecting = True
+        if ports.is_real(port):
+            ports.check_may_connect(port)
         try:
             if self._open:              # the cable came out: end the old watch first
                 self.supervisor.close()
                 self._open = False
+            if self._abandon:
+                raise Abandoned("Stopped before connecting.")
             self._bed_trusted = False
             self.supervisor.port = port
             self.supervisor.connect()
             self._open = True
-        finally:
-            self._connecting = False
+        except L.LinkError as problem:
+            if self._abandon:
+                raise Abandoned("Stopped while connecting.") from problem
+            raise
         self._tell(self.state_changed, self.link.state)
 
     def _choose(self, name):
@@ -198,14 +220,53 @@ class PrinterWorker(QObject):
         finally:
             self._tell_material()
 
-    # ---- closing thread --------------------------------------------------
+    # ---- stopping and closing threads -------------------------------------
+    def _abandon_connecting(self):
+        """If the app is busy connecting, end that now. The start-up is long."""
+        self._abandon = True
+        try:
+            while self._doing == self.CONNECTING:
+                if self.link.state == L.STARTING:
+                    self.link.disconnect()
+                with self._news:
+                    self._news.wait_for(lambda: self._doing != self.CONNECTING, 0.1)
+        finally:
+            self._abandon = False
+
+    def _stop(self):
+        while True:
+            with self._news:
+                reason, self._stop_wanted = self._stop_wanted, None
+                if reason is None:
+                    self._stop_thread = None
+                    return
+            try:
+                self._stop_once(reason)
+            except Exception as problem:
+                self._tell(self.problem, f"{in_plain_words(problem)} If the printer is hot or "
+                           "moving, switch it off at its power switch.")
+
+    def _stop_once(self, reason):
+        if self.close_in_progress():
+            return                      # already turning the heaters off
+        connecting = self._doing == self.CONNECTING
+        if connecting:
+            self._tell(self.stopping, reason)
+            self._abandon_connecting()
+        if self._open:
+            self.supervisor.stop(reason)
+        elif self.supervisor.danger:    # a failed close: try again, and stay disconnected
+            self.supervisor.close()
+        elif connecting:
+            self._tell(self.stopped, Stopped(reason, True, "never on"))
+        else:
+            self._tell(self.problem, "The app is not connected, so it has nothing to stop. If the "
+                       "printer is hot or moving, switch it off at its power switch.")
+
     def _close(self):
         warning = ""
         try:
-            if self._connecting:        # no need to sit through the start-up
-                self.link.disconnect()
-                with self._news:
-                    self._news.wait_for(lambda: not self._doing)
+            self._abandon_connecting()
             if self._open or self.supervisor.danger:
                 result = self.supervisor.close()
                 self._open = False
@@ -214,9 +275,6 @@ class PrinterWorker(QObject):
         except Exception as problem:
             warning = in_plain_words(problem)
         self._tell(self.closed, warning)
-
-    def _close_in_progress(self):
-        return self._close_thread is not None and self._close_thread.is_alive()
 
     # ---- called by the supervisor and link, from any thread --------------
     def _event(self, kind, detail):
@@ -238,7 +296,8 @@ class PrinterWorker(QObject):
     # ---- inside ----------------------------------------------------------
     def _tell_reading(self, nozzle, bed):
         state = self.link.gate.state
-        self._tell(self.reading, Reading(nozzle, bed, state.nozzle_target, state.bed_target))
+        self._tell(self.reading, Reading(nozzle, bed, state.nozzle_target, state.bed_target,
+                                         homed=state.homed >= set("XYZ")))
 
     def _tell_material(self):
         chosen = self.link.gate.material

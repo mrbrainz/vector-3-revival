@@ -1,0 +1,43 @@
+"""Helpers for testing the app window. The fixtures are in conftest.py."""
+import time
+
+from PySide6.QtCore import QEventLoop
+from PySide6.QtWidgets import QApplication
+
+
+def run_until(check, limit=8):
+    """Let the window run until check() is true."""
+    end = time.monotonic() + limit
+    while True:
+        QApplication.processEvents(QEventLoop.ProcessEventsFlag.AllEvents, 10)
+        if check():
+            return
+        assert time.monotonic() < end, "timed out"
+        time.sleep(0.002)
+
+
+def printer(window):
+    return window.connection.port.printer
+
+
+def heat(window, *commands):
+    for command in commands:
+        done = window.worker.ask(command)
+        run_until(done.done)
+        done.result()
+
+
+def slow_heat(window):
+    """Start an M109 that takes a few seconds. The printer is deaf until it ends."""
+    window.connection.port.speed = 10
+
+    def work(supervisor):
+        supervisor.expect_busy(60)
+        return supervisor.link.ask("M109 S190", timeout=60)
+    done = window.worker.submit(work, doing="Heating the nozzle")
+    run_until(lambda: printer(window).nozzle.target == 190)
+    return done
+
+
+def asked(window):
+    return window._question is not None and window._question.isVisible()

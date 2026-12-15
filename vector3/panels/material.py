@@ -33,3 +33,6 @@ class MaterialPanel(QGroupBox):
     def _show_busy(self, doing):
         for name, button in self.buttons.items():
             button.setEnabled(not doing and self._worker.limits.materials[name].unlocked)
+
+
+PANEL, ORDER = MaterialPanel, 20

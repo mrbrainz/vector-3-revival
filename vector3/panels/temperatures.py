@@ -33,7 +33,8 @@ class Temperature(QWidget):
     def show_reading(self, degrees, target):
         if degrees is not None:
             self._read_at = time.monotonic()
-            self.value.setText(f"{degrees} °C")
+            # 0 means the sensor is not being read: the Printer area explains it.
+            self.value.setText(f"{degrees} °C" if degrees >= 5 else "No reading")
         self.target.setText(f"Heating to {target:g} °C" if target > 0 else "Heater off")
         self.show_age()
 
@@ -72,3 +73,6 @@ class TemperaturesPanel(QGroupBox):
     def _tick(self):
         self.nozzle.show_age()
         self.bed.show_age()
+
+
+PANEL, ORDER = TemperaturesPanel, 10
