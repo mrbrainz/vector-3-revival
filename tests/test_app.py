@@ -49,6 +49,8 @@ def window(tmp_path):
     if worker._close_thread:
         worker._close_thread.join(20)
         assert not worker._close_thread.is_alive()
+    if made.connection.port:                    # a failed heat-off leaves its guard trying
+        subprocess.run(["pkill", "-KILL", "-f", f"guard.py {made.connection.port.path}"])
     made.connection.close_port()
     assert not worker._thread.is_alive()
 
