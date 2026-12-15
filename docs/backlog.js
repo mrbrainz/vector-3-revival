@@ -32,58 +32,28 @@ window.BACKLOG = {
    "name": "Later"
   }
  ],
- "completed_ids": [],
+ "completed_ids": [
+  "B01",
+  "B02"
+ ],
  "activities": [
-  {
-   "id": "B01",
-   "order": 1,
-   "phase": "A1",
-   "size": "S",
-   "status": "Ready",
-   "depends": [],
-   "read": [
-    "CONTEXT.md",
-    "../vector-3/vector3/NOTES.md",
-    "../vector-3/vector3/PRINTING_CHECKLIST.md"
-   ],
-   "title": "Bring over the printer scripts, profile and notes",
-   "description": "Copy the v3_*.py scripts, PrusaSlicer profile, NOTES.md and PRINTING_CHECKLIST.md into this repo. Leave out venvs, logs, photos, ref/ and the manual PDF (other people's work or bulk). Scan for personal details first. Choose which copy is the live one, so the notes do not split in two.",
-   "done_when": "Files are in the repo, the old folder points here, and the README says how to set up Python."
-  },
-  {
-   "id": "B02",
-   "order": 2,
-   "phase": "A1",
-   "size": "M",
-   "status": "Backlog",
-   "depends": [
-    "B01"
-   ],
-   "read": [
-    "CONTEXT.md",
-    "../vector-3/vector3/v3_heat.py",
-    "../vector-3/vector3/v3_session.py"
-   ],
-   "title": "Build a pretend printer for testing",
-   "description": "A fake serial printer that copies the real one: reset and start banner on every connect, slow heating with overshoot, the B:2 first reading, silence while the hood is up then running what was queued, EC:1, G28 and end switches, M109/M190 blocking, resend requests and dropped connections.",
-   "done_when": "Automated tests can trigger each behaviour on demand, with no printer attached."
-  },
   {
    "id": "B03",
    "order": 3,
    "phase": "A2",
    "size": "M",
-   "status": "Backlog",
+   "status": "Ready",
    "depends": [
     "B02"
    ],
    "read": [
     "CONTEXT.md",
-    "../vector-3/vector3/v3_session.py"
+    "printer/v3_session.py"
    ],
    "title": "Connect to the printer through Printrun",
    "description": "Wrap Printrun's printcore in one class that owns the port: connect, wait for start, read temperatures, send, log every command and reply, disconnect. Pin the Printrun version. Check what printcore sends by itself when connecting, and whether this firmware accepts its line numbers and checksums.",
-   "done_when": "Connects to the pretend printer, survives a reset and a dropped cable, and the log shows every byte sent."
+   "done_when": "Connects to the pretend printer, survives a reset and a dropped cable, and the log shows every byte sent.",
+   "note": "Error replies end in \"Hotendok\", so a reader waiting for a line starting with \"ok\" hangs. G0/G1 reply \"ok\" before moving. The published firmware rejects damaged lines with \"Error: ...\" plus Resend, which must not be treated as a printer fault."
   },
   {
    "id": "B04",
@@ -96,12 +66,13 @@ window.BACKLOG = {
    ],
    "read": [
     "CONTEXT.md",
-    "../vector-3/vector3/v3_send.py",
-    "../vector-3/vector3/v3_heat.py"
+    "printer/v3_send.py",
+    "printer/v3_heat.py"
    ],
    "title": "Put one safety gate in front of every command",
    "description": "Everything sent, including print files, passes one check: temperature limits, a list of allowed commands, movement limits, and no heating or moves towards the nozzle before homing. Limits live in one config file.",
-   "done_when": "Tests prove over-limit heat, flashing or saving commands and unhomed moves towards the nozzle are refused from every route."
+   "done_when": "Tests prove over-limit heat, flashing or saving commands and unhomed moves towards the nozzle are refused from every route.",
+   "note": "Per the published firmware, a comment-only line makes the printer ignore everything until reset, and a colon inside a comment starts a new command. Strip all comments and blank lines, and refuse colons."
   },
   {
    "id": "B05",
@@ -115,11 +86,12 @@ window.BACKLOG = {
    ],
    "read": [
     "CONTEXT.md",
-    "../vector-3/vector3/v3_heat.py"
+    "printer/v3_heat.py"
    ],
    "title": "Stop button and heater watchdog",
    "description": "Stop must turn heaters and motors off even while the printer is busy with M109, M190 or G28, which block new commands. Heat with M104/M140 and wait in the app instead. Try reopening the port, which resets the board, as a fallback. Cut heat on overshoot, no temperature rise, sensor dropout, error codes or lost replies. Cover the app crashing with heaters on.",
-   "done_when": "Every fault on the pretend printer ends with heaters off or a clear \"switch off at the power switch\" warning. The time Stop takes is measured."
+   "done_when": "Every fault on the pretend printer ends with heaters off or a clear \"switch off at the power switch\" warning. The time Stop takes is measured.",
+   "note": "M109, M190 and G28 read nothing until finished. After a nozzle error, M104 blocks like M109. If the app dies, heaters stay on until something reopens the port, so the watchdog needs to be a separate process."
   },
   {
    "id": "B06",
@@ -198,7 +170,7 @@ window.BACKLOG = {
    ],
    "read": [
     "CONTEXT.md",
-    "../vector-3/vector3/NOTES.md"
+    "printer/NOTES.md"
    ],
    "title": "Guided paper test",
    "description": "Walk through the front-left, front-right, back-middle and centre points in small steps with Loose, Drags and Stuck buttons. Save the measured true height and update the slicer start code (G92 Z134.1 today). Warn that files sliced earlier hold the old height.",
@@ -215,7 +187,7 @@ window.BACKLOG = {
    ],
    "read": [
     "CONTEXT.md",
-    "../vector-3/vector3/PRINTING_CHECKLIST.md"
+    "printer/PRINTING_CHECKLIST.md"
    ],
    "title": "Guided filament loading and unloading",
    "description": "Heat to 190, feed 5 mm at a time with a \"Is plastic coming out?\" check, then heat off. Unload reverses it. Block feeding below a safe nozzle temperature. Poor flow means stop, not more heat. Filament goes through the lid guide with about 50 mm showing.",
@@ -232,7 +204,7 @@ window.BACKLOG = {
    ],
    "read": [
     "CONTEXT.md",
-    "../vector-3/vector3/vector3_prusaslicer_draft.ini"
+    "printer/vector3_prusaslicer_draft.ini"
    ],
    "title": "Check a print file before printing",
    "description": "Read the G-code and show temperatures, size, time and filament. Refuse anything over the limits, off the bed or with unknown commands. Warn on an outdated G92 height, the old F350 start move, a missing 5 mm clear-off at the end, or no brim.",
@@ -288,7 +260,8 @@ window.BACKLOG = {
    ],
    "title": "Tape the bed and redo the paper test",
    "description": "Cover the bed with masking tape as the manual says (flat strips, no overlaps), then run the guided paper test and save the new height. Re-slice the cube with it.",
-   "done_when": "All four points drag evenly, the new height is saved and the cube file uses it."
+   "done_when": "All four points drag evenly, the new height is saved and the cube file uses it.",
+   "note": "When re-slicing, lower Z slowly before the first X/Y move in the start code: the published firmware caps every move at Z130, so from Z134.1 the first X/Y move may raise the bed about 4 mm at full Z speed."
   },
   {
    "id": "B16",
@@ -334,7 +307,7 @@ window.BACKLOG = {
    "depends": [],
    "read": [
     "CONTEXT.md",
-    "../vector-3/vector3/NOTES.md"
+    "printer/NOTES.md"
    ],
    "title": "Fix the Z jump at the low sticky spot",
    "description": "The bed still jumps at one low height on the way up. Find whether it is the rod, a guide or something catching. A jump during a print would ruin the height.",
@@ -367,7 +340,7 @@ window.BACKLOG = {
    ],
    "read": [
     "CONTEXT.md",
-    "../vector-3/vector3/NOTES.md"
+    "printer/NOTES.md"
    ],
    "title": "Decide whether to go hotter, and try ABS",
    "description": "Owner decision. The manual allows ABS at 240-260 C nozzle and 90-100 C bed; we have only tested to 198 C. The published firmware has its heater watch switched off, so the app watchdog matters. Needs a leak check, fume ventilation and small supervised steps.",

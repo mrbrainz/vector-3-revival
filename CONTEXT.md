@@ -5,6 +5,8 @@ Browser control page, running locally on a Mac, for an Eaglemoss Vector 3 3D pri
 ## Layout
 - `docs/backlog.js` — every to-do, as tickets. Board: `docs/backlog.html`.
 - `tools/backlog.mjs` — backlog CLI (Node, no deps).
+- `vector3/fake_printer.py` — pretend printer. Tests: `.venv/bin/python -m pytest -q`.
+- `printer/` — live notes, checklist, slicer profile and the earlier `v3_*.py` scripts. The scripts talk to the REAL printer and some connect even with `--help`: do not run them casually.
 
 ## Rules
 - Every to-do lives in `docs/backlog.js`, nowhere else (not in code comments or this file). New work = new ticket.
@@ -28,7 +30,7 @@ Browser control page, running locally on a Mac, for an Eaglemoss Vector 3 3D pri
 - Firmware turns the nozzle fan on at boot (`M107` stops it). The heatsink fan is always on.
 - The first one or two `M105` replies after a reset show `B:2`: ignore them. `EC:1, Hotend` means the nozzle sensor is unplugged.
 - Untested so far: feed motor, loading filament, a full print. The SD card fails at boot, so prints go over USB.
-- Earlier scripts and the full command log: `../vector-3/vector3/` (`NOTES.md` is long: grep it).
+- Every command ever sent to the printer is logged in `printer/NOTES.md`. It is long: grep it. Raw logs, photos and the published firmware (`ref/`) are in `../vector-3/vector3/`.
 
 ## Working lean with tokens
 - Read only what the ticket needs: its `read` refs and the files you'll change. No exploratory sweeps of the repo.
@@ -41,4 +43,4 @@ Browser control page, running locally on a Mac, for an Eaglemoss Vector 3 3D pri
 - Ticket `note`s: 1–3 sentences (what changed, how verified, limits). No narration.
 
 ## Status (max 3 lines; replace, never append)
-- Planning: backlog written, no app code yet. Next: B01, then the fake printer (B02).
+- Pretend printer done and tested (B02). Nothing here has been used with the real printer yet. Next: B03, connecting through Printrun.
