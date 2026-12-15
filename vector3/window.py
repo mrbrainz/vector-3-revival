@@ -44,7 +44,8 @@ class MainWindow(QMainWindow):
         self.worker = worker
         self.safe_to_close = False      # heaters confirmed off, or the owner chose to
         self._closing = False
-        self._question = None
+        self._question = None           # about heaters that may still be on
+        self._print_question = None     # about ending a print
 
         self.danger = Banner("#b3261e")
         self.halted = Banner("#9a5b00", "Carry on")
@@ -98,6 +99,7 @@ class MainWindow(QMainWindow):
         worker.stopped.connect(self._stopped)
         worker.restarted.connect(self._halt)
         worker.closed.connect(self._printer_closed)
+        self.printing.print_ended.connect(self._print_ended)
 
     # ---- closing ---------------------------------------------------------
     def closeEvent(self, event):
@@ -107,11 +109,51 @@ class MainWindow(QMainWindow):
         event.ignore()
         if self._closing:
             return
+        if self.printing.running:
+            self._ask_about_print()
+        else:
+            self.close_without_asking()
+
+    def close_without_asking(self):
+        """Heaters off, then close. For signals: nobody may be there to answer."""
+        if self._closing:
+            return
         self._closing = True
+        if self._print_question is not None:
+            self._print_question.hide()
         self.halted.hide()
         self.notice.say("Turning the heaters off before closing. This can take half a minute.")
         self._patience.start()
         self.worker.close_printer()
+
+    def _ask_about_print(self):
+        """The print carries on until this is answered, and Stop stays within reach."""
+        if self._print_question is None:
+            box = self._print_question = QMessageBox(self)
+            box.setWindowModality(Qt.WindowModality.NonModal)
+            box.setIcon(QMessageBox.Icon.Warning)
+            box.setWindowTitle("A print is going on")
+            box.setText("Closing the app ends the print.")
+            box.setInformativeText("It cannot be continued afterwards. The heaters are turned off first.")
+            self.keep_printing = box.addButton("Keep printing", QMessageBox.ButtonRole.RejectRole)
+            self.end_print = box.addButton("End the print and close",
+                                           QMessageBox.ButtonRole.DestructiveRole)
+            box.setDefaultButton(self.keep_printing)
+            box.setEscapeButton(self.keep_printing)
+            box.buttonClicked.connect(self._answered_about_print)
+        self._print_question.show()
+        self._print_question.raise_()
+        self._print_question.activateWindow()
+
+    def _answered_about_print(self, button):
+        if button is self.end_print:
+            self.close_without_asking()
+
+    def _print_ended(self):
+        """Stay open: closing now could hide how the print went."""
+        if self._print_question is not None and self._print_question.isVisible():
+            self._print_question.hide()
+            self.notice.say("The print has ended, so the app stayed open. You can close it now.")
 
     def _printer_closed(self, warning):
         """Also arrives late, after the owner chose to keep the window open."""

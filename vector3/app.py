@@ -60,10 +60,10 @@ def main():
         say_bad_height(problem)
         return 1
     window = MainWindow(worker)
-    # Ctrl+C and "kill" close the window the safe way too. Python only notices
-    # them while it is running, hence the timer.
+    # Ctrl+C and "kill" close the window the safe way too, and never ask. Python only
+    # notices them while it is running, hence the timer.
     for each in (signal.SIGINT, signal.SIGTERM):
-        signal.signal(each, lambda *_: window.close())
+        signal.signal(each, lambda *_: window.close_without_asking())
     wake = QTimer(interval=200)
     wake.timeout.connect(lambda: None)
     wake.start()

@@ -363,10 +363,10 @@ def test_controls_come_back_however_it_ends(ready, monkeypatch, job, way):
             run_until(lambda: window.halted.isVisible() and not window.danger.isVisible(), limit=30)
             window.halted.button.click()
     elif way == "close, then keep open":
-        window._patience.setInterval(100)       # asks at once
+        window._patience.setInterval(100)       # says at once that it is slow
         real = worker.supervisor.close
         monkeypatch.setattr(worker.supervisor, "close", lambda: (time.sleep(0.5), real())[1])
-        window.close()
+        window.close_without_asking()
         run_until(lambda: asked(window))
         window.keep_open.click()
         run_until(lambda: not worker.close_in_progress(), limit=20)
