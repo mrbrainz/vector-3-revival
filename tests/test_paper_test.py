@@ -1,0 +1,386 @@
+"""The guided paper test: the steps on their own, then whole runs in the window."""
+import random
+import threading
+import time
+
+import pytest
+from app_helpers import heat, printer, run_until
+from test_bed_height import files  # noqa: F401  (temporary copies of everything saved)
+
+from vector3 import bed_height, fake_printer, paper_test, ports
+from vector3 import link as L
+from vector3.gate import Limits
+from vector3.paper_test import (BIGGEST_STEP, DRAGS, LOOSE, MOST_SHEETS, PENCIL, POINTS, STUCK, GiveUp,
+                                PointSearch, Result)
+
+
+# ---- the steps -------------------------------------------------------------
+def feel(clear, sheets):
+    """What a person would say. `clear` is the gap less one sheet of paper."""
+    room = clear - (sheets - 1) * 0.1
+    return DRAGS if abs(room) <= 0.051 else LOOSE if room > 0 else STUCK
+
+
+@pytest.mark.parametrize("start", [2.0, 2.5, 5.0])
+def test_finds_any_height_in_small_steps(start):
+    """`true` is where one sheet drags, against where the app expects it (0)."""
+    for hundredths in range(-40, 450, 3):
+        true = hundredths / 100
+        search, answers = PointSearch(start, 0.0, 0.0), 0
+        while search.found is None:
+            before = search.gap
+            search.answer(feel(before - true, search.sheets))
+            assert before - search.gap <= BIGGEST_STEP + 1e-6
+            assert search.gap >= 0
+            # Once above the paper, no step goes far past it.
+            assert search.gap >= true - BIGGEST_STEP or before < true - BIGGEST_STEP
+            answers += 1
+            assert answers < 25
+        assert search.found == pytest.approx(true, abs=0.11)
+
+
+def test_gives_up_when_the_bed_is_far_too_low_or_stuck():
+    for true, words in ((-0.8, "sheets are loose"), (30, "still stuck")):
+        search = PointSearch(2.0, 0.0, 0.0)
+        with pytest.raises(GiveUp, match=words):
+            for _ in range(40):
+                search.answer(feel(search.gap - true, search.sheets))
+        assert search.sheets <= MOST_SHEETS and search.gap >= 0
+
+
+def test_random_answers_never_make_a_big_step():
+    dice = random.Random(1)
+    for _ in range(3000):
+        search = PointSearch(dice.choice((2.0, 5.0)), dice.choice((0.0, 0.3, 1.2)), 0.0)
+        for _ in range(60):
+            before, stuck = search.gap, search._stuck
+            word = dice.choice((LOOSE, LOOSE, STUCK))
+            try:
+                search.answer(word)
+            except GiveUp:
+                break
+            assert search.gap >= max(0, before - BIGGEST_STEP) - 1e-6
+            if word == LOOSE and stuck is not None and stuck < before:
+                assert search.gap > stuck           # never back up to where it stuck
+            if search.found is not None:
+                break
+
+
+# ---- whole runs ------------------------------------------------------------
+TILT = (0.0, 0.05, -0.05, -0.1)     # mm further away, at each point
+
+
+class Person:
+    """Presses the buttons, going by where the pretend bed really is."""
+
+    def __init__(self, window, tilt=TILT):
+        self.window, self.panel, self.tilt = window, window.paper_test, tilt
+        self.lowest, self.answers = [99.0] * len(POINTS), 0
+
+    def settle(self):
+        worker = self.window.worker
+        run_until(lambda: not self.panel._moving and not worker._doing and not worker._jobs
+                  and not self.panel._doing, limit=30)
+
+    def press(self, name):
+        button = self.panel.buttons[name][1]
+        assert button.isVisible() and button.isEnabled(), name
+        button.click()
+        self.settle()
+
+    def clear(self):
+        return printer(self.window).actual["Z"] - 0.1 + self.tilt[self.panel._run.point]
+
+    def step(self):
+        self.answers += 1
+        if self.panel.page == "pencil":
+            self.press("pencil_fits" if self.clear() + 0.1 >= PENCIL else "pencil_stuck")
+        else:
+            at = self.panel._run.point
+            self.lowest[at] = min(self.lowest[at], self.clear())
+            self.press({LOOSE: "loose", DRAGS: "drags", STUCK: "stuck"}[
+                feel(self.clear(), self.panel._run.sheets)])
+
+    def until(self, page):
+        while self.panel.page != page:
+            assert self.panel.running and self.answers < 90, self.panel.text.text()
+            self.step()
+
+    def run(self):
+        self.press("start")
+        self.until("review")
+        return self.panel._run.result
+
+
+@pytest.fixture
+def person(connected, files):  # noqa: F811
+    connected.connection.port.speed = 200
+    # The panel compares the profile with the gate, so show it the copies.
+    run_until(lambda: connected.paper_test.buttons["start"][1].isEnabled())
+    return Person(connected)
+
+
+@pytest.fixture
+def for_real(monkeypatch):
+    """The panel treats the pretend printer as the real one when saving."""
+    monkeypatch.setattr("vector3.panels.paper_test.ports.is_real", lambda port: True)
+
+
+def nothing_saved(files):  # noqa: F811
+    return (not bed_height.HEIGHT_FILE.exists() and not bed_height.PRACTICE.exists()
+            and bed_height.in_profile() == 134.1 and Limits().z_bottom == 134.1)
+
+
+def safe(window):
+    fake = printer(window)
+    return fake.nozzle.target == 0 and fake.bed.target == 0 and fake.bed_crash_mm == 0
+
+
+def test_full_run_saves_a_height_everywhere(person, files, for_real):  # noqa: F811
+    window, fake = person.window, printer(person.window)
+    result = person.run()
+    # One sheet drags 0.1 mm short of touching: 134.0, less the tilt.
+    assert result.heights == pytest.approx([134.0 + t for t in TILT], abs=0.06)
+    assert result.height == pytest.approx(133.97, abs=0.06)
+    assert nothing_saved(files)                     # shown first, saved only when agreed
+    text = window.paper_test.text.text()
+    assert "front left" in text and "134.10 mm" in text and "sliced before" in text
+    assert fake.actual["Z"] == fake_printer.BED_BOTTOM and not fake.motors_on
+    person.press("save")
+    limits = window.worker.limits
+    assert limits.z_bottom == Limits().z_bottom == bed_height.in_profile() == result.height
+    assert "still hold the old height" in window.paper_test.text.text()
+    assert "Import Config" in window.paper_test.text.text()
+    assert safe(window) and min(person.lowest) > -0.06
+    heated = [c for c in fake.executed if c[:4] in ("M104", "M109", "M140", "M190") and " S0" not in c]
+    assert not heated
+    # Bed moves near the nozzle are all slow.
+    assert all(c.endswith("F150") for c in fake.executed if c.startswith("G1 Z"))
+    # Moving again needs homing, and then uses the new height.
+    assert not window.bed.raise_.isEnabled()
+    window.bed.find.click()
+    person.settle()
+    assert window.worker.link.gate.state.offset[2] == pytest.approx(result.height - 120)
+
+
+def test_practice_is_kept_apart(person, files):  # noqa: F811
+    result = person.run()
+    assert "practice" in person.panel.text.text()
+    person.press("save")
+    assert "Practice finished" in person.panel.text.text()
+    assert (bed_height.PRACTICE / "measured_height.toml").exists()
+    assert not bed_height.HEIGHT_FILE.exists() and bed_height.in_profile() == 134.1
+    assert person.window.worker.limits.z_bottom == Limits().z_bottom == 134.1 != result.height
+
+
+def test_do_not_save(person, files):  # noqa: F811
+    person.run()
+    person.press("discard")
+    assert nothing_saved(files) and person.panel.page == "start"
+
+
+@pytest.mark.parametrize("bottom", [131.5, 133.0, 134.45])
+def test_wrong_remembered_height(person, files, for_real, monkeypatch, bottom):  # noqa: F811
+    """The bed is really 2.6 or 1.1 mm higher, or 0.35 mm lower, than remembered."""
+    monkeypatch.setattr(fake_printer, "BED_BOTTOM", bottom)
+    person.tilt = (0, 0, 0, 0)
+    result = person.run()
+    assert result.height == pytest.approx(bottom - 0.1, abs=0.06)
+    assert min(person.lowest) >= -BIGGEST_STEP
+    assert printer(person.window).bed_crash_mm <= BIGGEST_STEP - 0.1 + 0.01
+    person.press("save")
+    assert Limits().z_bottom == bed_height.in_profile() == result.height
+
+
+def test_bed_much_lower_is_never_saved(person, files, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(fake_printer, "BED_BOTTOM", 135.5)
+    person.tilt = (0, 0, 0, 0)
+    person.press("start")
+    with pytest.raises(AssertionError, match="sheets are loose"):
+        person.until("review")
+    person.settle()
+    assert nothing_saved(files) and safe(person.window)
+    assert printer(person.window).actual["Z"] == 135.5          # out of the way again
+
+
+def test_a_slip_on_the_way_up_is_caught(person, files):  # noqa: F811
+    """Slipping makes the bed seem lower. Homing before the last point shows it."""
+    person.tilt = (0, 0, 0, 0)
+    person.press("start")
+    printer(person.window).slip_z(0.4)
+    person.until("review")
+    result = person.panel._run.result
+    assert not result.can_save and not person.panel.buttons["save"][1].isEnabled()
+    assert "slipped" in person.panel.text.text() and safe(person.window)
+    job = person.window.worker.submit(lambda p: paper_test.save(p, result, True))
+    run_until(job.done)
+    assert job.exception() and nothing_saved(files)
+
+
+def test_repeated_and_queued_presses_count_once(person):
+    person.press("start")
+    person.press("pencil_fits")
+    window, loose = person.window, person.panel.buttons["loose"][1]
+    before = printer(window).actual["Z"]
+    window.connection.port.speed = 2
+    for _ in range(5):
+        loose.click()                   # disabled after the first
+        person.panel._loose()           # even if a press got past that
+    window.connection.port.speed = 200
+    person.settle()
+    assert before - printer(window).actual["Z"] == pytest.approx(BIGGEST_STEP)
+    # A job that was somehow sent twice finds the bed elsewhere, or asks again: one step each.
+    run = person.panel._run
+    jobs = [window.worker.submit(lambda p: run.pencil(p, True)) for _ in range(3)]
+    run_until(lambda: all(j.done() for j in jobs))
+    assert all(j.exception() for j in jobs)
+    assert before - printer(window).actual["Z"] == pytest.approx(BIGGEST_STEP)
+
+
+def test_hood_up_loses_no_answer_and_moves_nothing(person):
+    person.press("start")
+    person.press("pencil_fits")
+    fake, before = printer(person.window), printer(person.window).actual["Z"]
+    fake.hood_up()
+    person.panel.buttons["loose"][1].click()
+    person.settle()
+    assert "hood" in person.panel.status.text() and person.panel.page == "paper"
+    run_until(lambda: not person.panel.buttons["loose"][1].isEnabled())
+    fake.close_hood()
+    run_until(lambda: person.panel.buttons["loose"][1].isEnabled())
+    assert fake.actual["Z"] == before
+    person.press("loose")
+    assert before - fake.actual["Z"] == pytest.approx(BIGGEST_STEP)
+
+
+def test_moving_the_bed_elsewhere_ends_the_test(person, files):  # noqa: F811
+    person.press("start")
+    person.window.bed.lower.click()
+    person.settle()
+    person.press("pencil_fits")
+    assert "moved by something else" in person.panel.text.text() and not person.panel.running
+    assert nothing_saved(files) and safe(person.window)
+
+
+def test_heat_during_the_test_is_turned_off(person, files):  # noqa: F811
+    person.press("start")
+    heat(person.window, "M104 S190")
+    person.press("pencil_fits")
+    assert "heater" in person.panel.text.text() and not person.panel.running
+    assert safe(person.window) and nothing_saved(files)
+
+
+def test_will_not_start_while_hot(person):
+    heat(person.window, "M140 S50")
+    run_until(lambda: not person.panel.buttons["start"][1].isEnabled())
+    assert "heaters off" in person.panel.status.text()
+
+
+def test_end_the_test_puts_everything_away(person, files):  # noqa: F811
+    person.press("start")
+    person.press("pencil_fits")
+    person.panel.leave.click()
+    person.settle()
+    fake = printer(person.window)
+    assert fake.actual["Z"] == fake_printer.BED_BOTTOM and not fake.motors_on
+    assert fake.executed[-1] in ("M84", "M105") and safe(person.window) and nothing_saved(files)
+    assert person.panel.page == "start" and person.panel.buttons["start"][1].isEnabled()
+
+
+def go_to(person, step):
+    """Leaves the run in the middle of, or waiting at, each kind of step."""
+    if step == "starting":
+        person.window.connection.port.speed = 5
+        person.panel.buttons["start"][1].click()
+        run_until(lambda: printer(person.window).motors_on)
+        return
+    person.press("start")
+    if step == "pencil":
+        return
+    if step == "rising":
+        person.window.connection.port.speed = 2
+        person.panel.buttons["pencil_fits"][1].click()
+        begin = printer(person.window).actual["Z"]
+        run_until(lambda: printer(person.window).actual["Z"] < begin - 0.5)
+        return
+    person.until("paper" if step == "paper" else "review")
+
+
+@pytest.mark.parametrize("step", ["starting", "pencil", "rising", "paper", "review"])
+def test_stop_at_every_step(person, files, for_real, step):  # noqa: F811
+    go_to(person, step)
+    window = person.window
+    window.stop.click()
+    window.connection.port.speed = 200
+    run_until(lambda: window.halted.isVisible() and not window.worker._doing, limit=30)
+    assert not person.panel.running and "Nothing was saved" in person.panel.text.text()
+    assert safe(window) and nothing_saved(files)
+    where = printer(window).actual["Z"]
+    assert not person.panel.buttons["start"][1].isEnabled()
+    window.halted.button.click()
+    run_until(lambda: person.panel.buttons["start"][1].isEnabled(), limit=20)
+    assert printer(window).actual["Z"] == where             # nothing left over runs
+    assert nothing_saved(files)
+
+
+@pytest.mark.parametrize("step", ["starting", "rising", "paper", "review"])
+def test_closing_at_every_step(person, files, for_real, step):  # noqa: F811
+    go_to(person, step)
+    window = person.window
+    window.close()
+    window.connection.port.speed = 200
+    run_until(lambda: not window.isVisible(), limit=30)
+    assert safe(window) and nothing_saved(files)
+
+
+def test_cable_pulled_out(person, files):  # noqa: F811
+    person.press("start")
+    person.window.connection.port.unplug()
+    run_until(lambda: not person.panel.running)
+    assert "disconnected" in person.panel.text.text() and nothing_saved(files)
+
+
+def test_stop_while_saving_tells_the_truth(person, files, for_real, monkeypatch):  # noqa: F811
+    person.run()
+    go, real = threading.Event(), bed_height.save
+
+    def slow(*args):
+        go.wait(10)
+        real(*args)
+    monkeypatch.setattr(bed_height, "save", slow)
+    person.panel.buttons["save"][1].click()
+    run_until(lambda: person.window.worker._doing == "Saving the height")
+    time.sleep(0.05)
+    person.window.stop.click()
+    run_until(lambda: person.window.halted.isVisible(), limit=20)
+    go.set()
+    run_until(lambda: not person.panel.running)
+    assert person.panel.text.text().startswith("Saved")
+    assert Limits().z_bottom == bed_height.in_profile() != 134.1
+
+
+def test_profile_that_could_not_be_written_is_offered_again(person, files, for_real,  # noqa: F811
+                                                            monkeypatch):
+    result = person.run()
+    real = bed_height._write
+
+    def full(path, text):
+        if path == bed_height.PROFILE:
+            raise OSError("No space left on device")
+        real(path, text)
+    monkeypatch.setattr(bed_height, "_write", full)
+    person.press("save")
+    assert "different bed height" in person.panel.text.text()
+    assert "No space left" in person.panel.text.text()
+    # The gate already uses what is saved, as it would after starting the app again.
+    assert person.window.worker.limits.z_bottom == Limits().z_bottom == result.height
+    monkeypatch.setattr(bed_height, "_write", real)
+    person.press("repair")
+    assert bed_height.in_profile() == result.height
+    assert not person.panel.buttons["repair"][1].isVisible()
+
+
+def test_result_judges_how_even_the_bed_is():
+    assert Result((134.1, 134.1, 134.1, 134.4), 134.25, 134.1).can_save
+    assert not Result((134.1, 134.1, 134.1, 134.5), 134.3, 134.1).can_save
+    assert ports.REAL_PRINTER_ALLOWED is False
