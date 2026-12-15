@@ -40,6 +40,45 @@ def in_plain_words(problem):
     return f"Something went wrong in the app: {problem!r}"
 
 
+def heat_off_work(printer):
+    for command in ("M104 S0", "M140 S0"):
+        try:
+            printer.link.ask(command, timeout=4)
+        except L.PrinterFault:
+            pass                # an error reply still means it was obeyed
+
+
+class Claim:
+    """The printer, kept for one long job with waits for a person in between.
+
+    Got from PrinterWorker.claim(). While it lasts, only work submitted through
+    it is accepted. It lasts until release() AND until the last of that work has
+    ended. Stop, a restart, a lost connection and closing release it as well.
+    """
+
+    def __init__(self, worker, name):
+        self._worker, self.name = worker, name
+        self.ending = False             # accepts no more work
+        self.leaving = False            # only tidying up now
+
+    def submit(self, work, doing="Working"):
+        """As PrinterWorker.submit(). Cancelled if the claim has ended."""
+        return self._worker._add(work, doing, self)
+
+    def submit_last(self, work, doing="Working"):
+        """For a job that is one long piece of work: released when that ends."""
+        future = self.submit(work, doing)
+        self._worker._release(self, leaving=False)
+        return future
+
+    def heat_off(self, doing="Turning the heat off"):
+        """Accepted whoever has the printer, unless closing is already doing it."""
+        return self._worker._add(heat_off_work, doing, self, always=True)
+
+    def release(self):
+        self._worker._release(self)
+
+
 class Abandoned(L.CannotConnect):
     """Stop or closing cut the connecting short."""
 
@@ -54,6 +93,7 @@ class PrinterWorker(QObject):
     stopping = Signal(str)              # a stop has begun, and why
     stopped = Signal(object)            # it ended: has .heaters_off and .message
     restarted = Signal(str)             # the printer restarted by itself
+    claimed = Signal(str)               # the job that has the printer to itself, "" for none
     closed = Signal(str)                # "" if the heaters are off, else a warning
 
     def __init__(self, parent=None, poll=1.0, guard_args=(), **link_options):
@@ -68,8 +108,10 @@ class PrinterWorker(QObject):
         self._stop_wanted = None        # the reason, while one is still to be done
         self._bed_trusted = False
         self._close_thread = None
-        self._news = threading.Condition()      # guards the four below
-        self._jobs = deque()
+        self._news = threading.Condition()      # guards the six below
+        self._jobs = deque()            # (work, doing, future, claim or None)
+        self._claim = None              # at most one at a time
+        self._running = None            # the claim that the job being run belongs to
         self._doing = ""                # what the job being run is called
         self._closing = False
         self._ending = False
@@ -82,6 +124,11 @@ class PrinterWorker(QObject):
         return self.link.gate.limits
 
     @property
+    def doing(self):
+        """What the job being run is called, "" when idle."""
+        return self._doing
+
+    @property
     def retrying(self):
         """The heaters may be on, and the supervisor keeps trying to reach them."""
         return self._open and self.supervisor.danger
@@ -90,16 +137,35 @@ class PrinterWorker(QObject):
         """Run work(supervisor) after anything already waiting. Returns a Future.
 
         Problems are also announced through `problem`. Do not wait for the
-        Future from the window's thread. It is cancelled if the app is closing.
+        Future from the window's thread. It is cancelled if the app is closing,
+        and fails at once with Refused while a Claim has the printer.
         """
-        future = Future()
+        return self._add(work, doing)
+
+    def claim(self, name):
+        """Keep the printer for one long job, such as "The paper test".
+
+        Returns a Claim, or None after saying why not through `problem`.
+        Anything submitted earlier still goes first.
+        """
         with self._news:
-            if self._closing or self._ending:
-                future.cancel()
-            else:
-                self._jobs.append((work, doing, future))
-                self._news.notify_all()
-        return future
+            why_not = self._why_no_claim()
+            if not why_not:
+                self._claim = Claim(self, name)
+                self._tell(self.claimed, name)
+                return self._claim
+        self._tell(self.problem, why_not)
+        return None
+
+    def in_the_way(self):
+        """Why nothing new can start now, in plain words, or "" if it can."""
+        claim = self._claim
+        if claim is None:
+            return ""
+        if claim.leaving:
+            return f"{claim.name} is just finishing. Wait a moment."
+        return (f"{claim.name} is using the printer, so nothing else can. Finish it first, or "
+                "press STOP.")
 
     def ask(self, command, doing="Working", timeout=10.0):
         return self.submit(lambda printer: printer.link.ask(command, timeout), doing)
@@ -108,7 +174,10 @@ class PrinterWorker(QObject):
         return self.submit(lambda _: self._connect(port), self.CONNECTING)
 
     def choose_material(self, name):
-        return self.submit(lambda _: self._choose(name), "Changing material")
+        future = self.submit(lambda _: self._choose(name), "Changing material")
+        if future.done() and (future.cancelled() or future.exception()):
+            self._tell_material()       # the window already shows the new one
+        return future
 
     def stop_printer(self, reason="Stopped by you."):
         """Heaters off now, whatever is going on. Ends with `stopped`.
@@ -117,6 +186,7 @@ class PrinterWorker(QObject):
         """
         with self._news:
             self._drop_jobs()
+            self._end_claim()
             self._stop_wanted = reason
             if self._stop_thread is None:
                 self._stop_thread = threading.Thread(target=self._stop, name="stop", daemon=True)
@@ -137,6 +207,7 @@ class PrinterWorker(QObject):
         with self._news:
             self._closing = True
             self._drop_jobs()
+            self._end_claim()
         if not self.close_in_progress():
             self._close_thread = threading.Thread(target=self._close, name="closing", daemon=True)
             self._close_thread.start()
@@ -155,6 +226,7 @@ class PrinterWorker(QObject):
         with self._news:
             self._ending = True
             self._drop_jobs()
+            self._end_claim()
             self._news.notify_all()
         if self._open and not self.close_in_progress():
             self.supervisor.close()     # not the usual way out: heaters off first
@@ -169,23 +241,28 @@ class PrinterWorker(QObject):
                 self._news.wait_for(lambda: self._jobs or self._ending)
                 if self._ending:
                     return
-                work, doing, future = self._jobs.popleft()
+                work, doing, future, self._running = self._jobs.popleft()
                 self._doing = doing
             self._do(work, doing, future)
 
     def _do(self, work, doing, future):
+        wanted = future.set_running_or_notify_cancel()
         self._tell(self.busy_changed, doing)
         result = failure = None
         try:
-            result = work(self.supervisor)
+            if wanted:
+                result = work(self.supervisor)
         except Exception as problem:    # the worker must survive anything
             failure = problem
             if not (self._closing or self._ending or isinstance(problem, Abandoned)):
                 self._tell(self.problem, in_plain_words(problem))
         with self._news:
-            self._doing = ""
+            self._doing, self._running = "", None
+            self._settle_claim()
             self._news.notify_all()
         self._tell(self.busy_changed, "")
+        if not wanted:
+            return
         if failure:
             future.set_exception(failure)
         else:
@@ -278,6 +355,11 @@ class PrinterWorker(QObject):
 
     # ---- called by the supervisor and link, from any thread --------------
     def _event(self, kind, detail):
+        if kind in ("stopping", "restarted"):
+            # Whoever caused it: the job cannot go on, not even after Carry on.
+            with self._news:
+                self._drop_jobs(self._claim)
+                self._end_claim()
         if kind == "temperatures":
             self._bed_trusted = detail.bed is not None
             self._tell_reading(detail.nozzle, detail.bed)
@@ -285,6 +367,8 @@ class PrinterWorker(QObject):
             self._tell(getattr(self, kind), detail)
 
     def _state(self, state):
+        if state in (L.DISCONNECTED, L.STARTING):
+            self._end_claim()           # its waiting work fails by itself, and says why
         self._tell(self.state_changed, state)
 
     def _line(self, direction, text):
@@ -292,6 +376,67 @@ class PrinterWorker(QObject):
         if found:
             bed = int(found[2]) if found[2] and self._bed_trusted else None
             self._tell_reading(int(found[1]), bed)
+
+    # ---- one long job at a time --------------------------------------------
+    def _add(self, work, doing, claim=None, always=False):
+        """The one place where work is let in."""
+        future, refusal = Future(), ""
+        with self._news:
+            current = claim is not None and claim is self._claim and not claim.ending
+            if self._closing or self._ending or not (claim is None or current or always):
+                future.cancel()
+            elif claim is None and self._claim is not None:
+                refusal = self.in_the_way()
+            else:
+                self._jobs.append((work, doing, future, claim))
+                self._news.notify_all()
+        if refusal:
+            future.set_exception(Refused(refusal))
+            self._tell(self.problem, refusal)
+        return future
+
+    def _why_no_claim(self):
+        """Call with self._news held.
+
+        What is checked here also ends a claim, through _event or _state, and is
+        set before those are called. So a claim cannot slip in between.
+        """
+        if self._claim is not None:
+            return self.in_the_way()
+        if self._closing or self._ending:
+            return "The app is closing."
+        if self._stop_thread is not None:
+            return "The app is stopping the printer. Wait until that is done."
+        if self.link.gate.stopped:
+            return "The printer is stopped. Press Carry on first."
+        if self.link.state in (L.DISCONNECTED, L.STARTING):
+            return "Connect to the printer first."
+        return ""
+
+    def _release(self, claim, leaving=True):
+        with self._news:
+            claim.ending = True
+            claim.leaving = claim.leaving or leaving
+            self._settle_claim()
+
+    def _end_claim(self):
+        """Whoever has the printer loses it, once the work already let in has ended."""
+        with self._news:
+            if self._claim is not None:
+                self._claim.ending = self._claim.leaving = True
+                self._settle_claim()
+
+    def _settle_claim(self):
+        """Free the printer once the claim has ended and so has all its work.
+
+        Call with self._news held.
+        """
+        claim = self._claim
+        if claim is None or not claim.ending or self._running is claim \
+                or any(job[3] is claim for job in self._jobs):
+            return
+        self._claim = None
+        self._tell(self.claimed, "")
 
     # ---- inside ----------------------------------------------------------
     def _tell_reading(self, nozzle, bed):
@@ -315,7 +460,13 @@ class PrinterWorker(QObject):
         except RuntimeError:
             pass                        # the window is already gone
 
-    def _drop_jobs(self):
-        """Call with self._news held."""
-        while self._jobs:
-            self._jobs.popleft()[2].cancel()
+    def _drop_jobs(self, only=...):
+        """Cancel waiting work: all of it, or only what belongs to this claim.
+
+        Call with self._news held.
+        """
+        dropped = [job for job in self._jobs if only is ... or job[3] is not None and job[3] is only]
+        for job in dropped:
+            self._jobs.remove(job)
+        for job in dropped:
+            job[2].cancel()

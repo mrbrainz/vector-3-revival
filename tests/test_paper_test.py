@@ -4,10 +4,10 @@ import threading
 import time
 
 import pytest
-from app_helpers import heat, printer, run_until
+from app_helpers import heat, meddle, printer, run_until
 from test_bed_height import files  # noqa: F401  (temporary copies of everything saved)
 
-from vector3 import bed_height, fake_printer, paper_test, ports
+from vector3 import bed_height, fake_printer, moves, paper_test, ports
 from vector3 import link as L
 from vector3.gate import Limits
 from vector3.paper_test import (BIGGEST_STEP, DRAGS, LOOSE, MOST_SHEETS, PENCIL, POINTS, STUCK, GiveUp,
@@ -212,9 +212,9 @@ def test_a_slip_on_the_way_up_is_caught(person, files):  # noqa: F811
     result = person.panel._run.result
     assert not result.can_save and not person.panel.buttons["save"][1].isEnabled()
     assert "slipped" in person.panel.text.text() and safe(person.window)
-    job = person.window.worker.submit(lambda p: paper_test.save(p, result, True))
+    job = person.panel._claim.submit(lambda p: paper_test.save(p, result, True))
     run_until(job.done)
-    assert job.exception() and nothing_saved(files)
+    assert isinstance(job.exception(), GiveUp) and nothing_saved(files)
 
 
 def test_repeated_and_queued_presses_count_once(person):
@@ -231,9 +231,9 @@ def test_repeated_and_queued_presses_count_once(person):
     assert before - printer(window).actual["Z"] == pytest.approx(BIGGEST_STEP)
     # A job that was somehow sent twice finds the bed elsewhere, or asks again: one step each.
     run = person.panel._run
-    jobs = [window.worker.submit(lambda p: run.pencil(p, True)) for _ in range(3)]
+    jobs = [person.panel._claim.submit(lambda p: run.pencil(p, True)) for _ in range(3)]
     run_until(lambda: all(j.done() for j in jobs))
-    assert all(j.exception() for j in jobs)
+    assert all(isinstance(j.exception(), paper_test.Interrupted) for j in jobs)
     assert before - printer(window).actual["Z"] == pytest.approx(BIGGEST_STEP)
 
 
@@ -255,7 +255,8 @@ def test_hood_up_loses_no_answer_and_moves_nothing(person):
 
 def test_moving_the_bed_elsewhere_ends_the_test(person, files):  # noqa: F811
     person.press("start")
-    person.window.bed.lower.click()
+    assert not person.window.bed.lower.isEnabled()
+    moves.move_bed(person.window.worker.supervisor, 20)     # past the worker
     person.settle()
     person.press("pencil_fits")
     assert "moved by something else" in person.panel.text.text() and not person.panel.running
@@ -264,7 +265,7 @@ def test_moving_the_bed_elsewhere_ends_the_test(person, files):  # noqa: F811
 
 def test_heat_during_the_test_is_turned_off(person, files):  # noqa: F811
     person.press("start")
-    heat(person.window, "M104 S190")
+    meddle(person.window, "M104 S190")
     person.press("pencil_fits")
     assert "heater" in person.panel.text.text() and not person.panel.running
     assert safe(person.window) and nothing_saved(files)

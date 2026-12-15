@@ -67,8 +67,8 @@ class BedPanel(QGroupBox):
         grid.addWidget(self.lower, 3, 1)
         self.distances[10].setChecked(True)
         worker.busy_changed.connect(self._show_busy)
-        for news in (worker.state_changed, worker.reading, worker.stopping, worker.stopped,
-                     worker.restarted):
+        for news in (worker.state_changed, worker.reading, worker.claimed, worker.stopping,
+                     worker.stopped, worker.restarted):
             news.connect(self._show)
         self._show()
 
@@ -80,8 +80,8 @@ class BedPanel(QGroupBox):
                 job = self._worker.submit(lambda printer: work(printer, mm), doing)
             else:
                 job = self._worker.submit(work, doing)
-            if job.cancelled():
-                self._show_busy("")
+            if job.cancelled() or job.done() and job.exception():
+                self._show_busy(self._worker.doing)     # it was not let in
         button = QPushButton(text)
         button.clicked.connect(clicked)
         return button
@@ -93,7 +93,8 @@ class BedPanel(QGroupBox):
     def _show(self, *_):
         link = self._worker.link
         state, limits = link.gate.state, self._worker.limits
-        free = link.state == L.READY and not self._doing and not link.gate.stopped
+        reason = self._worker.in_the_way()
+        free = not reason and link.state == L.READY and not self._doing and not link.gate.stopped
         known = link.state in (L.READY, L.NOT_ANSWERING) and "Z" in state.homed
         for button in (self.bottom, self.motors, self.find):
             button.setEnabled(free)
@@ -101,7 +102,11 @@ class BedPanel(QGroupBox):
         mm = self._group.checkedId()
         self.lower.setEnabled(free and known and gap < limits.z_bottom - 0.05)
         self.raise_.setEnabled(free and known and gap - mm >= CLOSEST - 0.001)
-        if self._doing:
+        for button in self.distances.values():
+            button.setEnabled(not reason)
+        if reason:
+            text = reason
+        elif self._doing:
             text = f"{self._doing}..."
         elif link.state == L.DISCONNECTED or link.state == L.STARTING:
             text = "Connect to the printer first."

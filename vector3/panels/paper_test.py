@@ -50,6 +50,7 @@ class PaperTestPanel(QGroupBox):
         super().__init__("Paper test")
         self._worker = worker
         self._run = None                    # the PaperTest going on, if any
+        self._claim = None                  # on the printer, for as long as that lasts
         self._practice = False
         self._moving = False                # waiting for a job of ours
         self._doing = ""                    # what the worker is doing, ours or not
@@ -92,6 +93,7 @@ class PaperTestPanel(QGroupBox):
         self._ended.connect(self._job_ended, Qt.ConnectionType.QueuedConnection)
         worker.busy_changed.connect(self._show_busy)
         worker.reading.connect(self._show_reading)
+        worker.claimed.connect(self._show)
         worker.state_changed.connect(self._state_changed)
         worker.stopping.connect(lambda _: self._cut_off("The paper test was stopped. Nothing was saved."))
         worker.restarted.connect(lambda _: self._cut_off("The printer restarted, so the paper test "
@@ -101,7 +103,7 @@ class PaperTestPanel(QGroupBox):
 
     @property
     def running(self):
-        """A test is going on: nothing else should move or heat the printer."""
+        """A test is going on. The claim keeps everybody else off the printer."""
         return self._run is not None
 
     @property
@@ -117,6 +119,11 @@ class PaperTestPanel(QGroupBox):
         return button
 
     def _start(self):
+        if self._run is not None:
+            return
+        self._claim = self._worker.claim("The paper test")
+        if self._claim is None:
+            return
         self._run = run = PaperTest()
         self._practice = not ports.is_real(self._worker.supervisor.port)
         self._note = ""
@@ -144,8 +151,13 @@ class PaperTestPanel(QGroupBox):
         self._submit(lambda printer: work(run, printer), "Moving the bed")
 
     def _leave(self):
+        self._put_away()
         self._over("The paper test was ended early. Nothing was saved.")
-        self._worker.submit(PaperTest.leave, "Sending the bed to the bottom")
+
+    def _put_away(self):
+        """The last work of a test. Before _over(), which lets the printer go after it."""
+        if self._claim.submit(PaperTest.leave, "Sending the bed to the bottom").cancelled():
+            self._claim.heat_off()      # a stop was quicker: the bed stays, the heat goes off
 
     def _discard(self):
         self._over("The new height was not saved.")
@@ -188,7 +200,7 @@ class PaperTestPanel(QGroupBox):
                 self._ended.emit(run, future)
             except RuntimeError:
                 pass                        # the window is already gone
-        self._worker.submit(work, doing).add_done_callback(tell)
+        self._claim.submit(work, doing).add_done_callback(tell)
         self._show()
 
     def _job_ended(self, run, future):
@@ -199,12 +211,12 @@ class PaperTestPanel(QGroupBox):
             self._over("The paper test ended. Nothing was saved.")
         elif future.exception():
             problem = future.exception()
+            if isinstance(problem, GiveUp):
+                self._put_away()
             if self._saving:
                 self._over(f"The height may not have been saved in full: {problem}")
             else:
                 self._over(f"{problem}\n\nThe paper test ended. Nothing was saved.")
-            if isinstance(problem, GiveUp):
-                self._worker.submit(PaperTest.leave, "Sending the bed to the bottom")
         elif isinstance(future.result(), str):
             self._over(future.result())
         else:
@@ -217,6 +229,7 @@ class PaperTestPanel(QGroupBox):
     def _over(self, note):
         if self._run is not None:
             self._run = None
+            self._claim.release()           # takes effect when its last work is done
             self._moving = self._saving = self._hood = False
             self._note = note
         self._show()
@@ -243,7 +256,7 @@ class PaperTestPanel(QGroupBox):
         self._show()
 
     # ---- showing ---------------------------------------------------------
-    def _show(self):
+    def _show(self, *_):
         page, run = self.page, self._run
         link = self._worker.link
         ready = link.state == L.READY and not self._doing and not self._moving \
@@ -278,7 +291,7 @@ class PaperTestPanel(QGroupBox):
             button.setEnabled(ready)
         mend = self.buttons["repair"][1]
         mend.setVisible(page == "start" and differs)
-        mend.setEnabled(not self._doing)
+        mend.setEnabled(not self._doing and not self._worker.in_the_way())
         if page == "review":
             self.buttons["save"][1].setEnabled(not self._moving and run.result.can_save)
             self.buttons["discard"][1].setEnabled(not self._moving)
@@ -294,6 +307,8 @@ class PaperTestPanel(QGroupBox):
             return "Connect to the printer first."
         if link.state == L.NOT_ANSWERING:
             return "The printer is not answering. Is the hood fully down?"
+        if self._worker.in_the_way():
+            return self._worker.in_the_way()
         if self._reading is None:
             return "Waiting for a temperature reading."
         if link.gate.state.heating or max(each or 0 for each in self._reading) >= COOL:

@@ -5,7 +5,8 @@ To add an area, add a file here with:
         def __init__(self, worker): ...
     PANEL, ORDER = MyPanel, 30      # lower numbers are nearer the top
 The window finds it by itself and keeps it as window.<file name>. Nothing else
-needs changing. Connection is always first; temperatures is 10, material 20.
+needs changing. Grey out its controls while worker.in_the_way() gives a reason.
+A job that waits for a person in between needs worker.claim(). Connection is always first; temperatures is 10, material 20.
 """
 import importlib
 import pkgutil

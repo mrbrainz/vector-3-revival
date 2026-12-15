@@ -15,13 +15,17 @@ class MaterialPanel(QGroupBox):
             if not material.unlocked:
                 text = f"{material.name}: locked until the printer has been tested that hot"
             button = QRadioButton(text)
-            button.setEnabled(material.unlocked)
             button.clicked.connect(lambda _=False, name=material.name: worker.choose_material(name))
             self._group.addButton(button)
             self.buttons[material.name] = button
             layout.addWidget(button)
+        self.reason = QLabel(wordWrap=True)
+        layout.addWidget(self.reason)
         worker.material_changed.connect(self._show)
         worker.busy_changed.connect(self._show_busy)
+        worker.claimed.connect(self._refresh)
+        self._doing = ""
+        self._refresh()
 
     def _show(self, name):
         """Show what the safety gate is really using, even if it said no."""
@@ -31,8 +35,16 @@ class MaterialPanel(QGroupBox):
         self._group.setExclusive(True)
 
     def _show_busy(self, doing):
+        self._doing = doing
+        self._refresh()
+
+    def _refresh(self, *_):
+        reason = self._worker.in_the_way()
+        self.reason.setText(reason)
+        self.reason.setVisible(bool(reason))
         for name, button in self.buttons.items():
-            button.setEnabled(not doing and self._worker.limits.materials[name].unlocked)
+            button.setEnabled(not self._doing and not reason
+                              and self._worker.limits.materials[name].unlocked)
 
 
 PANEL, ORDER = MaterialPanel, 20
