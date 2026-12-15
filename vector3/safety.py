@@ -65,26 +65,34 @@ class Stopped:
 class HeaterWatch:
     """Judges one heater from its readings. No clock or printer of its own."""
 
-    def __init__(self, name, over, idle, rise, fall, fall_seconds):
+    def __init__(self, name, over, idle, rise, fall, fall_seconds, after_off=None):
         self.name, self.over, self.idle = name, over, idle
         (self.step, self.window), self.fall, self.fall_seconds = rise, fall, fall_seconds
+        self.after_off = after_off      # limits for the time just after switching off
+        self.off_at = None              # when that was, while it is still recent
         self.target = None
         self.missing = 0
 
     def check(self, now, reading, target):
         """A description of the problem, or None."""
-        if target != self.target:
-            self.target = target
-            self.lowest = self.best = reading
-            self.best_at, self.low_since, self.reached = now, None, False
+        # First, so that nothing is ever judged by a reading that is not real.
+        # After a restart the first one is often 2 C, however hot it is.
         if reading < 5:
             self.missing += 1
             if self.missing < 2:
                 return None
             return f"The {self.name} sensor is not reading. Is it unplugged?"
         self.missing = 0
+        if target != self.target:
+            just_off = self.after_off and self.target and target <= 0
+            self.off_at, self.off_from, self.peak = now if just_off else None, reading, reading
+            self.target = target
+            self.lowest = self.best = reading
+            self.best_at, self.low_since, self.reached = now, None, False
         # After turning down, the reading only has to fall, not be there already.
         self.lowest = min(self.lowest, reading)
+        if self.off_at is not None:
+            return self._check_after_off(now, reading)
         if reading > max(target, self.lowest, self.idle) + self.over:
             return f"The {self.name} is too hot: {reading} C when set to {target:g} C."
         if target <= 0:
@@ -102,6 +110,26 @@ class HeaterWatch:
             self.low_since = now
         elif now - self.low_since > self.fall_seconds:
             return f"The {self.name} has cooled to {reading} C when set to {target:g} C."
+        return None
+
+    def _check_after_off(self, now, reading):
+        """Just switched off: heat on its way to the sensor may still raise the reading.
+
+        On the real nozzle that takes about 15 s and up to about 36 C. A heater
+        that is stuck on looks the same at first, but does not stop climbing.
+        """
+        rules, since = self.after_off, now - self.off_at
+        most = min(self.off_from + rules["rise"], max(rules["highest"], self.off_from))
+        wrong = reading > max(most, self.idle + self.over)
+        if since <= rules["stop_climbing"]:
+            self.peak = max(self.peak, reading)
+        elif reading > self.idle:
+            wrong = wrong or reading > self.peak + 1
+            wrong = wrong or since > rules["start_falling"] and reading >= self.peak
+        if wrong:
+            return f"The {self.name} is switched off but still getting hotter: {reading} C."
+        if since > rules["start_falling"]:
+            self.off_at, self.lowest = None, reading    # from here on the usual rule
         return None
 
 
@@ -135,7 +163,8 @@ class Supervisor:
         self._watches = [
             HeaterWatch(name, limits.cutoff[f"{name}_over"], limits.cutoff[f"{name}_idle"],
                         self._rules[f"{name}_rise"], self._rules[f"{name}_fall"],
-                        self._rules["fall_seconds"]) for name in ("nozzle", "bed")]
+                        self._rules["fall_seconds"], limits.after_off if name == "nozzle" else None)
+            for name in ("nozzle", "bed")]
         self._session = threading.Lock()    # one connect() or close() at a time
         self._stopping = threading.Lock()   # held while the port changes hands, too
         self._open = False              # between connect() and close(): the port is ours
@@ -349,7 +378,11 @@ class Supervisor:
                 return
             self._beat()
             if self._still_heating:
-                continue                # nothing more we can do: power switch
+                # Nothing more we can do: power switch. Keep showing how hot it is.
+                # Once the printer has gone, go back to trying to reach it, so that
+                # switching it on again puts things right.
+                self._still_heating = self._report_temperatures()
+                continue
             if self.danger:
                 self.stop("Still trying to turn the heaters off.")
                 continue
@@ -367,6 +400,14 @@ class Supervisor:
                 # printer itself that no command can fix.
                 self._still_heating = True
             self.stop(problem)
+
+    def _report_temperatures(self):
+        """Only to show and log them. False if the printer has gone."""
+        try:
+            self.on_event("temperatures", self.link.temperatures(timeout=2.0, patience=0.0))
+        except LinkError:
+            return self.link.state != DISCONNECTED
+        return True
 
     def _confirm_off(self):
         """Both heaters are set to off: have the printer confirm it.

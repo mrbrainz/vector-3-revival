@@ -179,6 +179,24 @@ window.BACKLOG = {
    "title": "Test hotter, then unlock ABS",
    "description": "The manual allows ABS at 240-260 C nozzle and 90-100 C bed; we have only tested to 198 C. Before going hotter: check for nozzle leaks, find out whether the print head has a PTFE liner (it can give off harmful fumes from about 240-250 C), arrange ventilation, and have Stop and the watchdog proven. Then small supervised steps. The published firmware has its own heater watch switched off.",
    "done_when": "Each step up is logged and the owner has decided. If yes, ABS is unlocked in limits.toml."
+  },
+  {
+   "id": "B28",
+   "order": 28,
+   "phase": "A2",
+   "size": "S",
+   "status": "In progress",
+   "depends": [
+    "B23"
+   ],
+   "read": [
+    "vector3/safety.py",
+    "vector3/limits.toml",
+    "vector3/fake_printer.py"
+   ],
+   "title": "No false alarm when Stop is pressed while heating",
+   "description": "In the first real test the nozzle rose from 105 to 125 C after Stop and the app said the heaters may still be on. Heat still on its way to the sensor does that. Allow for it after switching off (limits agreed by the owner), keep reading temperatures after an alarm, make the pretend printer lag like the real one, and hide the false sensor readings just after a restart.",
+   "done_when": "Today's real readings raise no alarm, a heater stuck on is still caught from any temperature, and all tests pass."
   }
  ]
 };

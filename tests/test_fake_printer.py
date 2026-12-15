@@ -40,9 +40,10 @@ def test_silent_until_start_and_early_commands_are_lost():
     assert p.executed == [] and p.nozzle.target == 0
 
 
-def test_first_two_bed_readings_are_wrong(printer):
-    replies = [send(printer, "M105")[0] for _ in range(3)]
-    assert replies == ["ok T:21 B:2", "ok T:21 B:2", "ok T:21 B:21"]
+def test_first_readings_are_wrong(printer):
+    """As the real printer did on 2026-12-15."""
+    replies = [send(printer, "M105")[0] for _ in range(4)]
+    assert replies == ["ok T:2 B:2", "ok T:21 B:2", "ok T:21 B:2", "ok T:21 B:21"]
 
 
 def test_reply_formats(printer):
@@ -210,7 +211,7 @@ def test_comment_only_line_deafens_the_printer_until_reset(printer):
     assert printer.executed == []
     printer.reset()
     printer.advance(12)
-    assert send(printer, "M105") == ["ok T:21 B:2"]
+    assert send(printer, "M105") == ["ok T:2 B:2"]
 
 
 def test_colon_in_a_comment_ends_it(printer):

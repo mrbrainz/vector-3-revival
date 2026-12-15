@@ -72,6 +72,16 @@ def test_hood_up(connected):
     run_until(lambda: heading(connected) == "Connected")
 
 
+def test_no_false_alarm_while_the_sensors_wake_up(window):
+    """The real printer says 2 C for a moment after it restarts."""
+    seen, words = set(), []
+    window.worker.reading.connect(lambda reading: seen.update((reading.nozzle, reading.bed)))
+    window.worker.reading.connect(lambda _: words.append(heading(window)))
+    window.connection.button.click()
+    run_until(lambda: {21, None} <= seen and len(words) > 8)
+    assert 2 not in seen and "Something is wrong" not in words
+
+
 def test_error_unplugged_sensor(connected):
     printer(connected).unplug_nozzle()
     run_until(lambda: heading(connected) == "Something is wrong")

@@ -441,6 +441,9 @@ class PrinterWorker(QObject):
     # ---- inside ----------------------------------------------------------
     def _tell_reading(self, nozzle, bed):
         state = self.link.gate.state
+        if self.link.settling and not state.heating:
+            # Not a broken sensor, only one that is not ready yet.
+            nozzle, bed = (each if each is None or each >= 5 else None for each in (nozzle, bed))
         self._tell(self.reading, Reading(nozzle, bed, state.nozzle_target, state.bed_target,
                                          homed=state.homed >= set("XYZ")))
 

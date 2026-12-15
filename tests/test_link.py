@@ -48,7 +48,7 @@ def test_connecting_only_ever_asks_for_temperatures(port, link):
 
 def test_untrusted_bed_readings_are_hidden(link):
     readings = [link.temperatures() for _ in range(4)]
-    assert readings[0].nozzle == 21 and readings[0].bed is None
+    assert readings[1].nozzle == 21 and readings[1].bed is None
     assert readings[-1].bed == 21
     assert 2 not in [r.bed for r in readings]
 

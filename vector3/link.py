@@ -324,13 +324,20 @@ class PrinterLink:
             return reading
         return self._understand(self.ask("M105", timeout, patience))
 
+    @property
+    def settling(self):
+        """Just restarted: either sensor may read about 2 C for a few seconds."""
+        return self._temp_reads <= 5
+
     def _understand(self, lines):
         found = TEMPS.search(" ".join(lines))
         if not found:
             raise LinkError(f"Could not understand the temperatures: {lines}")
         self._temp_reads += 1
-        # The first two bed readings after a restart are always wrong.
-        bed = int(found.group(2)) if self._temp_reads > 2 else None
+        # The first two bed readings after a restart are always wrong, often a third too.
+        bed = int(found.group(2))
+        if self._temp_reads <= 2 or bed < 5 and self.settling and not self.gate.state.heating:
+            bed = None
         return Temperatures(int(found.group(1)), bed)
 
     # ---- printing ---------------------------------------------------------

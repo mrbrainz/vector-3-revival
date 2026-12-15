@@ -305,6 +305,7 @@ def test_a_file_that_ends_without_tidying_up(tmp_path, port, boss):
 
 # ---- damaged lines ----------------------------------------------------------
 def test_a_damaged_reset_and_first_line(tmp_path, port, boss):
+    boss.link.temperatures()                # the first one after a restart is wrong
     port.printer.corrupt_next = True
     boss.link.begin_print()
     port.printer.corrupt_next = True

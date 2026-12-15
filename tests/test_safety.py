@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from vector3 import safety
-from vector3.fake_printer import FakePort
+from vector3.fake_printer import TICK, FakePort, FakePrinter
 from vector3.gate import Gate, Refused
 from vector3.link import DISCONNECTED, CannotConnect, LinkError, PrinterLink
 from vector3.safety import HeaterWatch, Supervisor
@@ -848,3 +848,119 @@ def test_print_that_ends_with_heat_off_counts_as_cold(boss, port, events):
     port.unplug()
     time.sleep(0.3)
     assert not stops(events)
+
+
+# ---- just after switching off (B28) -----------------------------------------
+# Every reading after Stop on the real printer, 2026-12-15, until the app gave up.
+REAL_STOP = [106, 108, 109, 110, 113, 114, 116, 118, 120, 125]
+REFERENCE = Gate().limits
+
+
+def off_watch():
+    return HeaterWatch("nozzle", 15, 45, [5, 45], 15, 20, REFERENCE.after_off)
+
+
+def nozzle_heated_to(reading, target=190):
+    heater = FakePrinter().nozzle
+    heater.target = target
+    while heater.reading < reading:
+        heater.step()
+    return heater
+
+
+def first_alarm(heater, seconds=300):
+    """(seconds after switching off, reading), or None if there never was one."""
+    w = off_watch()
+    w.check(-1, heater.reading, 190)
+    heater.target = 0
+    for now in range(seconds):
+        if w.check(now, heater.reading, 0):
+            return now, heater.reading
+        for _ in range(round(1 / TICK)):
+            heater.step()
+    return None
+
+
+def test_the_real_stop_is_no_longer_an_alarm():
+    w = off_watch()
+    w.check(0, 105, 190)
+    assert [w.check(i + 1, t, 0) for i, t in enumerate(REAL_STOP)] == [None] * len(REAL_STOP)
+
+
+@pytest.mark.parametrize("target", [190, 210])
+def test_stopping_at_any_temperature_is_no_alarm(target):
+    for reading in range(22, target + 1):
+        assert first_alarm(nozzle_heated_to(reading, target)) is None, reading
+
+
+def test_heater_stuck_on_is_caught_at_any_temperature():
+    for reading in range(25, 191, 5):
+        heater = nozzle_heated_to(reading)
+        heater.stuck_on = True
+        when, shown = first_alarm(heater)
+        assert when <= 35 and shown <= 240, (reading, when, shown)
+
+
+def test_heater_that_stays_level_is_caught():
+    w = off_watch()
+    w.check(0, 150, 190)
+    said = [w.check(now, 150, 0) for now in range(1, 70)]
+    assert not any(said[:60]) and any(said[60:])
+
+
+def test_never_past_the_highest():
+    w = off_watch()
+    w.check(0, 205, 210)
+    assert w.check(1, 206, 0) is None and w.check(5, 225, 0) is None
+    assert "still getting hotter" in w.check(6, 226, 0)
+
+
+def test_usual_rule_returns_once_it_has_cooled():
+    w = off_watch()
+    w.check(0, 100, 190)
+    for now, reading in ((1, 101), (15, 120), (40, 110), (62, 100), (63, 90)):
+        assert w.check(now, reading, 0) is None
+    assert w.check(90, 106, 0)
+
+
+def test_false_first_reading_after_a_restart_is_not_believed():
+    w = off_watch()
+    w.check(0, 180, 190)
+    assert [w.check(now, t, 0) for now, t in ((15, 2), (16, 181), (17, 182), (30, 178), (80, 150))] \
+        == [None] * 5
+
+
+def test_stop_by_restarting_while_hot_is_no_alarm(boss, port, events):
+    heat(boss, port, 150)
+    boss.expect_busy(90)
+    boss.link._core.send_now("G28")         # it will not answer until this is done
+    time.sleep(0.05)
+    boss.stop()
+    time.sleep(90 / SPEED)
+    assert [each.how for each in stops(events)] == ["restarted"] and not boss.danger
+
+
+def test_stop_at_105_on_the_whole_app(boss, port, events):
+    heat(boss, port, 105)
+    boss.stop()
+    time.sleep(90 / SPEED)
+    assert len(stops(events)) == 1 and stops(events)[0].heaters_off and not boss.danger
+    highest = max(detail.nozzle for kind, detail in events if kind == "temperatures")
+    assert highest > 125 and port.printer.nozzle.reading < highest and port.connections == 1
+
+
+def test_temperatures_go_on_after_the_alarm_and_power_off_and_on_puts_it_right(boss, port, events):
+    heat(boss, port, 100)
+    port.printer.nozzle.stuck_on = True
+    boss.stop()
+    wait_for(lambda: boss._still_heating and boss.danger)
+    count = len(events)
+    wait_for(lambda: len([1 for kind, _ in events[count:] if kind == "temperatures"]) > 5)
+    assert boss.danger
+    port.unplug()                           # the power switch also cuts its USB chip
+    port.printer.nozzle.stuck_on = False
+    wait_for(lambda: not boss._still_heating)
+    assert boss.danger
+    port.plug_in()
+    wait_for(lambda: not boss.danger, 20)
+    assert stops(events)[-1].heaters_off and is_off(port)

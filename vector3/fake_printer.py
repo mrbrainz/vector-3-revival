@@ -48,9 +48,12 @@ M115 = ("FIRMWARE_NAME:rp3d.com FIRMWARE_URL:http://rp3d.com/  PROTOCOL_VERSION:
 class Heater:
     """Simple heating model, tuned to the logged heat tests."""
 
-    def __init__(self, power, loss, lag, smooth):
+    def __init__(self, power, loss, lag, smooth, delay=0.0, jump=0.0):
         self.power, self.loss, self.lag, self.smooth = power, loss, lag, smooth
-        self.temp, self.heat, self.target = AMBIENT, 0.0, 0.0
+        self.delay = delay      # heat also takes this long from the heater to the sensor
+        self.jump = jump        # [seen] the reading leaps from about 119 to 141
+        self.temp, self.heat, self.arriving, self.target = AMBIENT, 0.0, 0.0, 0.0
+        self.stuck_on = False   # a shorted part: full power whatever the target
         self.broken = False     # heater does nothing
         self.stuck_at = None    # sensor frozen at this reading
         self.unplugged = False  # sensor reads 0
@@ -59,7 +62,14 @@ class Heater:
     def reading(self):
         if self.unplugged:
             return 0
-        return int(self.temp if self.stuck_at is None else self.stuck_at)
+        return int(self._shown() if self.stuck_at is None else self.stuck_at)
+
+    def _shown(self):
+        if self.temp <= 119:
+            return self.temp
+        if self.temp <= 122:
+            return self.temp + (self.temp - 119) / 3 * self.jump
+        return self.temp + max(0.0, self.jump * (1 - (self.temp - 122) / 60))
 
     def step(self):
         out = 0.0
@@ -72,15 +82,21 @@ class Heater:
                 out = 1.0 if gap > 0 else 0.0
         if self.broken:
             out = 0.0
+        if self.stuck_on:
+            out = 1.0
         self.heat += (self.power * out - self.heat) * TICK / self.lag
-        self.temp += (self.heat - self.loss * (self.temp - AMBIENT)) * TICK
+        if self.delay:
+            self.arriving += (self.heat - self.arriving) * TICK / self.delay
+        else:
+            self.arriving = self.heat
+        self.temp += (self.arriving - self.loss * (self.temp - AMBIENT)) * TICK
 
 
 class FakePrinter:
     """Feed it bytes, advance() time, read bytes back with take_output()."""
 
     def __init__(self):
-        self.nozzle = Heater(power=2.6, loss=0.005, lag=8.0, smooth=True)
+        self.nozzle = Heater(power=2.53, loss=0.0048, lag=4.2, smooth=True, delay=6.2, jump=22)
         self.bed = Heater(power=0.29, loss=0.002, lag=12.0, smooth=False)
         self.hood_down = True
         self.silent = False             # board hung: no replies, nothing runs
@@ -320,10 +336,12 @@ class FakePrinter:
                         self.position[axis] = value
         elif m is not None:
             if m == 105:
-                # [seen] The first two bed readings after a reset are wrong.
+                # [seen] The first readings after a reset are wrong: one of the
+                # nozzle, three of the bed.
                 self._temp_reads += 1
-                bed = 2 if self._temp_reads <= 2 else self.bed.reading
-                self._say(f"ok T:{self.nozzle.reading} B:{bed}")
+                nozzle = 2 if self._temp_reads <= 1 else self.nozzle.reading
+                bed = 2 if self._temp_reads <= 3 else self.bed.reading
+                self._say(f"ok T:{nozzle} B:{bed}")
                 return
             if m == 104 and s is not None:
                 self.nozzle.target = s
