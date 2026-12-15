@@ -306,6 +306,29 @@ window.BACKLOG_ARCHIVE = [
   "note": "safety.py and guard.py: the port changes hands only when the guard confirms it, and heat counts as off only once the printer has answered both off commands. Both faults were reproduced first; 55 new tests, pretend printer only. Limits: the guard gives up after 10 minutes, and cannot help with a heater that is physically stuck on."
  },
  {
+  "id": "B24",
+  "order": 24,
+  "phase": "A4",
+  "size": "S",
+  "status": "Done",
+  "depends": [
+   "B10",
+   "B11"
+  ],
+  "read": [
+   "CONTEXT.md",
+   "vector3/worker.py",
+   "vector3/window.py",
+   "vector3/panels/paper_test.py",
+   "vector3/panels/filament.py",
+   "vector3/panels/printing.py"
+  ],
+  "title": "Only one job on the printer at a time",
+  "description": "While a paper test, filament change or print is going on, the other panels must not be able to heat, move or feed. Today the paper test only notices interference at its next answer. Stop must always still work.",
+  "done_when": "During each of the three, every other heat, move or feed control is disabled and a job submitted anyway is refused; they come back however it ends.",
+  "note": "worker.claim() gives one long job (paper test, filament change, print) the printer until it ends; worker._add refuses everything else at once and panels grey out with the reason. Stop always works. tests/test_one_job.py; full suite 582 passed, pretend printer only."
+ },
+ {
   "id": "B25",
   "order": 25,
   "phase": "A3",
@@ -323,5 +346,24 @@ window.BACKLOG_ARCHIVE = [
   "description": "A damaged measured_height.toml stops the app from opening, which is the safe choice, but the reason only goes to logs/app.log. Show it in a message, with what to do.",
   "done_when": "Opening the app with a damaged height file shows a plain message naming the file and the fix, and nothing connects.",
   "note": "app.py shows a message naming the file and what to do, then exits without opening or connecting. The damaged file is left in place. 4 tests."
+ },
+ {
+  "id": "B27",
+  "order": 27,
+  "phase": "A5",
+  "size": "XS",
+  "status": "Done",
+  "depends": [
+   "B07"
+  ],
+  "read": [
+   "CONTEXT.md",
+   "vector3/window.py",
+   "vector3/panels/printing.py"
+  ],
+  "title": "Ask before closing the app during a print",
+  "description": "Closing the window during a print ends the print without asking. The heat does go off, but a slip of the mouse could waste hours.",
+  "done_when": "Closing during a print asks first, with Keep printing as the default. Quitting by signal, or after the question is answered, still turns heat off as now.",
+  "note": "Closing the window during a print asks first, with Keep printing as the default, and the print goes on meanwhile. Ctrl+C and kill never ask. Full suite 582 passed, pretend printer only."
  }
 ];
