@@ -14,6 +14,17 @@ unlocked = false    # only after the checks in ticket B20
 [cutoff]            # used by the heater watchdog (B05): degrees above the target
 nozzle_over = 15    # a normal first heat-up overshoots by about 8
 bed_over = 10
+nozzle_idle = 45    # an unheated nozzle may drift up to this in a warm hood
+bed_idle = 40
+
+[watchdog]          # seconds and degrees
+nozzle_rise = [5, 45]       # while heating, must gain 5 C every 45 s
+bed_rise = [3, 120]
+nozzle_fall = 15            # once hot, dropping this far below the target...
+bed_fall = 10
+fall_seconds = 20           # ...for this long is a fault
+silence_seconds = 15        # heat on and no temperature reply for this long
+unused_minutes = 15         # heat on but nothing sent for this long
 
 [feeding]
 min_nozzle_target = 170     # no pushing filament through a cold nozzle

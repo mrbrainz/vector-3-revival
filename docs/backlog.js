@@ -36,30 +36,10 @@ window.BACKLOG = {
   "B01",
   "B02",
   "B03",
-  "B04"
+  "B04",
+  "B05"
  ],
  "activities": [
-  {
-   "id": "B05",
-   "order": 5,
-   "phase": "A2",
-   "size": "M",
-   "status": "Ready",
-   "depends": [
-    "B03",
-    "B04"
-   ],
-   "read": [
-    "CONTEXT.md",
-    "printer/v3_heat.py",
-    "vector3/link.py",
-    "vector3/limits.toml"
-   ],
-   "title": "Stop button and heater watchdog",
-   "description": "Stop must turn heaters and motors off even while the printer is busy with M109, M190 or G28, which block new commands. Heat with M104/M140 and wait in the app instead. Try reopening the port, which resets the board, as a fallback. Cut heat on overshoot, no temperature rise, sensor dropout, error codes or lost replies. Cover the app crashing with heaters on.",
-   "done_when": "Every fault on the pretend printer ends with heaters off or a clear \"switch off at the power switch\" warning. The time Stop takes is measured.",
-   "note": "M109, M190 and G28 read nothing until finished. After a nozzle error, M104 blocks like M109. If the app dies, heaters stay on until something reopens the port, so the watchdog needs to be a separate process. link.disconnect() closes the port at once but leaves heaters on. Cut-offs are in limits.toml: 15 C over the nozzle target, 10 C over the bed target. When a target is lowered, allow for cooling time before treating the reading as too hot."
-  },
   {
    "id": "B06",
    "order": 6,
@@ -70,12 +50,13 @@ window.BACKLOG = {
     "B04"
    ],
    "read": [
-    "CONTEXT.md"
+    "CONTEXT.md",
+    "vector3/safety.py"
    ],
    "title": "App window",
    "description": "A PySide6 (Qt) window showing live data from the printer link. Printer work runs off the UI thread, so the window never freezes while the printer is busy. Only one copy of the app can run at a time. Closing the window turns heaters off first, and says so if it could not.",
    "done_when": "The window shows live data from the pretend printer, stays responsive during M109, a second copy refuses to start, and closing it with a heater on sends heat-off.",
-   "note": "Owner chose Qt over a local web server (2026-12-15): one Mac, one printer, no server to protect. Includes choosing the material (PLA or ABS, ABS shown locked)."
+   "note": "Owner chose Qt over a local web server (2026-12-15): one Mac, one printer, no server to protect. Includes choosing the material (PLA or ABS, ABS shown locked). Use safety.Supervisor, never PrinterLink alone. Its methods block, so call them off the UI thread; on_event arrives on background threads."
   },
   {
    "id": "B07",
@@ -88,11 +69,13 @@ window.BACKLOG = {
     "B06"
    ],
    "read": [
-    "CONTEXT.md"
+    "CONTEXT.md",
+    "vector3/safety.py"
    ],
    "title": "Connect button, temperatures and status",
    "description": "Find the port, show the 11-15 s wait, then nozzle and bed temperature, homed or not, and an always-visible Stop. If there is no reply, say \"check the hood is fully down\" first. Say so if Pronterface has the port.",
-   "done_when": "Each state (disconnected, starting, ready, hood up, error) has a plain-language message, checked against the pretend printer."
+   "done_when": "Each state (disconnected, starting, ready, hood up, error) has a plain-language message, checked against the pretend printer.",
+   "note": "After Stop, nothing is sent until Supervisor.carry_on(). A failed Stop must show its power-switch warning until resolved."
   },
   {
    "id": "B08",
@@ -125,7 +108,8 @@ window.BACKLOG = {
    ],
    "title": "Bed to bottom and motors off buttons",
    "description": "\"Bed to bottom\" sends G28 Z then M84. Offer slow moves by a set distance once homed, labelled \"lower bed\" and \"raise bed\", never +Z and -Z.",
-   "done_when": "Works on the pretend printer, and raising the bed is disabled until homed."
+   "done_when": "Works on the pretend printer, and raising the bed is disabled until homed.",
+   "note": "Call Supervisor.expect_busy() before homing or long moves if heat is on."
   },
   {
    "id": "B10",
@@ -195,12 +179,13 @@ window.BACKLOG = {
    "read": [
     "CONTEXT.md",
     "vector3/link.py",
-    "tests/test_link.py"
+    "tests/test_link.py",
+    "vector3/safety.py"
    ],
    "title": "Print a file with progress",
    "description": "Send a checked file through printcore with progress, time left and temperatures. Take heating waits out of the firmware so Stop still works. Keep the Mac awake. Define cancel: heaters off, bed lowered clear, motors off. Decide whether Pause is safe on this printer before offering it.",
    "done_when": "The whole cube file prints on the pretend printer with resends and one cable drop; cancel works in every phase, including warm-up.",
-   "note": "If the line-number reset (M110) that starts a print is damaged, Printrun silently drops the first command of the file: check the reset worked, or start with a throwaway line. Printrun also hangs on the \"Hotendok\" error reply while printing. If the gate refuses a line mid-print, the print stops but heaters stay on: turn them off."
+   "note": "If the line-number reset (M110) that starts a print is damaged, Printrun silently drops the first command of the file: check the reset worked, or start with a throwaway line. Printrun also hangs on the \"Hotendok\" error reply while printing. If the gate refuses a line mid-print, the print stops but heaters stay on: turn them off. Closing the Mac lid still sleeps the Mac with heaters on: warn about it. Stop already ends a print safely."
   },
   {
    "id": "B14",
@@ -218,7 +203,7 @@ window.BACKLOG = {
    "title": "First real test: connect, bed to bottom, Stop",
    "description": "Owner beside the printer, hood down, bed clear. Test connect, hood-up message and bed to bottom cold, then Stop during a short, approved heat test.",
    "done_when": "Each step is confirmed by the owner and logged, and heaters are seen cooling after Stop.",
-   "note": "Also check the real board accepts numbered lines with checksums, using harmless commands such as M105."
+   "note": "Also check the real board accepts numbered lines with checksums, using harmless commands such as M105. Time Stop on the real board during homing and with the hood up, and confirm that reopening the port really turns the heaters off."
   },
   {
    "id": "B15",

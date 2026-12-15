@@ -13,8 +13,8 @@ writing; this adds what the Vector 3 needs on top:
 Every command, print files included, also passes the safety gate (gate.py) at
 the last step before the port.
 
-This does NOT yet turn heaters off by itself (backlog B05), so do not use it
-with the real printer before that is done.
+Use it through safety.Supervisor, which adds Stop and the heater watchdog. On
+its own, the link refuses to turn any heater on.
 """
 import datetime as dt
 import pathlib
@@ -41,6 +41,10 @@ TEMPS = re.compile(r"T:\s*(-?\d+).*?B:\s*(-?\d+)")
 
 class LinkError(Exception):
     """Base for everything that can go wrong here."""
+
+
+class Busy(LinkError):
+    """Another command is still being answered."""
 
 
 class CannotConnect(LinkError):
@@ -74,8 +78,8 @@ class PrinterFault(LinkError):
 class _GatedCore(printcore):
     """printcore, with the safety gate at the one place everything is sent from."""
 
-    def __init__(self, gate, refused):
-        self._gate, self._refused = gate, refused
+    def __init__(self, gate, vet, refused):
+        self._gate, self._vet, self._refused = gate, vet, refused
         super().__init__()
 
     def _send(self, command, lineno=0, calcchecksum=False):
@@ -83,6 +87,7 @@ class _GatedCore(printcore):
         again = not calcchecksum and lineno in self.sentlines and command == self.sentlines[lineno]
         if not again:
             try:
+                self._vet(command)
                 self._gate.sending(command)
             except Refused as reason:
                 self._refused(command, reason)
@@ -116,6 +121,11 @@ class PrinterLink:
     def __init__(self, log_dir="logs", start_timeout=25.0, quiet=0.5,
                  on_state=None, on_line=None, gate=None):
         self.gate = gate or Gate()
+        # Called before any heater is turned on. Must raise Refused unless a
+        # watchdog is running.
+        self.before_heating = None
+        self.restarts = 0           # times the board restarted by itself
+        self.last_command_at = time.monotonic()     # temperature checks not counted
         self.log_dir = pathlib.Path(log_dir)
         self.start_timeout = start_timeout
         self.quiet = quiet              # seconds of silence that end the banner
@@ -144,7 +154,7 @@ class PrinterLink:
                 self._request, self._lost = None, None
                 self._started, self._temp_reads = False, 0
             self.gate.reset()
-            core = _GatedCore(self.gate, self._was_refused)
+            core = _GatedCore(self.gate, self._vet, self._was_refused)
             core.recvcb = self._received
             core.sendcb = lambda command, _: self._record("sent", command)
             core.errorcb = self._core_error
@@ -177,7 +187,7 @@ class PrinterLink:
     def disconnect(self):
         """Close the port at once, even if another thread is waiting for a reply.
 
-        Does not turn heaters off: that is B05's job.
+        Does not turn heaters off: Supervisor does that first.
         """
         with self._news:
             self._lost = self._lost or "Disconnected."
@@ -199,18 +209,38 @@ class PrinterLink:
         self.disconnect()
 
     # ---- commands --------------------------------------------------------
-    def ask(self, command, timeout=10.0):
+    def _vet(self, command):
+        """Raise Refused if the command may not be sent right now."""
+        self.gate.check(command)
+        if command.startswith(("M104", "M109", "M140", "M190")) and not command.endswith(" S0"):
+            if self.before_heating is None:
+                raise Refused("No heater watchdog is running.")
+            self.before_heating()
+        if command != "M105":
+            self.last_command_at = time.monotonic()
+
+    def ask(self, command, timeout=10.0, patience=None):
         """Send one command and return the lines of its reply.
 
         G0 and G1 are confirmed before the move happens, so a reply to those
         does not mean the printer has finished moving.
 
-        Raises Refused if the safety gate does not allow the command.
+        Raises Refused if the safety gate does not allow the command, and Busy
+        if another command is still running after `patience` seconds (None =
+        wait as long as it takes).
         """
         command = command.strip()
         if not COMMAND.fullmatch(command) or not command.isascii():
             raise ValueError(f"Not a single plain command: {command!r}")
-        with self._turn, self._news:
+        if not self._turn.acquire(timeout=-1 if patience is None else patience):
+            raise Busy("The printer is still busy with another command.")
+        try:
+            return self._ask(command, timeout)
+        finally:
+            self._turn.release()
+
+    def _ask(self, command, timeout):
+        with self._news:
             if self._lost:
                 raise ConnectionLost(self._lost)
             if self._core is None or self.state == DISCONNECTED:
@@ -218,7 +248,7 @@ class PrinterLink:
             if self._request is not None:
                 raise NotAnswering(
                     f"Still waiting for a reply to {self._request.command}. Is the hood fully down?")
-            self.gate.check(command)            # raises Refused
+            self._vet(command)                  # raises Refused
             request = self._request = _Request(command)
             self._core.send_now(command)
             deadline = time.monotonic() + timeout
@@ -247,8 +277,8 @@ class PrinterLink:
                 raise PrinterFault(int(found.group(1)),
                                    text.removesuffix("ok").strip(" ,"), lines)
 
-    def temperatures(self, timeout=3.0):
-        lines = self.ask("M105", timeout)
+    def temperatures(self, timeout=3.0, patience=None):
+        lines = self.ask("M105", timeout, patience)
         found = TEMPS.search(" ".join(lines))
         if not found:
             raise LinkError(f"Could not understand the temperatures: {lines}")
@@ -267,6 +297,7 @@ class PrinterLink:
                 restarted = self._started
                 self._started = True
                 if restarted:
+                    self.restarts += 1
                     self._temp_reads = 0
                     self.gate.reset()
                     self._fail(PrinterRestarted("The printer restarted by itself."))

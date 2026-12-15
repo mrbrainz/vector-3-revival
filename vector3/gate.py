@@ -36,6 +36,10 @@ WHY_NOT = {
 }
 
 
+# All that may still be sent after Stop, until the person says to carry on.
+AFTER_STOP = {"M104 S0", "M140 S0", "M84", "M105", "M107", "M110 N-1"}
+
+
 class Refused(Exception):
     """The gate will not let this command through."""
 
@@ -57,8 +61,8 @@ class Limits:
             if not (0 < m.nozzle <= MOST_NOZZLE and 0 < m.bed <= MOST_BED):
                 raise ValueError(f"{m.name} limits in {path} are beyond what the printer's "
                                  f"manual allows ({MOST_NOZZLE}/{MOST_BED} C).")
-        self.nozzle_over = data["cutoff"]["nozzle_over"]
-        self.bed_over = data["cutoff"]["bed_over"]
+        self.cutoff = data["cutoff"]
+        self.watchdog = data["watchdog"]
         self.min_nozzle_target = data["feeding"]["min_nozzle_target"]
         self.max_feed = data["feeding"]["max_per_command"]
         self.x_max = data["space"]["x_max"]
@@ -78,6 +82,10 @@ class State:
     nozzle_target: float = 0.0
     bed_target: float = 0.0
 
+    @property
+    def heating(self):
+        return self.nozzle_target > 0 or self.bed_target > 0
+
 
 def clean(line):
     """Strip comments and extra spaces from a print-file line. None if nothing is left."""
@@ -90,6 +98,7 @@ class Gate:
         self.limits = limits or Limits()
         self.material = None
         self.state = State()
+        self.stopped = False        # set by Stop; survives a restart of the board
 
     def choose_material(self, name):
         material = self.limits.materials.get(name)
@@ -139,6 +148,8 @@ class Gate:
 
     # ---- inside ----------------------------------------------------------
     def _next(self, command):
+        if self.stopped and command not in AFTER_STOP:
+            raise Refused("Stopped. Nothing more is sent until you choose to carry on.")
         name, values = self._parse(command)
         s = self.state
         if name in ("G0", "G1"):

@@ -73,5 +73,26 @@ window.BACKLOG_ARCHIVE = [
   "description": "Everything sent, including print files, passes one check: temperature limits, a list of allowed commands, movement limits, and no heating or moves towards the nozzle before homing. Limits live in one config file.",
   "done_when": "Tests prove over-limit heat, flashing or saving commands and unhomed moves towards the nozzle are refused from every route.",
   "note": "vector3/gate.py, limits in vector3/limits.toml. Checks single commands, raw Printrun sends and prints at the last step before the port. PLA 210/60; ABS 260/100 locked. A random test found and fixed a sideways move that could raise the bed."
+ },
+ {
+  "id": "B05",
+  "order": 5,
+  "phase": "A2",
+  "size": "M",
+  "status": "Done",
+  "depends": [
+   "B03",
+   "B04"
+  ],
+  "read": [
+   "CONTEXT.md",
+   "printer/v3_heat.py",
+   "vector3/link.py",
+   "vector3/limits.toml"
+  ],
+  "title": "Stop button and heater watchdog",
+  "description": "Stop must turn heaters and motors off even while the printer is busy with M109, M190 or G28, which block new commands. Heat with M104/M140 and wait in the app instead. Try reopening the port, which resets the board, as a fallback. Cut heat on overshoot, no temperature rise, sensor dropout, error codes or lost replies. Cover the app crashing with heaters on.",
+  "done_when": "Every fault on the pretend printer ends with heaters off or a clear \"switch off at the power switch\" warning. The time Stop takes is measured.",
+  "note": "vector3/safety.py (Supervisor) and guard.py, 36 tests. On the pretend printer at real speed, heaters go off 0.1-1.3 s after Stop; confirming takes about 12-14 s if the board must restart. Limit: a sensor frozen within a few degrees of the target is not noticed. Real board untested (B14)."
  }
 ];

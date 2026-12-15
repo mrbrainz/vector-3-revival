@@ -6,6 +6,7 @@ Mac desktop app for an Eaglemoss Vector 3 3D printer. Python 3.12, PySide6 (Qt) 
 - `docs/backlog.js` — every to-do, as tickets. Board: `docs/backlog.html`.
 - `tools/backlog.mjs` — backlog CLI (Node, no deps).
 - `vector3/link.py` — the only code that talks to the printer (wraps Printrun).
+- `vector3/safety.py` — `Supervisor`: what the app uses to connect, watch the heaters and Stop. `vector3/guard.py` is its separate crash guard.
 - `vector3/gate.py` — safety gate every command passes, enforced inside `link.py`.
 - `vector3/fake_printer.py` — pretend printer. Tests: `.venv/bin/python -m pytest -q`.
 - `printer/` — live notes, checklist, slicer profile and the earlier `v3_*.py` scripts. The scripts talk to the REAL printer and some connect even with `--help`: do not run them casually.
@@ -45,4 +46,4 @@ Mac desktop app for an Eaglemoss Vector 3 3D printer. Python 3.12, PySide6 (Qt) 
 - Ticket `note`s: 1–3 sentences (what changed, how verified, limits). No narration.
 
 ## Status (max 3 lines; replace, never append)
-- Pretend printer, printer link and safety gate done (B02-B04), tested on the pretend printer only. Do not connect to the real printer before B05. Next: B05, Stop and the heater watchdog.
+- Pretend printer, link, safety gate, Stop and watchdog done (B02-B05), tested on the pretend printer only. First real use is the supervised test in B14.

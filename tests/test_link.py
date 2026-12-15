@@ -20,6 +20,7 @@ def port():
 def link(port, tmp_path):
     with L.PrinterLink(log_dir=tmp_path, start_timeout=5, quiet=0.1) as made:
         made.gate.choose_material("PLA")
+        made.before_heating = lambda: None      # stands in for the watchdog
         made.connect(port.path)
         yield made
 
@@ -248,3 +249,13 @@ def test_position_is_forgotten_after_a_fault_or_restart(port, link):
         link.ask("M114")
     with pytest.raises(Refused):
         link.ask("G1 X6 F3000")
+
+
+def test_no_heat_without_a_watchdog(port, link):
+    link.before_heating = None
+    with pytest.raises(Refused, match="watchdog"):
+        link.ask("M104 S190")
+    link._core.send_now("M104 S190")
+    wait_for(lambda: "refused  M104 S190" in link.log_path.read_text())
+    assert link.ask("M104 S0") == ["ok"]
+    assert "M104 S190" not in port.printer.executed
