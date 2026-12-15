@@ -96,6 +96,24 @@ window.BACKLOG_ARCHIVE = [
   "note": "vector3/safety.py (Supervisor) and guard.py, 36 tests. On the pretend printer at real speed, heaters go off 0.1-1.3 s after Stop; confirming takes about 12-14 s if the board must restart. Limit: a sensor frozen within a few degrees of the target is not noticed. Real board untested (B14)."
  },
  {
+  "id": "B06",
+  "order": 6,
+  "phase": "A3",
+  "size": "M",
+  "status": "Done",
+  "depends": [
+   "B04"
+  ],
+  "read": [
+   "CONTEXT.md",
+   "vector3/safety.py"
+  ],
+  "title": "App window",
+  "description": "A PySide6 (Qt) window showing live data from the printer link. Printer work runs off the UI thread, so the window never freezes while the printer is busy. Only one copy of the app can run at a time. Closing the window turns heaters off first, and says so if it could not.",
+  "done_when": "The window shows live data from the pretend printer, stays responsive during M109, a second copy refuses to start, and closing it with a heater on sends heat-off.",
+  "note": "vector3/app.py, window.py, worker.py and panels/; 19 tests plus an offscreen look. Pretend printer only. No Stop button or heat controls yet: B07 adds Stop through worker.stop_printer()."
+ },
+ {
   "id": "B12",
   "order": 12,
   "phase": "A5",

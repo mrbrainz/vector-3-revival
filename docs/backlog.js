@@ -38,42 +38,28 @@ window.BACKLOG = {
   "B03",
   "B04",
   "B05",
+  "B06",
   "B12",
   "B21",
   "B22"
  ],
  "activities": [
   {
-   "id": "B06",
-   "order": 6,
-   "phase": "A3",
-   "size": "M",
-   "status": "Ready",
-   "depends": [
-    "B04"
-   ],
-   "read": [
-    "CONTEXT.md",
-    "vector3/safety.py"
-   ],
-   "title": "App window",
-   "description": "A PySide6 (Qt) window showing live data from the printer link. Printer work runs off the UI thread, so the window never freezes while the printer is busy. Only one copy of the app can run at a time. Closing the window turns heaters off first, and says so if it could not.",
-   "done_when": "The window shows live data from the pretend printer, stays responsive during M109, a second copy refuses to start, and closing it with a heater on sends heat-off.",
-   "note": "Owner chose Qt over a local web server (2026-12-15): one Mac, one printer, no server to protect. Includes choosing the material (PLA or ABS, ABS shown locked). Use safety.Supervisor, never PrinterLink alone. Its methods block, so call them off the UI thread; on_event arrives on background threads."
-  },
-  {
    "id": "B07",
    "order": 7,
    "phase": "A3",
    "size": "S",
-   "status": "Backlog",
+   "status": "Ready",
    "depends": [
     "B05",
     "B06"
    ],
    "read": [
     "CONTEXT.md",
-    "vector3/safety.py"
+    "vector3/safety.py",
+    "vector3/worker.py",
+    "vector3/window.py",
+    "vector3/panels/connection.py"
    ],
    "title": "Connect button, temperatures and status",
    "description": "Find the port, show the 11-15 s wait, then nozzle and bed temperature, homed or not, and an always-visible Stop. If there is no reply, say \"check the hood is fully down\" first. Say so if Pronterface has the port.",
@@ -180,7 +166,8 @@ window.BACKLOG = {
    "status": "Backlog",
    "depends": [
     "B05",
-    "B09"
+    "B09",
+    "B23"
    ],
    "read": [
     "CONTEXT.md"
@@ -292,6 +279,27 @@ window.BACKLOG = {
    "title": "Test hotter, then unlock ABS",
    "description": "The manual allows ABS at 240-260 C nozzle and 90-100 C bed; we have only tested to 198 C. Before going hotter: check for nozzle leaks, find out whether the print head has a PTFE liner (it can give off harmful fumes from about 240-250 C), arrange ventilation, and have Stop and the watchdog proven. Then small supervised steps. The published firmware has its own heater watch switched off.",
    "done_when": "Each step up is logged and the owner has decided. If yes, ABS is unlocked in limits.toml."
+  },
+  {
+   "id": "B23",
+   "order": 23,
+   "phase": "A2",
+   "size": "S",
+   "status": "Ready",
+   "depends": [
+    "B05",
+    "B06"
+   ],
+   "read": [
+    "CONTEXT.md",
+    "vector3/safety.py",
+    "vector3/guard.py",
+    "tests/test_safety.py"
+   ],
+   "title": "Stop the app and crash guard sharing the port",
+   "description": "If closing cannot turn the heaters off, the crash guard keeps trying the port for up to 10 minutes, but the app can reconnect meanwhile. The guard could then restart the printer while it is in use. Only one of them may use the port at a time, without ever leaving hot heaters unwatched. Also make a second connect() without close() safe: it starts a second watchdog.",
+   "done_when": "On the pretend printer, reconnecting or retrying after a failed close never has both using the port, and heaters still end up off if the app dies at any point in the handover.",
+   "note": "Found by reading the code while building B06; not seen happening."
   }
  ]
 };
