@@ -1,0 +1,285 @@
+"""The only part of the app that talks to the printer.
+
+Wraps Printrun's printcore. printcore opens the port and does the reading and
+writing; this adds what the Vector 3 needs on top:
+
+- Waits for the board to restart after connecting, which takes 11-15 s.
+- Sends one command at a time and waits for its reply. Left alone, printcore
+  sends everything at once when it is not printing.
+- If a reply never comes (usually the hood is up), sends nothing more until it
+  does. Commands sent with the hood up are all run when it closes.
+- Understands the printer's error replies, which hide the final "ok".
+
+This does NOT yet limit temperatures or turn heaters off by itself (backlog
+B04 and B05), so do not use it with the real printer before those are done.
+"""
+import datetime as dt
+import pathlib
+import re
+import threading
+import time
+from dataclasses import dataclass, field
+
+from printrun.printcore import printcore
+
+BAUD = 115200
+DISCONNECTED = "disconnected"
+STARTING = "starting"
+READY = "ready"
+NOT_ANSWERING = "not answering"
+
+# One plain command. Comments and colons are refused because the published
+# firmware misreads them (see the B04 note in the backlog).
+COMMAND = re.compile(r"[GMT]\d[^\r\n;:]*")
+TEMPS = re.compile(r"T:\s*(-?\d+).*?B:\s*(-?\d+)")
+
+
+class LinkError(Exception):
+    """Base for everything that can go wrong here."""
+
+
+class CannotConnect(LinkError):
+    """The port would not open, or the printer never started."""
+
+
+class NotConnected(LinkError):
+    """There is no working connection."""
+
+
+class ConnectionLost(NotConnected):
+    """The cable was pulled, or the port closed, in the middle of something."""
+
+
+class NotAnswering(LinkError):
+    """No reply in time. The command may still run later."""
+
+
+class PrinterRestarted(LinkError):
+    """The board reset itself: heaters are off and its position is unknown."""
+
+
+class PrinterFault(LinkError):
+    """The printer replied with an error code."""
+
+    def __init__(self, code, text, lines):
+        super().__init__(f"EC:{code} {text}".strip())
+        self.code, self.text, self.lines = code, text, lines
+
+
+@dataclass
+class Temperatures:
+    nozzle: int
+    bed: int | None     # None while the printer's bed reading cannot be trusted
+
+
+@dataclass
+class _Request:
+    command: str
+    lines: list = field(default_factory=list)
+    done: bool = False
+    failure: Exception | None = None
+
+
+class PrinterLink:
+    """Blocking and safe to use from several threads: calls take turns.
+
+    on_state(state) and on_line(direction, text) are called from background
+    threads. They must return quickly and must not call back into the link.
+    """
+
+    def __init__(self, log_dir="logs", start_timeout=25.0, quiet=0.5,
+                 on_state=None, on_line=None):
+        self.log_dir = pathlib.Path(log_dir)
+        self.start_timeout = start_timeout
+        self.quiet = quiet              # seconds of silence that end the banner
+        self.on_state = on_state or (lambda state: None)
+        self.on_line = on_line or (lambda direction, text: None)
+        self.state = DISCONNECTED
+        self._core = None
+        self._log = None
+        self._log_lock = threading.Lock()
+        self._turn = threading.RLock()          # one caller at a time
+        self._news = threading.Condition()      # guards everything below
+        self._request = None
+        self._started = False
+        self._lost = None
+        self._last_line_at = 0.0
+        self._temp_reads = 0
+
+    # ---- connecting ------------------------------------------------------
+    def connect(self, port):
+        """Open the port and wait until the printer is ready for commands."""
+        with self._turn:
+            if self._core is not None:
+                raise CannotConnect("Already connected.")
+            self._open_log()
+            with self._news:
+                self._request, self._lost = None, None
+                self._started, self._temp_reads = False, 0
+            core = printcore()
+            core.recvcb = self._received
+            core.sendcb = lambda command, _: self._record("sent", command)
+            core.errorcb = self._core_error
+            self._core = core
+            self._set_state(STARTING)
+            core.connect(port, BAUD)
+            if core.printer is None:
+                self.disconnect()
+                raise CannotConnect(f"Could not open {port}. Is the USB cable plugged in?")
+            try:
+                self._wait_for_start()
+            except LinkError:
+                self.disconnect()
+                raise
+            self._set_state(READY)
+
+    def _wait_for_start(self):
+        deadline = time.monotonic() + self.start_timeout
+        with self._news:
+            while True:
+                now = time.monotonic()
+                if self._lost:
+                    raise CannotConnect(self._lost)
+                if self._started and now - self._last_line_at >= self.quiet:
+                    return
+                if now >= deadline:
+                    raise CannotConnect("The printer did not start up. Is it switched on?")
+                self._news.wait(0.05)
+
+    def disconnect(self):
+        """Close the port at once, even if another thread is waiting for a reply.
+
+        Does not turn heaters off: that is B05's job.
+        """
+        with self._news:
+            self._lost = self._lost or "Disconnected."
+            self._fail(ConnectionLost(self._lost))
+        with self._turn:
+            core, self._core = self._core, None
+            if core is not None:
+                core.disconnect()
+            self._set_state(DISCONNECTED)
+            with self._log_lock:
+                if self._log:
+                    self._log.close()
+                    self._log = None
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        self.disconnect()
+
+    # ---- commands --------------------------------------------------------
+    def ask(self, command, timeout=10.0):
+        """Send one command and return the lines of its reply.
+
+        G0 and G1 are confirmed before the move happens, so a reply to those
+        does not mean the printer has finished moving.
+        """
+        command = command.strip()
+        if not COMMAND.fullmatch(command) or not command.isascii():
+            raise ValueError(f"Not a single plain command: {command!r}")
+        with self._turn, self._news:
+            if self._lost:
+                raise ConnectionLost(self._lost)
+            if self._core is None or self.state == DISCONNECTED:
+                raise NotConnected("Not connected to the printer.")
+            if self._request is not None:
+                raise NotAnswering(
+                    f"Still waiting for a reply to {self._request.command}. Is the hood fully down?")
+            request = self._request = _Request(command)
+            self._core.send_now(command)
+            deadline = time.monotonic() + timeout
+            while not request.done and request.failure is None:
+                left = deadline - time.monotonic()
+                if left <= 0:
+                    # Keep the request: its late reply is what clears it.
+                    self._set_state(NOT_ANSWERING)
+                    raise NotAnswering(f"No reply to {command}. Is the hood fully down?")
+                self._news.wait(left)
+            if request.failure is not None:
+                raise request.failure
+            self._raise_fault(request.lines)
+            return request.lines
+
+    @staticmethod
+    def _raise_fault(lines):
+        for at, line in enumerate(lines):
+            found = re.match(r"EC:(\d+)", line)
+            if found:
+                text = lines[at + 1] if at + 1 < len(lines) else ""
+                raise PrinterFault(int(found.group(1)),
+                                   text.removesuffix("ok").strip(" ,"), lines)
+
+    def temperatures(self, timeout=3.0):
+        lines = self.ask("M105", timeout)
+        found = TEMPS.search(" ".join(lines))
+        if not found:
+            raise LinkError(f"Could not understand the temperatures: {lines}")
+        self._temp_reads += 1
+        # The first two bed readings after a restart are always wrong.
+        bed = int(found.group(2)) if self._temp_reads > 2 else None
+        return Temperatures(int(found.group(1)), bed)
+
+    # ---- called by printcore's threads -----------------------------------
+    def _received(self, raw):
+        line = raw.strip()
+        self._record("received", line)
+        with self._news:
+            self._last_line_at = time.monotonic()
+            if line == "start":
+                restarted = self._started
+                self._started = True
+                if restarted:
+                    self._temp_reads = 0
+                    self._fail(PrinterRestarted("The printer restarted by itself."))
+                    self._request = None
+                    self._set_state(READY)
+            elif self._request is not None:
+                request = self._request
+                request.lines.append(line)
+                after_error = len(request.lines) > 1 and request.lines[-2].startswith("EC:")
+                if line.startswith("ok") or (after_error and line.endswith("ok")):
+                    request.done = True
+                    self._request = None
+                    if self.state == NOT_ANSWERING:
+                        self._set_state(READY)
+            self._news.notify_all()
+
+    def _core_error(self, message):
+        message = str(message).strip()
+        self._record("problem", message)
+        if message.startswith(("Can't read", "Can't write")):
+            with self._news:
+                self._lost = "Lost the connection to the printer. Check the USB cable."
+                self._fail(ConnectionLost(self._lost))
+                self._request = None
+                self._set_state(DISCONNECTED)
+
+    def _fail(self, failure):
+        """Call with self._news held."""
+        if self._request is not None:
+            self._request.failure = failure
+        self._news.notify_all()
+
+    # ---- log and notifications -------------------------------------------
+    def _set_state(self, state):
+        if state != self.state:
+            self.state = state
+            self._record("state", state)
+            self.on_state(state)
+
+    def _open_log(self):
+        self.log_dir.mkdir(parents=True, exist_ok=True)
+        path = self.log_dir / f"link_{dt.datetime.now():%Y%m%d_%H%M%S_%f}.log"
+        with self._log_lock:
+            self._log = open(path, "w", encoding="utf-8")
+        self.log_path = path
+
+    def _record(self, direction, text):
+        with self._log_lock:
+            if self._log:
+                self._log.write(f"{dt.datetime.now():%H:%M:%S.%f} {direction:8} {text}\n")
+                self._log.flush()
+        self.on_line(direction, text)

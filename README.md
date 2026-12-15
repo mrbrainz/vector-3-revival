@@ -21,3 +21,7 @@ To try the pretend printer by hand, ten times faster than real life:
 ```bash
 .venv/bin/python -m vector3.fake_printer --speed 10
 ```
+
+## Licence
+
+Not chosen yet. Printrun is GPL v3 or later, so if this app is ever shared, it would need a compatible licence.

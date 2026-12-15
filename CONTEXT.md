@@ -5,6 +5,7 @@ Mac desktop app for an Eaglemoss Vector 3 3D printer. Python 3.12, PySide6 (Qt) 
 ## Layout
 - `docs/backlog.js` — every to-do, as tickets. Board: `docs/backlog.html`.
 - `tools/backlog.mjs` — backlog CLI (Node, no deps).
+- `vector3/link.py` — the only code that talks to the printer (wraps Printrun).
 - `vector3/fake_printer.py` — pretend printer. Tests: `.venv/bin/python -m pytest -q`.
 - `printer/` — live notes, checklist, slicer profile and the earlier `v3_*.py` scripts. The scripts talk to the REAL printer and some connect even with `--help`: do not run them casually.
 
@@ -43,4 +44,4 @@ Mac desktop app for an Eaglemoss Vector 3 3D printer. Python 3.12, PySide6 (Qt) 
 - Ticket `note`s: 1–3 sentences (what changed, how verified, limits). No narration.
 
 ## Status (max 3 lines; replace, never append)
-- Pretend printer done and tested (B02). Nothing here has been used with the real printer yet. Next: B03, connecting through Printrun.
+- Pretend printer and printer link done (B02, B03), tested on the pretend printer only. Do not connect to the real printer before B04 and B05. Next: B04, the safety gate.

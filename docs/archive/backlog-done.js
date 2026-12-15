@@ -35,5 +35,23 @@ window.BACKLOG_ARCHIVE = [
   "description": "A fake serial printer that copies the real one: reset and start banner on every connect, slow heating with overshoot, the B:2 first reading, silence while the hood is up then running what was queued, EC:1, G28 and end switches, M109/M190 blocking, resend requests and dropped connections.",
   "done_when": "Automated tests can trigger each behaviour on demand, with no printer attached.",
   "note": "vector3/fake_printer.py, 28 tests. Heating tuned to the logs; full cube file runs with no crash. Quirks are tagged seen, source or guess: the published firmware may differ from the real board."
+ },
+ {
+  "id": "B03",
+  "order": 3,
+  "phase": "A2",
+  "size": "M",
+  "status": "Done",
+  "depends": [
+   "B02"
+  ],
+  "read": [
+   "CONTEXT.md",
+   "printer/v3_session.py"
+  ],
+  "title": "Connect to the printer through Printrun",
+  "description": "Wrap Printrun's printcore in one class that owns the port: connect, wait for start, read temperatures, send, log every command and reply, disconnect. Pin the Printrun version. Check what printcore sends by itself when connecting, and whether this firmware accepts its line numbers and checksums.",
+  "done_when": "Connects to the pretend printer, survives a reset and a dropped cable, and the log shows every byte sent.",
+  "note": "vector3/link.py wraps Printrun 2.2.0; 21 tests on the pretend printer, none on the real one. One command at a time; after a missed reply it sends nothing until that reply arrives. Line numbers and checksums follow the published firmware only, so B14 must check the real board."
  }
 ];

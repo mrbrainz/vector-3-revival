@@ -34,40 +34,24 @@ window.BACKLOG = {
  ],
  "completed_ids": [
   "B01",
-  "B02"
+  "B02",
+  "B03"
  ],
  "activities": [
-  {
-   "id": "B03",
-   "order": 3,
-   "phase": "A2",
-   "size": "M",
-   "status": "Ready",
-   "depends": [
-    "B02"
-   ],
-   "read": [
-    "CONTEXT.md",
-    "printer/v3_session.py"
-   ],
-   "title": "Connect to the printer through Printrun",
-   "description": "Wrap Printrun's printcore in one class that owns the port: connect, wait for start, read temperatures, send, log every command and reply, disconnect. Pin the Printrun version. Check what printcore sends by itself when connecting, and whether this firmware accepts its line numbers and checksums.",
-   "done_when": "Connects to the pretend printer, survives a reset and a dropped cable, and the log shows every byte sent.",
-   "note": "Error replies end in \"Hotendok\", so a reader waiting for a line starting with \"ok\" hangs. G0/G1 reply \"ok\" before moving. The published firmware rejects damaged lines with \"Error: ...\" plus Resend, which must not be treated as a printer fault."
-  },
   {
    "id": "B04",
    "order": 4,
    "phase": "A2",
    "size": "S",
-   "status": "Backlog",
+   "status": "Ready",
    "depends": [
     "B03"
    ],
    "read": [
     "CONTEXT.md",
     "printer/v3_send.py",
-    "printer/v3_heat.py"
+    "printer/v3_heat.py",
+    "vector3/link.py"
    ],
    "title": "Put one safety gate in front of every command",
    "description": "Everything sent, including print files, passes one check: temperature limits, a list of allowed commands, movement limits, and no heating or moves towards the nozzle before homing. Limits live in one config file.",
@@ -86,12 +70,13 @@ window.BACKLOG = {
    ],
    "read": [
     "CONTEXT.md",
-    "printer/v3_heat.py"
+    "printer/v3_heat.py",
+    "vector3/link.py"
    ],
    "title": "Stop button and heater watchdog",
    "description": "Stop must turn heaters and motors off even while the printer is busy with M109, M190 or G28, which block new commands. Heat with M104/M140 and wait in the app instead. Try reopening the port, which resets the board, as a fallback. Cut heat on overshoot, no temperature rise, sensor dropout, error codes or lost replies. Cover the app crashing with heaters on.",
    "done_when": "Every fault on the pretend printer ends with heaters off or a clear \"switch off at the power switch\" warning. The time Stop takes is measured.",
-   "note": "M109, M190 and G28 read nothing until finished. After a nozzle error, M104 blocks like M109. If the app dies, heaters stay on until something reopens the port, so the watchdog needs to be a separate process."
+   "note": "M109, M190 and G28 read nothing until finished. After a nozzle error, M104 blocks like M109. If the app dies, heaters stay on until something reopens the port, so the watchdog needs to be a separate process. link.disconnect() closes the port at once but leaves heaters on."
   },
   {
    "id": "B06",
@@ -223,11 +208,14 @@ window.BACKLOG = {
     "B12"
    ],
    "read": [
-    "CONTEXT.md"
+    "CONTEXT.md",
+    "vector3/link.py",
+    "tests/test_link.py"
    ],
    "title": "Print a file with progress",
    "description": "Send a checked file through printcore with progress, time left and temperatures. Take heating waits out of the firmware so Stop still works. Keep the Mac awake. Define cancel: heaters off, bed lowered clear, motors off. Decide whether Pause is safe on this printer before offering it.",
-   "done_when": "The whole cube file prints on the pretend printer with resends and one cable drop; cancel works in every phase, including warm-up."
+   "done_when": "The whole cube file prints on the pretend printer with resends and one cable drop; cancel works in every phase, including warm-up.",
+   "note": "If the line-number reset (M110) that starts a print is damaged, Printrun silently drops the first command of the file: check the reset worked, or start with a throwaway line. Printrun also hangs on the \"Hotendok\" error reply while printing."
   },
   {
    "id": "B14",
@@ -244,7 +232,8 @@ window.BACKLOG = {
    ],
    "title": "First real test: connect, bed to bottom, Stop",
    "description": "Owner beside the printer, hood down, bed clear. Test connect, hood-up message and bed to bottom cold, then Stop during a short, approved heat test.",
-   "done_when": "Each step is confirmed by the owner and logged, and heaters are seen cooling after Stop."
+   "done_when": "Each step is confirmed by the owner and logged, and heaters are seen cooling after Stop.",
+   "note": "Also check the real board accepts numbered lines with checksums, using harmless commands such as M105."
   },
   {
    "id": "B15",
