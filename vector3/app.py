@@ -7,6 +7,7 @@ from pathlib import Path
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QApplication, QMessageBox
 
+from . import style
 from .bed_height import HeightProblem
 from .window import MainWindow
 from .worker import PrinterWorker
@@ -47,6 +48,7 @@ def say_bad_height(problem):
 def main():
     app = QApplication.instance() or QApplication(sys.argv[:1])
     app.setApplicationName("Vector 3")
+    app.setWindowIcon(style.app_icon())
     # Held until the program has really ended, which can be a little after the
     # window goes: a failed heat-off may still be trying to reach the printer.
     global _held

@@ -5,6 +5,7 @@ from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import QGroupBox, QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
 from .. import link as L
+from .. import style
 
 OLD_AFTER = 4.0     # seconds without a new reading before saying so
 
@@ -12,10 +13,7 @@ OLD_AFTER = 4.0     # seconds without a new reading before saying so
 class Temperature(QWidget):
     def __init__(self, name):
         super().__init__()
-        self.value = QLabel()
-        font = self.value.font()
-        font.setPointSizeF(font.pointSizeF() * 2.8)
-        self.value.setFont(font)
+        self.value = style.role(QLabel(), "number")
         self.target = QLabel()
         self.age = QLabel()
         layout = QVBoxLayout(self)

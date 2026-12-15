@@ -1,9 +1,9 @@
 """The guided paper test. The steps themselves are worked out in ../paper_test.py."""
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
-from PySide6.QtGui import QPainter
+from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QGroupBox, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
-from .. import bed_height, ports
+from .. import bed_height, ports, style
 from .. import link as L
 from ..paper_test import (DRAGS, LOOSE, POINTS, STUCK, UNEVEN, GiveUp, PaperTest, save)
 
@@ -33,12 +33,13 @@ class BedMap(QWidget):
     def paintEvent(self, _):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.setPen(self.palette().text().color())
+        colours = style.colours()
+        painter.setPen(QColor(colours["text"]))
         painter.drawRoundedRect(QRectF(7.5, 0.5, 135, 110), 4, 4)
         painter.drawText(QRectF(0, 112, 150, 22), Qt.AlignmentFlag.AlignCenter, "front")
         for number, (_, x, y) in enumerate(POINTS):
             here = number == self.point
-            painter.setBrush(self.palette().highlight() if here else Qt.BrushStyle.NoBrush)
+            painter.setBrush(QColor(colours["accent"]) if here else Qt.BrushStyle.NoBrush)
             size = 9 if here else 5
             painter.drawEllipse(QPointF(7.5 + x, 110.5 - y), size, size)
 
@@ -59,11 +60,7 @@ class PaperTestPanel(QGroupBox):
         self._hood = False                  # the last answer did not get through
         self._reading = None
 
-        self.heading = QLabel(wordWrap=True)
-        font = self.heading.font()
-        font.setPointSizeF(font.pointSizeF() * 1.3)
-        font.setBold(True)
-        self.heading.setFont(font)
+        self.heading = style.role(QLabel(wordWrap=True), "subheading")
         self.text = QLabel(wordWrap=True, textFormat=Qt.TextFormat.PlainText)
         self.text.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.status = QLabel(wordWrap=True)
@@ -82,6 +79,8 @@ class PaperTestPanel(QGroupBox):
             for text, name in buttons:
                 self.buttons[name] = (page, self._button(text, getattr(self, f"_{name}")))
                 row.addWidget(self.buttons[name][1])
+                if name in ("start", "save"):
+                    style.role(self.buttons[name][1], "main")
         row.addStretch(1)
         self.leave = self._button("End the test", self._leave)
         row.addWidget(self.leave)

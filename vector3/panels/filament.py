@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (QCheckBox, QGroupBox, QLabel, QPushButton, QScrol
                                QVBoxLayout)
 
 from .. import link as L
+from .. import style
 from ..gate import Refused
 from ..worker import in_plain_words
 
@@ -122,11 +123,7 @@ class FilamentPanel(QGroupBox):
         self._ending = ("", "")             # what to say once the heat is off
         self._by_stop = False
 
-        self.heading = QLabel()
-        font = self.heading.font()
-        font.setPointSizeF(font.pointSizeF() * 1.3)
-        font.setBold(True)
-        self.heading.setFont(font)
+        self.heading = style.role(QLabel(), "subheading")
         self.words = QLabel()
         self.note = QLabel()
         self.time_left = QLabel()
@@ -157,6 +154,7 @@ class FilamentPanel(QGroupBox):
                         self.leave, self.back)
         self.load.setText("Load filament")
         self.unload.setText("Unload filament")
+        style.role(self.heat, "main")
         self.heat.setText(f"Heat the nozzle to {HEAT_TO} °C")
 
         self._finished.connect(self._job_finished, Qt.ConnectionType.QueuedConnection)
