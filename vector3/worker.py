@@ -14,7 +14,7 @@ from PySide6.QtCore import QObject, Signal
 
 from . import link as L
 from .gate import Refused
-from .standin import Supervisor     # B05: change to .safety and delete standin.py
+from .safety import Supervisor
 
 # What the printer says about once a second while it waits to reach a temperature.
 PROGRESS = re.compile(r"T:\s*(-?\d+)(?:\s+B:\s*(-?\d+))?")

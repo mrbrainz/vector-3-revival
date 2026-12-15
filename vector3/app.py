@@ -41,8 +41,11 @@ def say_already_running():
 def main():
     app = QApplication.instance() or QApplication(sys.argv[:1])
     app.setApplicationName("Vector 3")
-    lock = only_copy(lock_file())
-    if lock is None:
+    # Held until the program has really ended, which can be a little after the
+    # window goes: a failed heat-off may still be trying to reach the printer.
+    global _held
+    _held = only_copy(lock_file())
+    if _held is None:
         say_already_running()
         return 1
     worker = PrinterWorker(log_dir=LOGS)
@@ -60,7 +63,6 @@ def main():
     finally:
         worker.finish()                 # heaters off first, if closing did not do it
         window.connection.close_port()
-        del lock                        # held until here
 
 
 if __name__ == "__main__":
