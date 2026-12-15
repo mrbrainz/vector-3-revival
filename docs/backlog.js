@@ -223,16 +223,18 @@ window.BACKLOG = {
    "order": 24,
    "phase": "A4",
    "size": "S",
-   "status": "Backlog",
+   "status": "Ready",
    "depends": [
     "B10",
-    "B11",
-    "B13"
+    "B11"
    ],
    "read": [
     "CONTEXT.md",
     "vector3/worker.py",
-    "vector3/panels/paper_test.py"
+    "vector3/window.py",
+    "vector3/panels/paper_test.py",
+    "vector3/panels/filament.py",
+    "vector3/panels/printing.py"
    ],
    "title": "Only one job on the printer at a time",
    "description": "While a paper test, filament change or print is going on, the other panels must not be able to heat, move or feed. Today the paper test only notices interference at its next answer. Stop must always still work.",
@@ -258,6 +260,24 @@ window.BACKLOG = {
    "description": "Restyle the whole window with a maker workshop and 3D printing theme: colours, type, icons, panel and button styles, and an app icon. Keep the style in one place so new panels pick it up. Show the owner two or three looks to choose from before building one. Looks only: wording, layout logic and safety behaviour stay as they are.",
    "done_when": "The owner has picked a look and every panel and state uses it, in light and dark mode. Stop and the red warnings still stand out most, text stays easy to read, and all tests pass.",
    "note": "Asked for by the owner (2026-12-15). Comes after the panels are finished, so nothing is styled twice."
+  },
+  {
+   "id": "B27",
+   "order": 27,
+   "phase": "A5",
+   "size": "XS",
+   "status": "Ready",
+   "depends": [
+    "B07"
+   ],
+   "read": [
+    "CONTEXT.md",
+    "vector3/window.py",
+    "vector3/panels/printing.py"
+   ],
+   "title": "Ask before closing the app during a print",
+   "description": "Closing the window during a print ends the print without asking. The heat does go off, but a slip of the mouse could waste hours.",
+   "done_when": "Closing during a print asks first, with Keep printing as the default. Quitting by signal, or after the question is answered, still turns heat off as now."
   }
  ]
 };

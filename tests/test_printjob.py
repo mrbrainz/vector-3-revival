@@ -631,3 +631,15 @@ def test_time_left_starts_with_the_slicer_and_learns(tmp_path, boss):
     assert run._seconds_left(1000.0, 0.5) == pytest.approx(2000)
     run._waited = 1000.0                        # unless half of it was spent warming up
     assert run._seconds_left(1000.0, 0.5) == pytest.approx(1000)
+
+
+def test_heat_off_in_the_file_does_not_end_the_print_early(tmp_path, port, boss):
+    """The watchdog has heat-off confirmed itself, but must wait for the print to end."""
+    after = "".join(f"G1 X{20 + at % 2 * 80} F3000\n" for at in range(60))
+    job = job_from(tmp_path, START + BODY + "M104 S0\nM140 S0\nG1 Z20 F150\n" + after + END)
+    ending = Running(boss, job).wait()
+    assert ending.kind == P.FINISHED, ending.detail
+    assert [c for c in map(plain, port.printer.executed) if c.startswith("G1 X")][-60:] == \
+        [c for c in after.splitlines()]
+    wait_for(lambda: not boss._maybe_hot)           # and then it does confirm it
+    assert is_off(port) and boss.last_stop is None

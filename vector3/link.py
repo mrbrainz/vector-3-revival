@@ -360,6 +360,12 @@ class PrinterLink:
         reading = self._print_reading = self._understand(self.print_line("M105", timeout))
         return reading
 
+    @property
+    def printing(self):
+        """A print is going on, sent from here or by printcore itself."""
+        core = self._core
+        return self._printing or bool(core and (core.printing or core.paused))
+
     def end_print(self):
         self._printing = False
 

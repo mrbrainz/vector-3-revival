@@ -374,13 +374,14 @@ class Supervisor:
         Until it does, _maybe_hot stays True and the next check tries again.
         """
         # Holding the link's turn keeps new heating from being sent in between,
-        # which this would cancel. Prints do not take turns, so wait for the end.
+        # which this would cancel. Wait for a print to end: its own lines are
+        # answered one by one, and it takes "off" from here as a reason to end.
         turn = self.link._turn
         if not turn.acquire(blocking=False):
             return
         try:
-            core, requests = self.link._core, self._heat_requests
-            if self.gate.state.heating or (core and (core.printing or core.paused)):
+            requests = self._heat_requests
+            if self.gate.state.heating or self.link.printing:
                 return
             for command in ("M104 S0", "M140 S0"):
                 try:
