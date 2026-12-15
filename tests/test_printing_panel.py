@@ -1,0 +1,170 @@
+"""The "Print a file" area, run against the pretend printer without showing anything."""
+import time
+
+import pytest
+from app_helpers import printer, run_until
+from test_printjob import BODY, CUBE, END, START
+
+from vector3 import link as L
+from vector3 import printjob as P
+from vector3.panels.printing import LID, time_left
+
+SPEED = 25
+
+
+@pytest.fixture
+def ready(connected, monkeypatch, tmp_path):
+    """Connected, PLA chosen, and a short file waiting to be checked."""
+    connected.connection.port.speed = SPEED
+    monkeypatch.setattr(type(connected.printing), "clock",
+                        staticmethod(lambda: time.monotonic() * SPEED))
+    # A shorter warm-up, but not warm enough for the watchdog to find it strange.
+    printer(connected).bed.temp, printer(connected).nozzle.temp = 47, 55
+    path = tmp_path / "part.gcode"
+    path.write_text(START + BODY + END)
+    return connected, path
+
+
+def choose(window, path):
+    window.printing.load(str(path))
+    run_until(lambda: window.printing._job is not None and not window.printing._doing)
+
+
+def begin(ready):
+    window, path = ready
+    choose(window, path)
+    window.printing.accept.click()
+    window.printing.clear_bed.click()
+    assert window.printing.print.isEnabled()
+    window.printing.print.click()
+    return window.printing
+
+
+def at(panel, phase):
+    run_until(lambda: panel.phase.text() == phase, 20)
+
+
+def ended(panel, limit=40):
+    run_until(lambda: panel._ending is not None, limit)
+    assert panel._run is None and panel.ended.isVisibleTo(panel)
+    return panel._ending
+
+
+def test_says_what_is_missing_first(window):
+    panel = window.printing
+    assert not panel.print.isEnabled() and "Choose a file" in panel.why_not.text()
+    panel.load(str(CUBE))
+    assert "material first" in panel.why_not.text()
+    window.material.buttons["PLA"].click()      # the check follows the material by itself
+    run_until(lambda: panel._job is not None)
+    assert "Line 25" in panel.findings.text() and "37 min" in panel.findings.text()
+    assert "Connect" in panel.why_not.text() and not panel.print.isEnabled()
+
+
+def test_both_boxes_must_be_ticked(ready):
+    window, path = ready
+    panel = window.printing
+    choose(window, path)
+    assert "no brim" in panel.findings.text() or "Could not tell" in panel.findings.text()
+    assert "warnings" in panel.why_not.text()
+    panel.accept.click()
+    assert "Check the printer" in panel.why_not.text() and not panel.print.isEnabled()
+    panel.clear_bed.click()
+    assert panel.print.isEnabled() and panel.lid.text() == LID and panel.lid.isVisibleTo(panel)
+    choose(window, path)                        # chosen again: to be ticked again
+    assert not panel.accept.isChecked() and not panel.clear_bed.isChecked()
+
+
+def test_a_bad_file_cannot_be_printed(ready):
+    window, path = ready
+    path.write_text(START.replace("S190", "S250") + BODY)
+    choose(window, path)
+    panel = window.printing
+    assert "too hot for PLA" in panel.findings.text()
+    assert not panel.print.isEnabled() and not panel.accept.isVisibleTo(panel)
+
+
+def test_prints_to_the_end(ready):
+    window, _ = ready
+    panel = begin(ready)
+    assert not panel.choose.isEnabled()
+    at(panel, P.WARMING["bed"])
+    assert "reaches 50 °C" in panel.detail.text() and "bed" in panel.temperatures.text().lower()
+    assert not window.material.buttons["PLA"].isEnabled()
+    at(panel, P.PRINTING)
+    run_until(lambda: panel.bar.value() > 5)
+    assert "left" in panel.detail.text() and "set to 190 °C" in panel.temperatures.text()
+    assert ended(panel).kind == P.FINISHED
+    assert printer(window).nozzle.target == printer(window).bed.target == 0
+    assert panel.choose.isEnabled() and not panel.print.isEnabled()     # tick the boxes again
+
+
+def test_cancel_asks_first(ready):
+    window, _ = ready
+    panel = begin(ready)
+    at(panel, P.WARMING["bed"])
+    panel.cancel.click()
+    assert panel.yes.isVisibleTo(panel) and not panel.cancel.isVisibleTo(panel)
+    panel.no.click()
+    assert panel._run is not None and panel.cancel.isVisibleTo(panel)
+    panel.cancel.click()
+    panel.yes.click()
+    assert panel.phase.text() == "Cancelling..." and "STOP" in panel.detail.text()
+    assert ended(panel).kind == P.CANCELLED
+    assert printer(window).nozzle.target == 0 and not window.halted.isVisible()
+
+
+def test_stop_button_ends_the_print(ready):
+    window, _ = ready
+    panel = begin(ready)
+    at(panel, P.PRINTING)
+    window.stop.click()
+    assert ended(panel).kind == P.STOPPED
+    run_until(window.halted.isVisible)
+    window.halted.button.click()
+    run_until(lambda: "Carry on" not in panel.why_not.text())
+    assert panel._run is None and printer(window).nozzle.target == 0
+
+
+def test_cable_out_then_back(ready):
+    window, _ = ready
+    panel = begin(ready)
+    at(panel, P.WARMING["bed"])
+    window.connection.port.unplug()
+    ending = ended(panel)
+    assert ending.kind == P.FAILED and "POWER SWITCH" in panel.ended_detail.text()
+    assert "cannot be continued" in panel.ended_detail.text()
+    window.connection.port.plug_in()
+    run_until(lambda: panel._ending.heaters_off, 20)
+    assert "heaters are off now" in panel.ended_detail.text()
+    assert "cannot be continued" in panel.ended_detail.text()
+
+
+def test_a_changed_file_is_checked_again_not_printed(ready):
+    window, path = ready
+    panel = window.printing
+    choose(window, path)
+    path.write_text(START.replace("S190", "S250") + BODY + END)
+    panel.accept.click(), panel.clear_bed.click()
+    panel.print.click()
+    assert panel._run is None and "changed" in panel.why_not.text()
+    run_until(lambda: panel._job is not None)
+    assert not panel._job.check.ok
+    assert printer(window).nozzle.target == 0
+
+
+def test_closing_the_window_during_a_print(ready):
+    window, _ = ready
+    panel = begin(ready)
+    at(panel, P.PRINTING)
+    window.close()
+    run_until(lambda: not window.isVisible(), 20)
+    assert window.safe_to_close and window.worker.link.state == L.DISCONNECTED
+    assert printer(window).nozzle.target == printer(window).bed.target == 0
+
+
+@pytest.mark.parametrize("seconds, words", [
+    (None, ""), (30, "Less than a minute left"), (61, "About 1 min left"),
+    (36 * 60, "About 35 min left"), (3600, "About 1 h left"), (5000, "About 1 h 25 min left")])
+def test_time_left_is_never_too_exact(seconds, words):
+    assert time_left(seconds) == words
