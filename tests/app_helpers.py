@@ -27,6 +27,12 @@ def heat(window, *commands):
         done.result()
 
 
+def meddle(window, *commands):
+    """Send something past the worker, which would refuse it while a job has the printer."""
+    for command in commands:
+        window.worker.link.ask(command)
+
+
 def slow_heat(window):
     """Start an M109 that takes a few seconds. The printer is deaf until it ends."""
     window.connection.port.speed = 10

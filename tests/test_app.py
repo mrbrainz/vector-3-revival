@@ -7,6 +7,7 @@ import threading
 import time
 from pathlib import Path
 
+import pytest
 from app_helpers import asked, heat, printer, run_until, slow_heat
 from PySide6.QtCore import QTimer
 
@@ -214,10 +215,10 @@ def test_reconnects_after_losing_a_cold_printer(connected):
 
 
 # ---- only one copy, as real separate programs -------------------------------
-def start_copy(home, code):
+def start_copy(home, code, *words):
     env = {**os.environ, "HOME": str(home), "QT_QPA_PLATFORM": "offscreen",
            "PYTHONUNBUFFERED": "1"}
-    return subprocess.Popen([sys.executable, "-c", code], cwd=ROOT, env=env, text=True,
+    return subprocess.Popen([sys.executable, "-c", code, *words], cwd=ROOT, env=env, text=True,
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE)
 
 
@@ -268,3 +269,63 @@ def test_lock_is_released(tmp_path):
     again = only_copy(tmp_path / "deep" / "app.lock")
     assert again
     again.close()
+
+
+# A whole app, as started by hand, that begins a print by itself on a pretend printer.
+PRINTING = """
+import sys, time
+sys.path.insert(0, "tests")
+import no_real_ports
+from app_helpers import printer, run_until
+from PySide6.QtCore import QTimer
+from vector3 import app
+from vector3.fake_printer import FakePort
+from vector3.panels.printing import PrintingPanel
+PrintingPanel.clock = staticmethod(lambda: time.monotonic() * 25)
+from vector3 import ports
+made, worker, window = [], app.PrinterWorker, app.MainWindow
+def make_window(it):
+    made.append(window(it, make_port=lambda: FakePort(speed=25), look=ports.Found))
+    QTimer.singleShot(0, begin)
+    return made[0]
+app.PrinterWorker = lambda log_dir: worker(poll=0.05, guard_args=["--quiet"], log_dir=sys.argv[1])
+app.MainWindow = make_window
+def begin():
+    w, panel = made[0], made[0].printing
+    w.connection.button.click()
+    run_until(lambda: w.connection.heading.text() == "Connected", 20)
+    w.material.buttons["PLA"].click()
+    run_until(lambda: w.worker.link.gate.material)
+    printer(w).bed.temp, printer(w).nozzle.temp = 47, 55
+    panel.load(sys.argv[2])
+    run_until(lambda: panel._job is not None and not panel._doing)
+    panel.accept.click(), panel.clear_bed.click(), panel.print.click()
+    run_until(lambda: panel.phase.text() == "Printing", 20)
+    if sys.argv[3] == "asking":
+        w.close()
+        assert w._print_question.isVisible()
+    fake = printer(w)
+    close_port = w.connection.close_port
+    w.connection.close_port = lambda: (print("targets", fake.nozzle.target, fake.bed.target,
+                                             "asked", w._print_question is not None), close_port())
+    print("printing", fake.nozzle.target)
+sys.exit(app.main())
+"""
+
+
+@pytest.mark.parametrize("number, state", [
+    (signal.SIGTERM, "quiet"), (signal.SIGINT, "quiet"), (signal.SIGTERM, "asking")])
+def test_signal_during_a_print_closes_without_asking(tmp_path, number, state):
+    from test_printjob import BODY, END, START
+    path = tmp_path / "part.gcode"
+    path.write_text(START + BODY * 20 + END)
+    copy = start_copy(tmp_path, PRINTING, str(tmp_path), str(path), state)
+    try:
+        assert copy.stdout.readline().startswith("printing 190")
+        copy.send_signal(number)
+        said, errors = copy.communicate(timeout=40)
+        assert copy.returncode == 0, errors
+        assert said.split() == ["targets", "0.0", "0.0", "asked", str(state == "asking")]
+    finally:
+        copy.kill()
+        copy.communicate()

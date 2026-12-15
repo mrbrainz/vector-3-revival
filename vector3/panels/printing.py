@@ -42,6 +42,7 @@ class PrintingPanel(QGroupBox):
     _progressed = Signal(object)
     _checked = Signal(object, object)   # the Future, and the file's age when it was read
     _finished = Signal(object)          # the Future of a print
+    print_ended = Signal()              # however it ended, once the window shows it
 
     clock = None            # tests make time run faster
 
@@ -124,10 +125,15 @@ class PrintingPanel(QGroupBox):
         worker.material_changed.connect(self._material_changed)
         worker.reading.connect(self._show_reading)
         worker.stopped.connect(self._heat_news)
+        worker.claimed.connect(self._claim_changed)
         for news in (worker.state_changed, worker.restarted):
             news.connect(self._refresh)
         self._asking(False)
         self._refresh()
+
+    @property
+    def running(self):
+        return self._run is not None
 
     # ---- choosing and checking -------------------------------------------
     def _ask_for_file(self):
@@ -147,7 +153,8 @@ class PrintingPanel(QGroupBox):
         for box in (self.accept, self.clear_bed):
             box.setChecked(False)
         material = self._worker.link.gate.material
-        if material is not None:
+        # While another job has the printer, the check waits: see _claim_changed.
+        if material is not None and not self._worker.in_the_way():
             stamp = self._stamp_of(path)
             limits = self._worker.limits
             done = self._worker.submit(
@@ -180,6 +187,11 @@ class PrintingPanel(QGroupBox):
             self.load(self._path)
         self._refresh()
 
+    def _claim_changed(self, job):
+        if not job and self._path and self._job is None and self._run is None:
+            self.load(self._path)               # chosen while something else was going on
+        self._refresh()
+
     # ---- printing --------------------------------------------------------
     def _start(self):
         if self._why_not():
@@ -188,6 +200,9 @@ class PrintingPanel(QGroupBox):
             self.load(self._path)
             self.why_not.setText("The file has changed since it was checked, so it is being "
                                  "checked again. Look it over, then press Print.")
+            return
+        claim = self._worker.claim("The print")
+        if claim is None:
             return
         self._ending = None
         run = self._run = printjob.PrintRun(
@@ -199,7 +214,7 @@ class PrintingPanel(QGroupBox):
         self.temperatures.setText("")
         self._show_progress(printjob.Progress(printjob.GETTING_READY,
                                               seconds_left=self._job.seconds))
-        self._worker.submit(lambda _: run.run(), "Printing").add_done_callback(
+        claim.submit_last(lambda _: run.run(), "Printing").add_done_callback(
             lambda future: self._send(self._finished, future))
         self._refresh()
 
@@ -255,6 +270,7 @@ class PrintingPanel(QGroupBox):
         else:
             self._ending = future.result()
         self._heat_news(self._worker.supervisor.last_stop)
+        self.print_ended.emit()
 
     def _heat_news(self, stopped):
         """The heaters may be reached only after the print has ended."""
@@ -276,6 +292,8 @@ class PrintingPanel(QGroupBox):
             return "Choose a file made by the slicer. It ends in .gcode."
         if worker.link.gate.material is None:
             return "Choose the material first: the check depends on it."
+        if worker.in_the_way():
+            return worker.in_the_way()
         if self._doing == CHECKING:
             return "Checking the file..."
         if self._job is None:
@@ -300,7 +318,8 @@ class PrintingPanel(QGroupBox):
         running, job = self._run is not None, self._job
         self.during.setVisible(running)
         self.before.setVisible(not running)
-        self.choose.setEnabled(not running and not self._doing)
+        self.choose.setEnabled(not running and not self._doing
+                               and not self._worker.in_the_way())
         self.file.setText(os.path.basename(self._path) if self._path else "")
         self.findings.setVisible(job is not None)
         self.findings.setText(job.check.text() if job else "")

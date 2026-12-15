@@ -3,6 +3,8 @@ import time
 
 import pytest
 from app_helpers import printer, run_until
+from PySide6.QtCore import Qt
+from PySide6.QtTest import QTest
 from test_printjob import BODY, CUBE, END, START
 
 from vector3 import link as L
@@ -158,9 +160,97 @@ def test_closing_the_window_during_a_print(ready):
     panel = begin(ready)
     at(panel, P.PRINTING)
     window.close()
+    window.end_print.click()
     run_until(lambda: not window.isVisible(), 20)
     assert window.safe_to_close and window.worker.link.state == L.DISCONNECTED
     assert printer(window).nozzle.target == printer(window).bed.target == 0
+
+
+def asking(window):
+    return window._print_question is not None and window._print_question.isVisible()
+
+
+def sent(window):
+    return len(printer(window).executed)
+
+
+def test_closing_asks_first_and_the_print_goes_on_meanwhile(ready):
+    window, _ = ready
+    panel = begin(ready)
+    at(panel, P.PRINTING)
+    window.close()
+    box = window._print_question
+    assert asking(window) and window.isVisible()
+    assert box.defaultButton() is box.escapeButton() is window.keep_printing
+    assert not box.isModal() and window.stop.isEnabled()
+    before = sent(window)
+    run_until(lambda: sent(window) > before + 5)
+    assert printer(window).nozzle.target == 190 and not window.worker._closing
+    window.close()                                  # again: still only one question
+    assert asking(window) and window._print_question is box
+    QTest.keyClick(box, Qt.Key.Key_Escape)
+    run_until(lambda: not asking(window))
+    window.close()
+    QTest.keyClick(window.keep_printing, Qt.Key.Key_Space)
+    run_until(lambda: not asking(window))
+    assert window.isVisible()
+    assert ended(panel).kind == P.FINISHED and not window.notice.isVisible()
+
+
+def test_closing_asks_as_soon_as_print_is_pressed(ready):
+    window, _ = ready
+    panel = begin(ready)
+    window.close()
+    assert asking(window)
+    window.end_print.click()
+    run_until(lambda: not window.isVisible(), 20)
+    assert panel._ending is None or panel._ending.kind != P.FINISHED
+    assert printer(window).nozzle.target == printer(window).bed.target == 0
+
+
+@pytest.mark.parametrize("how", ["finished", "stop", "cancelled"])
+def test_print_that_ends_while_asking(ready, how):
+    window, _ = ready
+    panel = begin(ready)
+    at(panel, P.PRINTING)
+    window.close()
+    if how == "stop":
+        window.stop.click()
+    elif how == "cancelled":
+        panel.cancel.click(), panel.yes.click()
+    assert ended(panel).kind == {"finished": P.FINISHED, "stop": P.STOPPED,
+                                 "cancelled": P.CANCELLED}[how]
+    assert not asking(window) and window.isVisible() and not window._closing
+    assert panel.ended.isVisibleTo(panel)           # how it went can still be read
+    run_until(lambda: "stayed open" in window.notice.label.text())
+    window.close()                                  # and now it does not ask
+    assert not asking(window)
+    run_until(lambda: not window.isVisible(), 20)
+    assert printer(window).nozzle.target == printer(window).bed.target == 0
+
+
+def test_lost_cable_while_asking(ready):
+    window, _ = ready
+    panel = begin(ready)
+    at(panel, P.PRINTING)
+    window.close()
+    window.connection.port.unplug()
+    run_until(lambda: not asking(window), 20)
+    assert window.danger.isVisible() and window.isVisible() and not panel.running
+
+
+@pytest.mark.parametrize("question_open", [False, True])
+def test_closing_by_signal_never_asks(ready, question_open):
+    window, _ = ready
+    panel = begin(ready)
+    at(panel, P.PRINTING)
+    if question_open:
+        window.close()
+        assert asking(window)
+    window.close_without_asking()
+    assert not asking(window)
+    run_until(lambda: not window.isVisible(), 20)
+    assert window.safe_to_close and printer(window).nozzle.target == printer(window).bed.target == 0
 
 
 @pytest.mark.parametrize("seconds, words", [

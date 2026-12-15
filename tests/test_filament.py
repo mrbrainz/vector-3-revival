@@ -3,7 +3,7 @@ import threading
 import time
 
 import pytest
-from app_helpers import asked, heat, printer, run_until
+from app_helpers import asked, heat, meddle, printer, run_until
 
 from vector3.gate import Refused
 from vector3.panels import filament as F
@@ -90,7 +90,7 @@ def test_distance_is_right_whatever_was_sent_before(connected):
     heat(connected, "G92 E37", "M83")
     hot(connected)
     feed(connected)
-    heat(connected, "M82")
+    meddle(connected, "M82")
     feed(connected)
     assert printer(connected).extruded_mm == 10
 
@@ -116,7 +116,7 @@ def test_cannot_feed_while_still_heating(connected):
     panel._feed()
     assert panel.step == panel.HEATING
     # The gate would allow it, as the target is 190. The reading does not.
-    done = connected.worker.submit(F.feed_work(panel.run))
+    done = panel._claim.submit(F.feed_work(panel.run))
     run_until(done.done)
     assert isinstance(done.exception(), Refused) and "only at" in str(done.exception())
     assert not moves(connected)
@@ -152,7 +152,7 @@ def test_many_clicks_make_one_feed(connected):
 def test_click_that_waited_too_long_does_not_feed(connected, monkeypatch):
     monkeypatch.setattr(F, "STALE_SECONDS", 0.2)
     panel = hot(connected)
-    connected.worker.submit(lambda _: time.sleep(0.5))  # gets in just before the click
+    panel._claim.submit(lambda _: time.sleep(0.5))      # gets in just before the click
     panel.feed.click()
     ended(connected, "Loading stopped")
     assert "too long after your click" in panel.words.text()
@@ -228,7 +228,7 @@ def test_leaving_at_once_never_heats(connected):
 def test_feed_waiting_its_turn_is_dropped_on_leaving(connected):
     release = threading.Event()
     panel = hot(connected)
-    connected.worker.submit(lambda _: release.wait(5))
+    panel._claim.submit(lambda _: release.wait(5))
     panel.feed.click()
     panel.leave.click()
     release.set()
@@ -332,7 +332,7 @@ def test_printer_restarting_by_itself(connected):
 
 def test_heat_changed_by_something_else(connected):
     panel = hot(connected)
-    heat(connected, "M104 S200", "M140 S40")
+    meddle(connected, "M104 S200", "M140 S40")
     ended(connected, "Loading stopped")
     assert "Something else" in panel.words.text() and confirmed_off(connected)
 
@@ -341,7 +341,7 @@ def test_late_answer_to_heat_off_uses_stop(connected, monkeypatch):
     monkeypatch.setattr(F, "OFF_SECONDS", 0.5)
     release = threading.Event()
     panel = hot(connected)
-    connected.worker.submit(lambda _: release.wait(3))  # something else keeps the app busy
+    panel._claim.submit(lambda _: release.wait(3))      # something else keeps the app busy
     panel.leave.click()
     run_until(connected.halted.isVisible, limit=20)
     assert not release.is_set() and confirmed_off(connected)

@@ -103,14 +103,6 @@ def feed_work(run):
     return work
 
 
-def heat_off_work(printer):
-    for command in ("M104 S0", "M140 S0"):
-        try:
-            printer.link.ask(command, timeout=4)
-        except L.PrinterFault:
-            pass                # an error reply still means it was obeyed
-
-
 class FilamentPanel(QGroupBox):
     _finished = Signal(str, object, object)     # step, Run, Future
 
@@ -122,6 +114,7 @@ class FilamentPanel(QGroupBox):
         super().__init__("Filament")
         self._worker = worker
         self.run = None
+        self._claim = None                  # on the printer, from heating to heat off
         self.step = self.CHOOSE
         self._busy = ""
         self._material = ""
@@ -171,6 +164,7 @@ class FilamentPanel(QGroupBox):
         worker.state_changed.connect(self._show_state)
         worker.busy_changed.connect(self._show_busy)
         worker.material_changed.connect(self._show_material)
+        worker.claimed.connect(self._refresh)
         worker.stopping.connect(self._stopping)
         worker.stopped.connect(self._stopped)
         worker.restarted.connect(self._stopping)
@@ -187,6 +181,9 @@ class FilamentPanel(QGroupBox):
 
     def _heat(self):
         if self.step == self.PREPARE and self.checked.isChecked() and not self._why_not():
+            self._claim = self._worker.claim("The filament change")
+            if self._claim is None:
+                return
             self._go(self.HEATING, HEATING_SECONDS)
             self._submit(heat_work(self.run), "Heating the nozzle")
 
@@ -218,7 +215,8 @@ class FilamentPanel(QGroupBox):
         self.run.over = True
         self._ending = heading, words
         self._go(self.COOLING, OFF_SECONDS)
-        self._submit(heat_off_work, "Turning the heat off")
+        self._watch(self._claim.heat_off())     # let in even if the claim has ended
+        self._claim.release()               # once that is done
 
     # ---- when things go wrong, or somebody walks away ----------------------
     def _job_finished(self, step, run, future):
@@ -261,6 +259,7 @@ class FilamentPanel(QGroupBox):
     def _handed_over(self):
         """Stop, or closing the app, is turning the heat off."""
         self.run.over = True
+        self._claim.release()
         self._by_stop = True
         self._ending = (f"{self.run.name} stopped", "The app is turning the heat off. The message "
                         "at the top of the window says when it is done.")
@@ -315,8 +314,11 @@ class FilamentPanel(QGroupBox):
 
     # ---- inside --------------------------------------------------------------
     def _submit(self, work, doing):
+        self._watch(self._claim.submit(work, doing))
+
+    def _watch(self, future):
         step, run = self.step, self.run
-        self._worker.submit(work, doing).add_done_callback(
+        future.add_done_callback(
             lambda future: self._tell_finished(step, run, future))
 
     def _tell_finished(self, step, run, future):
@@ -351,6 +353,8 @@ class FilamentPanel(QGroupBox):
             return "Wait until the printer is ready."
         if link.gate.stopped:
             return "Press Carry on at the top of the window first."
+        if self._worker.in_the_way():
+            return self._worker.in_the_way()
         if self._material != PLASTIC:
             return f"Choose {PLASTIC} under Material first. Only {PLASTIC} can be loaded for now."
         if self._busy:
