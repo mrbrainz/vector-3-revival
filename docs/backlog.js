@@ -45,33 +45,13 @@ window.BACKLOG = {
   "B10",
   "B11",
   "B12",
+  "B13",
   "B21",
   "B22",
+  "B23",
   "B25"
  ],
  "activities": [
-  {
-   "id": "B13",
-   "order": 13,
-   "phase": "A5",
-   "size": "L",
-   "status": "Ready",
-   "depends": [
-    "B05",
-    "B07",
-    "B12"
-   ],
-   "read": [
-    "CONTEXT.md",
-    "vector3/link.py",
-    "tests/test_link.py",
-    "vector3/safety.py"
-   ],
-   "title": "Print a file with progress",
-   "description": "Send a checked file through printcore with progress, time left and temperatures. Take heating waits out of the firmware so Stop still works. Keep the Mac awake. Define cancel: heaters off, bed lowered clear, motors off. Decide whether Pause is safe on this printer before offering it.",
-   "done_when": "The whole cube file prints on the pretend printer with resends and one cable drop; cancel works in every phase, including warm-up.",
-   "note": "If the line-number reset (M110) that starts a print is damaged, Printrun silently drops the first command of the file: check the reset worked, or start with a throwaway line. Printrun also hangs on the \"Hotendok\" error reply while printing. If the gate refuses a line mid-print, the print stops but heaters stay on: turn them off. Closing the Mac lid still sleeps the Mac with heaters on: warn about it. Stop already ends a print safely."
-  },
   {
    "id": "B14",
    "order": 14,
@@ -91,7 +71,7 @@ window.BACKLOG = {
    "title": "First real test: connect, bed to bottom, Stop",
    "description": "Owner beside the printer, hood down, bed clear. Test connect, hood-up message and bed to bottom cold, then Stop during a short, approved heat test.",
    "done_when": "Each step is confirmed by the owner and logged, and heaters are seen cooling after Stop.",
-   "note": "Also check the real board accepts numbered lines with checksums, using harmless commands such as M105. Time Stop on the real board during homing and with the hood up, and confirm that reopening the port really turns the heaters off. The owner must first allow the real printer: REAL_PRINTER_ALLOWED in vector3/ports.py, and the test in tests/test_ports.py that expects it to be off. Check that the app notices Pronterface holding the port. Confirm that M114 only answers once a move has finished, and reports Z 120 after homing."
+   "note": "Also check the real board accepts numbered lines with checksums, using harmless commands such as M105. Time Stop on the real board during homing and with the hood up, and confirm that reopening the port really turns the heaters off. The owner must first allow the real printer: REAL_PRINTER_ALLOWED in vector3/ports.py, and the test in tests/test_ports.py that expects it to be off. Check that the app notices Pronterface holding the port. Confirm that M114 only answers once a move has finished, and reports Z 120 after homing. Also check resend replies, and whether temperatures are answered during long moves."
   },
   {
    "id": "B15",
@@ -196,27 +176,6 @@ window.BACKLOG = {
    "title": "Test hotter, then unlock ABS",
    "description": "The manual allows ABS at 240-260 C nozzle and 90-100 C bed; we have only tested to 198 C. Before going hotter: check for nozzle leaks, find out whether the print head has a PTFE liner (it can give off harmful fumes from about 240-250 C), arrange ventilation, and have Stop and the watchdog proven. Then small supervised steps. The published firmware has its own heater watch switched off.",
    "done_when": "Each step up is logged and the owner has decided. If yes, ABS is unlocked in limits.toml."
-  },
-  {
-   "id": "B23",
-   "order": 23,
-   "phase": "A2",
-   "size": "S",
-   "status": "Ready",
-   "depends": [
-    "B05",
-    "B06"
-   ],
-   "read": [
-    "CONTEXT.md",
-    "vector3/safety.py",
-    "vector3/guard.py",
-    "tests/test_safety.py"
-   ],
-   "title": "Stop the app and crash guard sharing the port",
-   "description": "If closing cannot turn the heaters off, the crash guard keeps trying the port for up to 10 minutes, but the app can reconnect meanwhile. The guard could then restart the printer while it is in use. Only one of them may use the port at a time, without ever leaving hot heaters unwatched. Also make a second connect() without close() safe: it starts a second watchdog. Also: heat counts as off once the command is sent, not once the printer confirms it, so if the cable drops at that moment the watchdog stays quiet while a heater may be on.",
-   "done_when": "On the pretend printer, reconnecting or retrying after a failed close never has both using the port, and heaters still end up off if the app dies at any point in the handover. A heat-off that never arrives ends in Stop and the power-switch warning.",
-   "note": "Found by reading the code while building B06; not seen happening."
   },
   {
    "id": "B24",

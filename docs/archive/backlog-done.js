@@ -225,6 +225,28 @@ window.BACKLOG_ARCHIVE = [
   "note": "vector3/filecheck.py: check_file(path, material) returns summary, refusals and warnings; 33 tests. The current cube file passes with none. Limit: some non-PrusaSlicer files only get \"could not tell\" about the brim."
  },
  {
+  "id": "B13",
+  "order": 13,
+  "phase": "A5",
+  "size": "L",
+  "status": "Done",
+  "depends": [
+   "B05",
+   "B07",
+   "B12"
+  ],
+  "read": [
+   "CONTEXT.md",
+   "vector3/link.py",
+   "tests/test_link.py",
+   "vector3/safety.py"
+  ],
+  "title": "Print a file with progress",
+  "description": "Send a checked file through printcore with progress, time left and temperatures. Take heating waits out of the firmware so Stop still works. Keep the Mac awake. Define cancel: heaters off, bed lowered clear, motors off. Decide whether Pause is safe on this printer before offering it.",
+  "done_when": "The whole cube file prints on the pretend printer with resends and one cable drop; cancel works in every phase, including warm-up.",
+  "note": "vector3/printjob.py, panels/printing.py and print functions in link.py; 80 tests. The whole cube prints on the pretend printer with damaged lines, and after a cable drop it starts again. Own line sending, not Printrun print mode. No Pause: the nozzle would sit hot on the part and Z sticks. Time left is unproven on a real print."
+ },
+ {
   "id": "B21",
   "order": 21,
   "phase": "A5",
@@ -261,6 +283,27 @@ window.BACKLOG_ARCHIVE = [
   "description": "The gate caps heights above the limit without saying so, as the firmware does, so a too-tall file passes it. The file check refuses these, but the gate alone does not.",
   "done_when": "The gate refuses printing moves above the reachable height, and normal start and end moves still pass.",
   "note": "gate.py refuses feeding while moving sideways above the reachable height; 7 new tests. Start and end moves still pass, and heat-off still gets through afterwards."
+ },
+ {
+  "id": "B23",
+  "order": 23,
+  "phase": "A2",
+  "size": "S",
+  "status": "Done",
+  "depends": [
+   "B05",
+   "B06"
+  ],
+  "read": [
+   "CONTEXT.md",
+   "vector3/safety.py",
+   "vector3/guard.py",
+   "tests/test_safety.py"
+  ],
+  "title": "Stop the app and crash guard sharing the port",
+  "description": "If closing cannot turn the heaters off, the crash guard keeps trying the port for up to 10 minutes, but the app can reconnect meanwhile. The guard could then restart the printer while it is in use. Only one of them may use the port at a time, without ever leaving hot heaters unwatched. Also make a second connect() without close() safe: it starts a second watchdog. Also: heat counts as off once the command is sent, not once the printer confirms it, so if the cable drops at that moment the watchdog stays quiet while a heater may be on.",
+  "done_when": "On the pretend printer, reconnecting or retrying after a failed close never has both using the port, and heaters still end up off if the app dies at any point in the handover. A heat-off that never arrives ends in Stop and the power-switch warning.",
+  "note": "safety.py and guard.py: the port changes hands only when the guard confirms it, and heat counts as off only once the printer has answered both off commands. Both faults were reproduced first; 55 new tests, pretend printer only. Limits: the guard gives up after 10 minutes, and cannot help with a heater that is physically stuck on."
  },
  {
   "id": "B25",
