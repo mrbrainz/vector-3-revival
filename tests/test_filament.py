@@ -180,7 +180,8 @@ def test_poor_flow_means_stop_not_more_heat(connected, loading):
     assert "Do not try a hotter nozzle" in panel.words.text()
     assert confirmed_off(connected)
     heats = [c for c in printer(connected).executed if c.startswith("M104")]
-    assert heats == ["M104 S190", "M104 S0"]
+    # Never hotter. The watchdog may repeat "off", to have it confirmed.
+    assert heats[0] == "M104 S190" and set(heats[1:]) == {"M104 S0"}
 
 
 @pytest.mark.parametrize("step", ["heating", "ready", "feeding", "ask"])
