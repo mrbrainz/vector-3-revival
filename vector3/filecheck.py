@@ -167,7 +167,7 @@ class _Walk:
         self.everything, self.model = _Box(), _Box()
         self.printing = False
         self.z_set_at = None        # (line, command, value) that last set the bed height
-        self.height_warned = self.start_warned = self.too_tall = self.z_capped = False
+        self.height_warned = self.start_warned = self.hidden_warned = self.too_tall = self.z_capped = False
         self.end_warning = None     # problem with the moves since the last printing move
         self.cleared = False
         self.wiped = 0.0
@@ -289,6 +289,8 @@ class _Walk:
 
         if not self.printing and "Z" in values and dz < -BIG_Z_MOVE:
             self._check_start_speed()
+        if not self.printing and "Z" not in values and dz < -HEIGHT_MATCH:
+            self._check_hidden_move(-dz)
         if sideways and fed > 0:
             self._print(before)
         elif self.printing:
@@ -341,6 +343,16 @@ class _Walk:
         self._warn(f"The move that brings the bed up to the nozzle {speed}. The bed can stick "
                    f"on the way and end up at the wrong height. It should be F{SLOW_Z}: slice it "
                    "again with the current printer profile.")
+
+    def _check_hidden_move(self, rise):
+        """The height was set above the printer's top count, so it corrects it on this move."""
+        if self.hidden_warned or (self.speed is not None and self.speed <= SLOW_Z):
+            return
+        self.hidden_warned = True
+        speed = "with no speed set" if self.speed is None else f"too fast (F{self.speed:g})"
+        self._warn(f"This move would also bring the bed up {rise:.1f} mm, {speed}, because the printer "
+                   f"cannot count above {FIRMWARE_Z_CAP:g} mm. The bed should only come up at "
+                   f"F{SLOW_Z}. Slice it again with the current printer profile.")
 
     def _leaving_part(self):
         if self.printing and not self.cleared and self.end_warning is None:
