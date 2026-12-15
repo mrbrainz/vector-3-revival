@@ -37,7 +37,8 @@ window.BACKLOG = {
   "B02",
   "B03",
   "B04",
-  "B05"
+  "B05",
+  "B12"
  ],
  "activities": [
   {
@@ -148,24 +149,6 @@ window.BACKLOG = {
    "note": "The gate already refuses feeding with the nozzle set below 170 C; this step must also check the actual temperature."
   },
   {
-   "id": "B12",
-   "order": 12,
-   "phase": "A5",
-   "size": "S",
-   "status": "Backlog",
-   "depends": [
-    "B04"
-   ],
-   "read": [
-    "CONTEXT.md",
-    "printer/vector3_prusaslicer_draft.ini"
-   ],
-   "title": "Check a print file before printing",
-   "description": "Read the G-code and show temperatures, size, time and filament. Refuse anything over the limits, off the bed or with unknown commands. Warn on an outdated G92 height, the old F350 start move, a missing 5 mm clear-off at the end, or no brim.",
-   "done_when": "The current cube file passes; test files with each fault are refused or warned about in plain words.",
-   "note": "gate.check_lines() already finds commands, heat and moves that would be refused, with line numbers."
-  },
-  {
    "id": "B13",
    "order": 13,
    "phase": "A5",
@@ -249,7 +232,8 @@ window.BACKLOG = {
    "depends": [
     "B13",
     "B15",
-    "B16"
+    "B16",
+    "B21"
    ],
    "read": [
     "CONTEXT.md"
@@ -306,6 +290,43 @@ window.BACKLOG = {
    "title": "Test hotter, then unlock ABS",
    "description": "The manual allows ABS at 240-260 C nozzle and 90-100 C bed; we have only tested to 198 C. Before going hotter: check for nozzle leaks, find out whether the print head has a PTFE liner (it can give off harmful fumes from about 240-250 C), arrange ventilation, and have Stop and the watchdog proven. Then small supervised steps. The published firmware has its own heater watch switched off.",
    "done_when": "Each step up is logged and the owner has decided. If yes, ABS is unlocked in limits.toml."
+  },
+  {
+   "id": "B21",
+   "order": 21,
+   "phase": "A5",
+   "size": "XS",
+   "status": "Ready",
+   "depends": [
+    "B12"
+   ],
+   "read": [
+    "CONTEXT.md",
+    "printer/vector3_prusaslicer_draft.ini",
+    "vector3/filecheck.py"
+   ],
+   "title": "Slow the hidden bed move in the start code",
+   "description": "After G92 Z134.1, the published firmware caps height at 130, so the first sideways move (G1 X2 Y2 F3000) would also raise the bed about 4 mm, fast. Bring the bed up slowly first in the slicer profile, and make the file check warn about files with the hidden fast move.",
+   "done_when": "The profile start code raises the bed only at F150 or slower by the gate model, and the file check warns about the old start code.",
+   "note": "From the published firmware, not confirmed on the real printer. The cube file must be sliced again before B17."
+  },
+  {
+   "id": "B22",
+   "order": 22,
+   "phase": "A2",
+   "size": "XS",
+   "status": "Ready",
+   "depends": [
+    "B04"
+   ],
+   "read": [
+    "CONTEXT.md",
+    "vector3/gate.py",
+    "tests/test_gate.py"
+   ],
+   "title": "Refuse too-tall prints in the safety gate",
+   "description": "The gate caps heights above the limit without saying so, as the firmware does, so a too-tall file passes it. The file check refuses these, but the gate alone does not.",
+   "done_when": "The gate refuses printing moves above the reachable height, and normal start and end moves still pass."
   }
  ]
 };

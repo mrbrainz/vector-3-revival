@@ -94,5 +94,23 @@ window.BACKLOG_ARCHIVE = [
   "description": "Stop must turn heaters and motors off even while the printer is busy with M109, M190 or G28, which block new commands. Heat with M104/M140 and wait in the app instead. Try reopening the port, which resets the board, as a fallback. Cut heat on overshoot, no temperature rise, sensor dropout, error codes or lost replies. Cover the app crashing with heaters on.",
   "done_when": "Every fault on the pretend printer ends with heaters off or a clear \"switch off at the power switch\" warning. The time Stop takes is measured.",
   "note": "vector3/safety.py (Supervisor) and guard.py, 36 tests. On the pretend printer at real speed, heaters go off 0.1-1.3 s after Stop; confirming takes about 12-14 s if the board must restart. Limit: a sensor frozen within a few degrees of the target is not noticed. Real board untested (B14)."
+ },
+ {
+  "id": "B12",
+  "order": 12,
+  "phase": "A5",
+  "size": "S",
+  "status": "Done",
+  "depends": [
+   "B04"
+  ],
+  "read": [
+   "CONTEXT.md",
+   "printer/vector3_prusaslicer_draft.ini"
+  ],
+  "title": "Check a print file before printing",
+  "description": "Read the G-code and show temperatures, size, time and filament. Refuse anything over the limits, off the bed or with unknown commands. Warn on an outdated G92 height, the old F350 start move, a missing 5 mm clear-off at the end, or no brim.",
+  "done_when": "The current cube file passes; test files with each fault are refused or warned about in plain words.",
+  "note": "vector3/filecheck.py: check_file(path, material) returns summary, refusals and warnings; 33 tests. The current cube file passes with none. Limit: some non-PrusaSlicer files only get \"could not tell\" about the brim."
  }
 ];
