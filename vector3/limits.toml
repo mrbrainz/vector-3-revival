@@ -1,0 +1,26 @@
+# Every safety limit in one place. Only the owner decides these.
+# Temperatures in C, distances in mm. Agreed 2026-12-15.
+
+[materials.PLA]
+nozzle = 210        # highest setting allowed; printing starts at 190
+bed = 60
+unlocked = true
+
+[materials.ABS]
+nozzle = 260        # from the manual (240-260 nozzle, 90-100 bed)
+bed = 100
+unlocked = false    # only after the checks in ticket B20
+
+[cutoff]            # used by the heater watchdog (B05): degrees above the target
+nozzle_over = 15    # a normal first heat-up overshoots by about 8
+bed_over = 10
+
+[feeding]
+min_nozzle_target = 170     # no pushing filament through a cold nozzle
+max_per_command = 60
+
+[space]
+x_max = 135
+y_max = 110
+z_bottom = 134.1    # true nozzle-to-bed gap after G28; re-measure after taping or levelling
+z_floor = 0.0       # closest the bed may come to the nozzle

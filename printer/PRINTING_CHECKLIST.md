@@ -2,7 +2,7 @@
 
 Written 2026-12-15. Filament loading and a full print have **not been tested yet**. Do the first run with Claude watching.
 
-Limits: nozzle at most 190 °C, bed at most 50 °C (the hard cut-off is 200 °C).
+Start with the nozzle at 190 °C and the bed at 50 °C. The most allowed for PLA is 210 °C and 60 °C.
 
 ---
 

@@ -1,0 +1,262 @@
+"""The safety gate: decides whether a command may go to the printer.
+
+Every command passes through here just before it is sent, wherever it came
+from. Anything not clearly allowed is refused. The numbers are in limits.toml.
+
+The gate also keeps track of where the nozzle and bed are, using only what has
+been sent, so it can refuse moves that would push the bed into the nozzle.
+"""
+import re
+import tomllib
+from dataclasses import dataclass, replace
+from pathlib import Path
+
+LIMITS_FILE = Path(__file__).with_name("limits.toml")
+# A slip of the keyboard in limits.toml must not get past these (from the manual).
+MOST_NOZZLE, MOST_BED = 260, 100
+HOMED_Z = 120.0         # what the firmware calls the bottom after G28
+FIRMWARE_Z_CAP = 130.0  # published firmware: every move is capped at this Z
+
+WORD = re.compile(r"([A-Z])([-+]?(?:\d+\.?\d*|\.\d+))?")
+# Which letters each command may carry. Commands not listed are refused.
+ALLOWED = {
+    "G0": "XYZEF", "G1": "XYZEF", "G4": "PS", "G21": "", "G28": "XYZ",
+    "G90": "", "G91": "", "G92": "XYZE",
+    "M82": "", "M83": "", "M84": "S", "M104": "S", "M105": "", "M106": "SP",
+    "M107": "", "M109": "S", "M110": "N", "M114": "", "M115": "", "M119": "",
+    "M140": "S", "M190": "S",
+}
+WHY_NOT = {
+    "G20": "Inches are not supported.",
+    "M500": "It changes the printer's saved settings.",
+    "M501": "It changes the printer's settings.",
+    "M502": "It changes the printer's settings.",
+    "M92": "It changes how far the motors move.",
+    "M303": "It heats the nozzle by itself to tune it.",
+}
+
+
+class Refused(Exception):
+    """The gate will not let this command through."""
+
+
+@dataclass(frozen=True)
+class Material:
+    name: str
+    nozzle: float
+    bed: float
+    unlocked: bool
+
+
+class Limits:
+    def __init__(self, path=LIMITS_FILE):
+        data = tomllib.loads(Path(path).read_text(encoding="utf-8"))
+        self.materials = {name: Material(name, **values)
+                          for name, values in data["materials"].items()}
+        for m in self.materials.values():
+            if not (0 < m.nozzle <= MOST_NOZZLE and 0 < m.bed <= MOST_BED):
+                raise ValueError(f"{m.name} limits in {path} are beyond what the printer's "
+                                 f"manual allows ({MOST_NOZZLE}/{MOST_BED} C).")
+        self.nozzle_over = data["cutoff"]["nozzle_over"]
+        self.bed_over = data["cutoff"]["bed_over"]
+        self.min_nozzle_target = data["feeding"]["min_nozzle_target"]
+        self.max_feed = data["feeding"]["max_per_command"]
+        self.x_max = data["space"]["x_max"]
+        self.y_max = data["space"]["y_max"]
+        self.z_bottom = data["space"]["z_bottom"]
+        self.z_floor = data["space"]["z_floor"]
+
+
+@dataclass(frozen=True)
+class State:
+    """What the printer should believe, going by the commands sent so far."""
+    position: tuple = (0.0, 0.0, 0.0, 0.0)      # X Y Z E, as the firmware counts
+    offset: tuple = (0.0, 0.0, 0.0)             # true place = position + offset
+    homed: frozenset = frozenset()
+    relative: bool = False
+    relative_e: bool = False
+    nozzle_target: float = 0.0
+    bed_target: float = 0.0
+
+
+def clean(line):
+    """Strip comments and extra spaces from a print-file line. None if nothing is left."""
+    line = re.sub(r"\([^)]*\)", " ", line.partition(";")[0])
+    return " ".join(line.split()) or None
+
+
+class Gate:
+    def __init__(self, limits=None):
+        self.limits = limits or Limits()
+        self.material = None
+        self.state = State()
+
+    def choose_material(self, name):
+        material = self.limits.materials.get(name)
+        if material is None:
+            raise Refused(f"Unknown material: {name}")
+        if not material.unlocked:
+            raise Refused(f"{name} is locked until the printer has been tested that hot.")
+        if self.state.nozzle_target > material.nozzle or self.state.bed_target > material.bed:
+            raise Refused(f"Turn the heat down before switching to {name}.")
+        self.material = material
+
+    def reset(self):
+        """The board restarted: heaters off, position unknown."""
+        self.state = State()
+
+    def forget_position(self):
+        """Something went wrong mid-move. Homing is needed before moving again."""
+        self.state = replace(self.state, homed=frozenset())
+
+    def check(self, command):
+        """Raise Refused if the command is not safe. Changes nothing."""
+        self._next(command)
+
+    def sending(self, command):
+        """Check the command and, as it is about to be sent, keep track of it."""
+        self.state = self._next(command)
+
+    def check_lines(self, lines, most=20):
+        """Check a whole print file from a freshly started printer.
+
+        Returns [(line number, text, reason)] for the first `most` problems.
+        """
+        trial = Gate(self.limits)
+        trial.material = self.material
+        problems = []
+        for number, line in enumerate(lines, 1):
+            command = clean(line)
+            if command is None:
+                continue
+            try:
+                trial.sending(command)
+            except Refused as reason:
+                problems.append((number, command, str(reason)))
+                if len(problems) >= most:
+                    break
+        return problems
+
+    # ---- inside ----------------------------------------------------------
+    def _next(self, command):
+        name, values = self._parse(command)
+        s = self.state
+        if name in ("G0", "G1"):
+            return self._move(values)
+        if name in ("M104", "M109", "M140", "M190"):
+            return self._heat(name, values)
+        if name == "G28":
+            return self._home(values)
+        if name == "G92":
+            return self._renumber(values)
+        if name in ("G90", "G91"):
+            return replace(s, relative=name == "G91")
+        if name in ("M82", "M83"):
+            return replace(s, relative_e=name == "M83")
+        if name == "M84" and "S" not in values:
+            # Nothing holds the head or bed still any more.
+            return replace(s, homed=frozenset())
+        if name == "G4" and (values.get("S") or 0) + (values.get("P") or 0) / 1000 > 60:
+            raise Refused("Pauses over a minute are refused: Stop could not cut in.")
+        if name == "M106" and not 0 <= (values.get("S") or 0) <= 255:
+            raise Refused("Fan speed must be between 0 and 255.")
+        if name == "M110" and values.get("N") != -1:
+            raise Refused("Only Printrun's own line-number reset is allowed.")
+        return s
+
+    @staticmethod
+    def _parse(command):
+        words = command.split(" ")
+        name = words[0]
+        if name not in ALLOWED:
+            raise Refused(f"{name or 'An empty command'} is not allowed. {WHY_NOT.get(name, '')}".strip())
+        values = {}
+        for word in words[1:]:
+            found = WORD.fullmatch(word)
+            if not found or found[1] not in ALLOWED[name]:
+                raise Refused(f"Did not understand {word!r} in {command!r}.")
+            if found[1] in values:
+                raise Refused(f"{found[1]} appears twice in {command!r}.")
+            if found[2] is None and name != "G28":
+                raise Refused(f"{found[1]} has no number in {command!r}.")
+            values[found[1]] = float(found[2]) if found[2] else None
+        return name, values
+
+    def _heat(self, name, values):
+        target = values.get("S")
+        if target is None:
+            raise Refused(f"{name} needs a temperature.")
+        part = "nozzle" if name in ("M104", "M109") else "bed"
+        if target < 0:
+            raise Refused("A temperature cannot be below zero.")
+        if target > 0:
+            if self.material is None:
+                raise Refused("Choose a material before heating.")
+            most = getattr(self.material, part)
+            if target > most:
+                raise Refused(f"{target:g} C is too hot for {self.material.name}: "
+                              f"the {part} limit is {most:g} C.")
+        return replace(self.state, **{f"{part}_target": target})
+
+    def _home(self, values):
+        s = self.state
+        position, offset = list(s.position), list(s.offset)
+        axes = [a for a in "XYZ" if a in values] or list("XYZ")
+        for axis in axes:
+            at = "XYZ".index(axis)
+            position[at] = HOMED_Z if axis == "Z" else 0.0
+            offset[at] = self.limits.z_bottom - HOMED_Z if axis == "Z" else 0.0
+        return replace(s, position=tuple(position), offset=tuple(offset),
+                       homed=s.homed | frozenset(axes))
+
+    def _renumber(self, values):
+        """G92 moves nothing: it only changes how the firmware counts."""
+        s = self.state
+        position, offset = list(s.position), list(s.offset)
+        for axis, value in values.items():
+            at = "XYZE".index(axis)
+            if at < 3:
+                offset[at] += position[at] - value
+            position[at] = value
+        return replace(s, position=tuple(position), offset=tuple(offset))
+
+    def _move(self, values):
+        s, lim = self.state, self.limits
+        if values.get("F") is not None and values["F"] <= 0:
+            raise Refused("Speed must be above zero.")
+        target = list(s.position)
+        for at, axis in enumerate("XYZE"):
+            if axis in values:
+                relative = s.relative or (axis == "E" and s.relative_e)
+                target[at] = values[axis] + (s.position[at] if relative else 0.0)
+        # The firmware caps Z on EVERY move. If the height was renumbered above
+        # the cap, even a sideways move raises the bed, so cap before checking.
+        target[2] = min(target[2], FIRMWARE_Z_CAP)
+
+        for at, axis, most in ((0, "X", lim.x_max), (1, "Y", lim.y_max)):
+            if target[at] == s.position[at]:
+                continue
+            if axis not in s.homed:
+                raise Refused(f"Home the printer before moving {axis}.")
+            if not -0.01 <= target[at] + s.offset[at] <= most + 0.01:
+                raise Refused(f"{axis} would go off the bed ({target[at] + s.offset[at]:g} mm; "
+                              f"the bed is 0 to {most:g}).")
+        if target[2] < s.position[2]:
+            if "Z" not in s.homed:
+                raise Refused("Home the printer before raising the bed.")
+            gap = target[2] + s.offset[2]
+            if gap < lim.z_floor - 0.001:
+                raise Refused(f"That would push the bed {lim.z_floor - gap:.2f} mm "
+                              "into the nozzle.")
+        fed = target[3] - s.position[3]
+        if fed > 0 and s.nozzle_target < lim.min_nozzle_target:
+            raise Refused(f"The nozzle must be set to at least {lim.min_nozzle_target:g} C "
+                          "before feeding filament.")
+        if abs(fed) > lim.max_feed:
+            raise Refused(f"{abs(fed):g} mm of filament in one go is too much "
+                          f"(limit {lim.max_feed:g}).")
+
+        # The bottom switch ends a downward move early.
+        if "Z" in s.homed:
+            target[2] = min(target[2], lim.z_bottom - s.offset[2])
+        return replace(s, position=tuple(target))

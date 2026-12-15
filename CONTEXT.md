@@ -6,6 +6,7 @@ Mac desktop app for an Eaglemoss Vector 3 3D printer. Python 3.12, PySide6 (Qt) 
 - `docs/backlog.js` — every to-do, as tickets. Board: `docs/backlog.html`.
 - `tools/backlog.mjs` — backlog CLI (Node, no deps).
 - `vector3/link.py` — the only code that talks to the printer (wraps Printrun).
+- `vector3/gate.py` — safety gate every command passes, enforced inside `link.py`.
 - `vector3/fake_printer.py` — pretend printer. Tests: `.venv/bin/python -m pytest -q`.
 - `printer/` — live notes, checklist, slicer profile and the earlier `v3_*.py` scripts. The scripts talk to the REAL printer and some connect even with `--help`: do not run them casually.
 
@@ -19,7 +20,7 @@ Mac desktop app for an Eaglemoss Vector 3 3D printer. Python 3.12, PySide6 (Qt) 
 
 ## Printer safety (mains power and heaters; overrides ticket text)
 - Develop against the fake printer. Never heat, move or change state on the real printer until the owner has seen the exact commands and confirmed they are beside it.
-- Limits: nozzle target max 190 C, bed target max 50 C, nozzle hard cut-off 200 C. Only the owner can change them.
+- Limits live in `vector3/limits.toml`: PLA 210/60 C (start at 190/50), ABS 260/100 C but locked until B20. Cut heat at 15 C over the nozzle target or 10 C over the bed target. Only the owner can change or unlock them.
 - Never leave a heater on. Every exit path, including errors, sends `M104 S0` and `M140 S0`.
 - No firmware flashing or EEPROM writes (`M500`, `M502`). The power switch is the only real emergency stop; the UI must say so.
 
@@ -44,4 +45,4 @@ Mac desktop app for an Eaglemoss Vector 3 3D printer. Python 3.12, PySide6 (Qt) 
 - Ticket `note`s: 1–3 sentences (what changed, how verified, limits). No narration.
 
 ## Status (max 3 lines; replace, never append)
-- Pretend printer and printer link done (B02, B03), tested on the pretend printer only. Do not connect to the real printer before B04 and B05. Next: B04, the safety gate.
+- Pretend printer, printer link and safety gate done (B02-B04), tested on the pretend printer only. Do not connect to the real printer before B05. Next: B05, Stop and the heater watchdog.

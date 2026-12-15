@@ -35,35 +35,16 @@ window.BACKLOG = {
  "completed_ids": [
   "B01",
   "B02",
-  "B03"
+  "B03",
+  "B04"
  ],
  "activities": [
-  {
-   "id": "B04",
-   "order": 4,
-   "phase": "A2",
-   "size": "S",
-   "status": "Ready",
-   "depends": [
-    "B03"
-   ],
-   "read": [
-    "CONTEXT.md",
-    "printer/v3_send.py",
-    "printer/v3_heat.py",
-    "vector3/link.py"
-   ],
-   "title": "Put one safety gate in front of every command",
-   "description": "Everything sent, including print files, passes one check: temperature limits, a list of allowed commands, movement limits, and no heating or moves towards the nozzle before homing. Limits live in one config file.",
-   "done_when": "Tests prove over-limit heat, flashing or saving commands and unhomed moves towards the nozzle are refused from every route.",
-   "note": "Per the published firmware, a comment-only line makes the printer ignore everything until reset, and a colon inside a comment starts a new command. Strip all comments and blank lines, and refuse colons."
-  },
   {
    "id": "B05",
    "order": 5,
    "phase": "A2",
    "size": "M",
-   "status": "Backlog",
+   "status": "Ready",
    "depends": [
     "B03",
     "B04"
@@ -71,19 +52,20 @@ window.BACKLOG = {
    "read": [
     "CONTEXT.md",
     "printer/v3_heat.py",
-    "vector3/link.py"
+    "vector3/link.py",
+    "vector3/limits.toml"
    ],
    "title": "Stop button and heater watchdog",
    "description": "Stop must turn heaters and motors off even while the printer is busy with M109, M190 or G28, which block new commands. Heat with M104/M140 and wait in the app instead. Try reopening the port, which resets the board, as a fallback. Cut heat on overshoot, no temperature rise, sensor dropout, error codes or lost replies. Cover the app crashing with heaters on.",
    "done_when": "Every fault on the pretend printer ends with heaters off or a clear \"switch off at the power switch\" warning. The time Stop takes is measured.",
-   "note": "M109, M190 and G28 read nothing until finished. After a nozzle error, M104 blocks like M109. If the app dies, heaters stay on until something reopens the port, so the watchdog needs to be a separate process. link.disconnect() closes the port at once but leaves heaters on."
+   "note": "M109, M190 and G28 read nothing until finished. After a nozzle error, M104 blocks like M109. If the app dies, heaters stay on until something reopens the port, so the watchdog needs to be a separate process. link.disconnect() closes the port at once but leaves heaters on. Cut-offs are in limits.toml: 15 C over the nozzle target, 10 C over the bed target. When a target is lowered, allow for cooling time before treating the reading as too hot."
   },
   {
    "id": "B06",
    "order": 6,
    "phase": "A3",
    "size": "M",
-   "status": "Backlog",
+   "status": "Ready",
    "depends": [
     "B04"
    ],
@@ -93,7 +75,7 @@ window.BACKLOG = {
    "title": "App window",
    "description": "A PySide6 (Qt) window showing live data from the printer link. Printer work runs off the UI thread, so the window never freezes while the printer is busy. Only one copy of the app can run at a time. Closing the window turns heaters off first, and says so if it could not.",
    "done_when": "The window shows live data from the pretend printer, stays responsive during M109, a second copy refuses to start, and closing it with a heater on sends heat-off.",
-   "note": "Owner chose Qt over a local web server (2026-12-15): one Mac, one printer, no server to protect."
+   "note": "Owner chose Qt over a local web server (2026-12-15): one Mac, one printer, no server to protect. Includes choosing the material (PLA or ABS, ABS shown locked)."
   },
   {
    "id": "B07",
@@ -160,7 +142,8 @@ window.BACKLOG = {
    ],
    "title": "Guided paper test",
    "description": "Walk through the front-left, front-right, back-middle and centre points in small steps with Loose, Drags and Stuck buttons. Save the measured true height and update the slicer start code (G92 Z134.1 today). Warn that files sliced earlier hold the old height.",
-   "done_when": "A full run on the pretend printer saves a height, and the step size cannot push the bed far into the nozzle."
+   "done_when": "A full run on the pretend printer saves a height, and the step size cannot push the bed far into the nozzle.",
+   "note": "The gate refuses raising the bed past z_floor and uses z_bottom from limits.toml, so measuring a lower bed needs a small, explicit allowance."
   },
   {
    "id": "B11",
@@ -177,7 +160,8 @@ window.BACKLOG = {
    ],
    "title": "Guided filament loading and unloading",
    "description": "Heat to 190, feed 5 mm at a time with a \"Is plastic coming out?\" check, then heat off. Unload reverses it. Block feeding below a safe nozzle temperature. Poor flow means stop, not more heat. Filament goes through the lid guide with about 50 mm showing.",
-   "done_when": "Load and unload complete on the pretend printer; feeding cold is refused; leaving the step or closing the app mid-way turns heat off."
+   "done_when": "Load and unload complete on the pretend printer; feeding cold is refused; leaving the step or closing the app mid-way turns heat off.",
+   "note": "The gate already refuses feeding with the nozzle set below 170 C; this step must also check the actual temperature."
   },
   {
    "id": "B12",
@@ -194,7 +178,8 @@ window.BACKLOG = {
    ],
    "title": "Check a print file before printing",
    "description": "Read the G-code and show temperatures, size, time and filament. Refuse anything over the limits, off the bed or with unknown commands. Warn on an outdated G92 height, the old F350 start move, a missing 5 mm clear-off at the end, or no brim.",
-   "done_when": "The current cube file passes; test files with each fault are refused or warned about in plain words."
+   "done_when": "The current cube file passes; test files with each fault are refused or warned about in plain words.",
+   "note": "gate.check_lines() already finds commands, heat and moves that would be refused, with line numbers."
   },
   {
    "id": "B13",
@@ -215,7 +200,7 @@ window.BACKLOG = {
    "title": "Print a file with progress",
    "description": "Send a checked file through printcore with progress, time left and temperatures. Take heating waits out of the firmware so Stop still works. Keep the Mac awake. Define cancel: heaters off, bed lowered clear, motors off. Decide whether Pause is safe on this printer before offering it.",
    "done_when": "The whole cube file prints on the pretend printer with resends and one cable drop; cancel works in every phase, including warm-up.",
-   "note": "If the line-number reset (M110) that starts a print is damaged, Printrun silently drops the first command of the file: check the reset worked, or start with a throwaway line. Printrun also hangs on the \"Hotendok\" error reply while printing."
+   "note": "If the line-number reset (M110) that starts a print is damaged, Printrun silently drops the first command of the file: check the reset worked, or start with a throwaway line. Printrun also hangs on the \"Hotendok\" error reply while printing. If the gate refuses a line mid-print, the print stops but heaters stay on: turn them off."
   },
   {
    "id": "B14",
@@ -326,15 +311,16 @@ window.BACKLOG = {
    "size": "S",
    "status": "Backlog",
    "depends": [
+    "B14",
     "B17"
    ],
    "read": [
     "CONTEXT.md",
     "printer/NOTES.md"
    ],
-   "title": "Decide whether to go hotter, and try ABS",
-   "description": "Owner decision. The manual allows ABS at 240-260 C nozzle and 90-100 C bed; we have only tested to 198 C. The published firmware has its heater watch switched off, so the app watchdog matters. Needs a leak check, fume ventilation and small supervised steps.",
-   "done_when": "The owner has decided. If yes, new limits are set and each step up is logged."
+   "title": "Test hotter, then unlock ABS",
+   "description": "The manual allows ABS at 240-260 C nozzle and 90-100 C bed; we have only tested to 198 C. Before going hotter: check for nozzle leaks, find out whether the print head has a PTFE liner (it can give off harmful fumes from about 240-250 C), arrange ventilation, and have Stop and the watchdog proven. Then small supervised steps. The published firmware has its own heater watch switched off.",
+   "done_when": "Each step up is logged and the owner has decided. If yes, ABS is unlocked in limits.toml."
   }
  ]
 };

@@ -53,5 +53,25 @@ window.BACKLOG_ARCHIVE = [
   "description": "Wrap Printrun's printcore in one class that owns the port: connect, wait for start, read temperatures, send, log every command and reply, disconnect. Pin the Printrun version. Check what printcore sends by itself when connecting, and whether this firmware accepts its line numbers and checksums.",
   "done_when": "Connects to the pretend printer, survives a reset and a dropped cable, and the log shows every byte sent.",
   "note": "vector3/link.py wraps Printrun 2.2.0; 21 tests on the pretend printer, none on the real one. One command at a time; after a missed reply it sends nothing until that reply arrives. Line numbers and checksums follow the published firmware only, so B14 must check the real board."
+ },
+ {
+  "id": "B04",
+  "order": 4,
+  "phase": "A2",
+  "size": "S",
+  "status": "Done",
+  "depends": [
+   "B03"
+  ],
+  "read": [
+   "CONTEXT.md",
+   "printer/v3_send.py",
+   "printer/v3_heat.py",
+   "vector3/link.py"
+  ],
+  "title": "Put one safety gate in front of every command",
+  "description": "Everything sent, including print files, passes one check: temperature limits, a list of allowed commands, movement limits, and no heating or moves towards the nozzle before homing. Limits live in one config file.",
+  "done_when": "Tests prove over-limit heat, flashing or saving commands and unhomed moves towards the nozzle are refused from every route.",
+  "note": "vector3/gate.py, limits in vector3/limits.toml. Checks single commands, raw Printrun sends and prints at the last step before the port. PLA 210/60; ABS 260/100 locked. A random test found and fixed a sideways move that could raise the bed."
  }
 ];

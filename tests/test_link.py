@@ -7,6 +7,7 @@ from printrun import gcoder
 
 from vector3 import link as L
 from vector3.fake_printer import FakePort
+from vector3.gate import Refused
 
 
 @pytest.fixture
@@ -18,6 +19,7 @@ def port():
 @pytest.fixture
 def link(port, tmp_path):
     with L.PrinterLink(log_dir=tmp_path, start_timeout=5, quiet=0.1) as made:
+        made.gate.choose_material("PLA")
         made.connect(port.path)
         yield made
 
@@ -176,6 +178,7 @@ def test_disconnect_does_not_wait_for_a_slow_command(port, link):
 # ---- groundwork for printing (B13): Printrun's own print mode --------------
 def print_lines(port, link, lines, damage_after=None):
     """Print with printcore directly. Returns what the printer ran."""
+    link.ask("G28", timeout=10)
     before = len(port.printer.executed)
     core = link._core
 
@@ -201,3 +204,47 @@ def test_damaged_first_line_silently_loses_a_command(port, link):
     """Not what we want, but what Printrun does. B13 must work around it."""
     port.printer.corrupt_next = True
     assert print_lines(port, link, MOVES) == MOVES[1:]
+
+
+# ---- the safety gate, on every route to the printer ------------------------
+DANGEROUS = ["M104 S250", "M140 S90", "M500", "G1 Z-5 F300"]
+
+
+@pytest.mark.parametrize("command", DANGEROUS)
+def test_gate_stops_a_single_command(port, link, command):
+    with pytest.raises(Refused):
+        link.ask(command)
+    link.ask("M114")
+    assert command not in port.printer.executed
+    assert link.state == L.READY
+
+
+@pytest.mark.parametrize("command", DANGEROUS)
+def test_gate_stops_a_command_given_straight_to_printrun(port, link, command):
+    link._core.send_now(command)
+    wait_for(lambda: f"refused  {command}" in link.log_path.read_text())
+    link.ask("M114")
+    assert command not in port.printer.executed
+
+
+@pytest.mark.parametrize("command", ["M104 S250", "M140 S90", "M500", "G1 Z-20 F300"])
+def test_gate_stops_a_print(port, link, command):
+    ran = print_lines(port, link, ["G90", "G1 X5 F3000", command, "G1 X9"])
+    assert ran == ["G90", "G1 X5 F3000"]
+    link.ask("M114")                                        # link still works
+
+
+def test_resent_relative_move_is_only_counted_once(port, link):
+    assert print_lines(port, link, MOVES, damage_after="G1 X2") == MOVES
+    assert link.gate.state.position[0] == 10 == port.printer.position["X"]
+
+
+def test_position_is_forgotten_after_a_fault_or_restart(port, link):
+    link.ask("G28", timeout=10)
+    link.ask("G1 X5 F3000")
+    port.printer.unplug_nozzle()
+    time.sleep(0.05)
+    with pytest.raises(L.PrinterFault):
+        link.ask("M114")
+    with pytest.raises(Refused):
+        link.ask("G1 X6 F3000")

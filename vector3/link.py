@@ -10,8 +10,11 @@ writing; this adds what the Vector 3 needs on top:
   does. Commands sent with the hood up are all run when it closes.
 - Understands the printer's error replies, which hide the final "ok".
 
-This does NOT yet limit temperatures or turn heaters off by itself (backlog
-B04 and B05), so do not use it with the real printer before those are done.
+Every command, print files included, also passes the safety gate (gate.py) at
+the last step before the port.
+
+This does NOT yet turn heaters off by itself (backlog B05), so do not use it
+with the real printer before that is done.
 """
 import datetime as dt
 import pathlib
@@ -21,6 +24,8 @@ import time
 from dataclasses import dataclass, field
 
 from printrun.printcore import printcore
+
+from .gate import Gate, Refused
 
 BAUD = 115200
 DISCONNECTED = "disconnected"
@@ -66,6 +71,27 @@ class PrinterFault(LinkError):
         self.code, self.text, self.lines = code, text, lines
 
 
+class _GatedCore(printcore):
+    """printcore, with the safety gate at the one place everything is sent from."""
+
+    def __init__(self, gate, refused):
+        self._gate, self._refused = gate, refused
+        super().__init__()
+
+    def _send(self, command, lineno=0, calcchecksum=False):
+        # A line being sent again was checked, and counted, the first time.
+        again = not calcchecksum and lineno in self.sentlines and command == self.sentlines[lineno]
+        if not again:
+            try:
+                self._gate.sending(command)
+            except Refused as reason:
+                self._refused(command, reason)
+                if calcchecksum:            # part of a print: stop the print here
+                    self.printing = False
+                return
+        super()._send(command, lineno, calcchecksum)
+
+
 @dataclass
 class Temperatures:
     nozzle: int
@@ -88,7 +114,8 @@ class PrinterLink:
     """
 
     def __init__(self, log_dir="logs", start_timeout=25.0, quiet=0.5,
-                 on_state=None, on_line=None):
+                 on_state=None, on_line=None, gate=None):
+        self.gate = gate or Gate()
         self.log_dir = pathlib.Path(log_dir)
         self.start_timeout = start_timeout
         self.quiet = quiet              # seconds of silence that end the banner
@@ -116,7 +143,8 @@ class PrinterLink:
             with self._news:
                 self._request, self._lost = None, None
                 self._started, self._temp_reads = False, 0
-            core = printcore()
+            self.gate.reset()
+            core = _GatedCore(self.gate, self._was_refused)
             core.recvcb = self._received
             core.sendcb = lambda command, _: self._record("sent", command)
             core.errorcb = self._core_error
@@ -176,6 +204,8 @@ class PrinterLink:
 
         G0 and G1 are confirmed before the move happens, so a reply to those
         does not mean the printer has finished moving.
+
+        Raises Refused if the safety gate does not allow the command.
         """
         command = command.strip()
         if not COMMAND.fullmatch(command) or not command.isascii():
@@ -188,6 +218,7 @@ class PrinterLink:
             if self._request is not None:
                 raise NotAnswering(
                     f"Still waiting for a reply to {self._request.command}. Is the hood fully down?")
+            self.gate.check(command)            # raises Refused
             request = self._request = _Request(command)
             self._core.send_now(command)
             deadline = time.monotonic() + timeout
@@ -200,7 +231,11 @@ class PrinterLink:
                 self._news.wait(left)
             if request.failure is not None:
                 raise request.failure
-            self._raise_fault(request.lines)
+            try:
+                self._raise_fault(request.lines)
+            except PrinterFault:
+                self.gate.forget_position()     # a fault cuts the motors
+                raise
             return request.lines
 
     @staticmethod
@@ -233,6 +268,7 @@ class PrinterLink:
                 self._started = True
                 if restarted:
                     self._temp_reads = 0
+                    self.gate.reset()
                     self._fail(PrinterRestarted("The printer restarted by itself."))
                     self._request = None
                     self._set_state(READY)
@@ -256,6 +292,14 @@ class PrinterLink:
                 self._fail(ConnectionLost(self._lost))
                 self._request = None
                 self._set_state(DISCONNECTED)
+
+    def _was_refused(self, command, reason):
+        """printcore tried to send something the gate does not allow."""
+        self._record("refused", f"{command}  ({reason})")
+        with self._news:
+            if self._request is not None and self._request.command == command:
+                self._fail(reason)
+                self._request = None
 
     def _fail(self, failure):
         """Call with self._news held."""
