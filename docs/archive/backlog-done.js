@@ -386,5 +386,24 @@ window.BACKLOG_ARCHIVE = [
   "description": "Closing the window during a print ends the print without asking. The heat does go off, but a slip of the mouse could waste hours.",
   "done_when": "Closing during a print asks first, with Keep printing as the default. Quitting by signal, or after the question is answered, still turns heat off as now.",
   "note": "Closing the window during a print asks first, with Keep printing as the default, and the print goes on meanwhile. Ctrl+C and kill never ask. Full suite 582 passed, pretend printer only."
+ },
+ {
+  "id": "B28",
+  "order": 28,
+  "phase": "A2",
+  "size": "S",
+  "status": "Done",
+  "depends": [
+   "B23"
+  ],
+  "read": [
+   "vector3/safety.py",
+   "vector3/limits.toml",
+   "vector3/fake_printer.py"
+  ],
+  "title": "No false alarm when Stop is pressed while heating",
+  "description": "In the first real test the nozzle rose from 105 to 125 C after Stop and the app said the heaters may still be on. Heat still on its way to the sensor does that. Allow for it after switching off (limits agreed by the owner), keep reading temperatures after an alarm, make the pretend printer lag like the real one, and hide the false sensor readings just after a restart.",
+  "done_when": "Today's real readings raise no alarm, a heater stuck on is still caught from any temperature, and all tests pass.",
+  "note": "After switching off, the nozzle may climb 40 C (never past 225 C) but must stop climbing in 30 s and be cooling in 60 s: [after_off] in limits.toml. False 2 C readings after a restart are never judged. Pretend nozzle now fitted to the real logs. Full suite 601 passed; not yet proven on the real printer."
  }
 ];

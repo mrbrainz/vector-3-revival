@@ -52,7 +52,8 @@ window.BACKLOG = {
   "B24",
   "B25",
   "B26",
-  "B27"
+  "B27",
+  "B28"
  ],
  "activities": [
   {
@@ -60,7 +61,7 @@ window.BACKLOG = {
    "order": 14,
    "phase": "A6",
    "size": "S",
-   "status": "Backlog",
+   "status": "In progress",
    "depends": [
     "B05",
     "B09",
@@ -74,7 +75,7 @@ window.BACKLOG = {
    "title": "First real test: connect, bed to bottom, Stop",
    "description": "Owner beside the printer, hood down, bed clear. Test connect, hood-up message and bed to bottom cold, then Stop during a short, approved heat test.",
    "done_when": "Each step is confirmed by the owner and logged, and heaters are seen cooling after Stop.",
-   "note": "Also check the real board accepts numbered lines with checksums, using harmless commands such as M105. Time Stop on the real board during homing and with the hood up, and confirm that reopening the port really turns the heaters off. The owner must first allow the real printer: REAL_PRINTER_ALLOWED in vector3/ports.py, and the test in tests/test_ports.py that expects it to be off. Check that the app notices Pronterface holding the port. Confirm that M114 only answers once a move has finished, and reports Z 120 after homing. Also check resend replies, and whether temperatures are answered during long moves."
+   "note": "2026-12-15: connect, hood-up message, bed to bottom (24 s) and the crash guard restarting the board all worked. Stop at 105 C was confirmed by the printer but gave a false alarm (B28), so cooling after Stop is still to be seen. No temperatures are answered during homing. Still to do: Also check the real board accepts numbered lines with checksums, using harmless commands such as M105. Time Stop on the real board during homing and with the hood up, and confirm that reopening the port really turns the heaters off. The owner must first allow the real printer: REAL_PRINTER_ALLOWED in vector3/ports.py, and the test in tests/test_ports.py that expects it to be off. Check that the app notices Pronterface holding the port. Confirm that M114 only answers once a move has finished, and reports Z 120 after homing. Also check resend replies, and whether temperatures are answered during long moves."
   },
   {
    "id": "B15",
@@ -178,25 +179,8 @@ window.BACKLOG = {
    ],
    "title": "Test hotter, then unlock ABS",
    "description": "The manual allows ABS at 240-260 C nozzle and 90-100 C bed; we have only tested to 198 C. Before going hotter: check for nozzle leaks, find out whether the print head has a PTFE liner (it can give off harmful fumes from about 240-250 C), arrange ventilation, and have Stop and the watchdog proven. Then small supervised steps. The published firmware has its own heater watch switched off.",
-   "done_when": "Each step up is logged and the owner has decided. If yes, ABS is unlocked in limits.toml."
-  },
-  {
-   "id": "B28",
-   "order": 28,
-   "phase": "A2",
-   "size": "S",
-   "status": "In progress",
-   "depends": [
-    "B23"
-   ],
-   "read": [
-    "vector3/safety.py",
-    "vector3/limits.toml",
-    "vector3/fake_printer.py"
-   ],
-   "title": "No false alarm when Stop is pressed while heating",
-   "description": "In the first real test the nozzle rose from 105 to 125 C after Stop and the app said the heaters may still be on. Heat still on its way to the sensor does that. Allow for it after switching off (limits agreed by the owner), keep reading temperatures after an alarm, make the pretend printer lag like the real one, and hide the false sensor readings just after a restart.",
-   "done_when": "Today's real readings raise no alarm, a heater stuck on is still caught from any temperature, and all tests pass."
+   "done_when": "Each step up is logged and the owner has decided. If yes, ABS is unlocked in limits.toml.",
+   "note": "[after_off] highest = 225 in limits.toml suits PLA only: ABS needs its own number."
   }
  ]
 };

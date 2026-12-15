@@ -644,3 +644,11 @@ Launcher: vector3/pronterface.command (double-click). Import check OK; GUI not y
 - Vector 3 user guide (treatstock STRING_UK_FULL_MANUAL.pdf): p5 "The spool holds 100g of 1.75mm PLA filament"; p25 nozzle must reach 190 C to extrude PLA; p44 defaults 190/50 C; p26 ABS needs 240-260/90-100 C (outside our limits). p43: build plate is acrylic.
 - Owner's own search also says the magazine shipped PLA. So the orange Eaglemoss filament is very likely PLA, despite bending/whitening. Final check: flows easily at 190 C.
 - Manual p13/p41 recommends covering the build plate with masking tape (48 mm wide, butt-joined, no overlaps, ends folded under). Reverses earlier "skip the tape" advice. Plate is acrylic: avoid alcohol/acetone. Redo paper test after taping.
+
+## B14 first real test with the app (owner approved and pressed every button) — log logs/link_20261215_171635_841865.log
+- Connect: `start` after 23 s. First replies T:2 B:2, T:21 B:2, T:21 B:2, then T:21 B:21.
+- Hood up: no replies for 14 s, recovered by itself. Then M114 ok, G28 Z ok after 24 s (no M105 replies meanwhile), M84 ok.
+- M107, M104 S190 at 17:23:58. STOP at 17:24:45 reading 105: M104 S0, M140 S0, M84 all ok within 0.1 s. Reading went on to 125 at 17:24:54, so the app sent them again and raised the alarm; it then stopped reading. Owner used the power switch at 17:25:46.
+- Likely heat lag, not a stuck heater, but not proven: no readings after 125. Fixed the alarm in B28.
+- The beep at Stop is normal: the firmware beeps on every M140.
+- About 17:38, power back on: the crash guard restarted the board and sent M104 S0, M140 S0.
