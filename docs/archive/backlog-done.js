@@ -261,5 +261,24 @@ window.BACKLOG_ARCHIVE = [
   "description": "The gate caps heights above the limit without saying so, as the firmware does, so a too-tall file passes it. The file check refuses these, but the gate alone does not.",
   "done_when": "The gate refuses printing moves above the reachable height, and normal start and end moves still pass.",
   "note": "gate.py refuses feeding while moving sideways above the reachable height; 7 new tests. Start and end moves still pass, and heat-off still gets through afterwards."
+ },
+ {
+  "id": "B25",
+  "order": 25,
+  "phase": "A3",
+  "size": "XS",
+  "status": "Done",
+  "depends": [
+   "B10"
+  ],
+  "read": [
+   "CONTEXT.md",
+   "vector3/app.py",
+   "vector3/bed_height.py"
+  ],
+  "title": "Explain a damaged bed height file on screen",
+  "description": "A damaged measured_height.toml stops the app from opening, which is the safe choice, but the reason only goes to logs/app.log. Show it in a message, with what to do.",
+  "done_when": "Opening the app with a damaged height file shows a plain message naming the file and the fix, and nothing connects.",
+  "note": "app.py shows a message naming the file and what to do, then exits without opening or connecting. The damaged file is left in place. 4 tests."
  }
 ];

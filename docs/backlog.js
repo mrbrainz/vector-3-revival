@@ -46,7 +46,8 @@ window.BACKLOG = {
   "B11",
   "B12",
   "B21",
-  "B22"
+  "B22",
+  "B25"
  ],
  "activities": [
   {
@@ -236,24 +237,6 @@ window.BACKLOG = {
    "title": "Only one job on the printer at a time",
    "description": "While a paper test, filament change or print is going on, the other panels must not be able to heat, move or feed. Today the paper test only notices interference at its next answer. Stop must always still work.",
    "done_when": "During each of the three, every other heat, move or feed control is disabled and a job submitted anyway is refused; they come back however it ends."
-  },
-  {
-   "id": "B25",
-   "order": 25,
-   "phase": "A3",
-   "size": "XS",
-   "status": "Ready",
-   "depends": [
-    "B10"
-   ],
-   "read": [
-    "CONTEXT.md",
-    "vector3/app.py",
-    "vector3/bed_height.py"
-   ],
-   "title": "Explain a damaged bed height file on screen",
-   "description": "A damaged measured_height.toml stops the app from opening, which is the safe choice, but the reason only goes to logs/app.log. Show it in a message, with what to do.",
-   "done_when": "Opening the app with a damaged height file shows a plain message naming the file and the fix, and nothing connects."
   },
   {
    "id": "B26",

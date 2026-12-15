@@ -7,6 +7,7 @@ from pathlib import Path
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QApplication, QMessageBox
 
+from .bed_height import HeightProblem
 from .window import MainWindow
 from .worker import PrinterWorker
 
@@ -38,6 +39,11 @@ def say_already_running():
                         "already there: two copies must not control one printer.")
 
 
+def say_bad_height(problem):
+    QMessageBox.critical(None, "Vector 3", f"Vector 3 cannot open, because it would not know how "
+                         f"close the bed is to the nozzle.\n\n{problem}")
+
+
 def main():
     app = QApplication.instance() or QApplication(sys.argv[:1])
     app.setApplicationName("Vector 3")
@@ -48,7 +54,11 @@ def main():
     if _held is None:
         say_already_running()
         return 1
-    worker = PrinterWorker(log_dir=LOGS)
+    try:
+        worker = PrinterWorker(log_dir=LOGS)
+    except HeightProblem as problem:
+        say_bad_height(problem)
+        return 1
     window = MainWindow(worker)
     # Ctrl+C and "kill" close the window the safe way too. Python only notices
     # them while it is running, hence the timer.
