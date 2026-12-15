@@ -189,6 +189,24 @@ window.BACKLOG_ARCHIVE = [
   "note": "vector3/paper_test.py, panels/paper_test.py and bed_height.py. The height is saved in the settings folder, not limits.toml, at most 1 mm above or 5 mm below the z_bottom there, and in the slicer profile. Practice runs change nothing real. A slip of 0.3 mm or less would not be noticed."
  },
  {
+  "id": "B11",
+  "order": 11,
+  "phase": "A4",
+  "size": "M",
+  "status": "Done",
+  "depends": [
+   "B07"
+  ],
+  "read": [
+   "CONTEXT.md",
+   "printer/PRINTING_CHECKLIST.md"
+  ],
+  "title": "Guided filament loading and unloading",
+  "description": "Heat to 190, feed 5 mm at a time with a \"Is plastic coming out?\" check, then heat off. Unload reverses it. Block feeding below a safe nozzle temperature. Poor flow means stop, not more heat. Filament goes through the lid guide with about 50 mm showing.",
+  "done_when": "Load and unload complete on the pretend printer; feeding cold is refused; leaving the step or closing the app mid-way turns heat off.",
+  "note": "vector3/panels/filament.py, 44 tests, pretend printer only. Heats to 190 C, feeds 5 mm a click with a fresh reading of at least 180 C, and turns heat off on every way out, including 3 minutes with no click. The real feed motor is untested (B16)."
+ },
+ {
   "id": "B12",
   "order": 12,
   "phase": "A5",

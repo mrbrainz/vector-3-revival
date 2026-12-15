@@ -43,29 +43,12 @@ window.BACKLOG = {
   "B08",
   "B09",
   "B10",
+  "B11",
   "B12",
   "B21",
   "B22"
  ],
  "activities": [
-  {
-   "id": "B11",
-   "order": 11,
-   "phase": "A4",
-   "size": "M",
-   "status": "Ready",
-   "depends": [
-    "B07"
-   ],
-   "read": [
-    "CONTEXT.md",
-    "printer/PRINTING_CHECKLIST.md"
-   ],
-   "title": "Guided filament loading and unloading",
-   "description": "Heat to 190, feed 5 mm at a time with a \"Is plastic coming out?\" check, then heat off. Unload reverses it. Block feeding below a safe nozzle temperature. Poor flow means stop, not more heat. Filament goes through the lid guide with about 50 mm showing.",
-   "done_when": "Load and unload complete on the pretend printer; feeding cold is refused; leaving the step or closing the app mid-way turns heat off.",
-   "note": "The gate already refuses feeding with the nozzle set below 170 C; this step must also check the actual temperature."
-  },
   {
    "id": "B13",
    "order": 13,
