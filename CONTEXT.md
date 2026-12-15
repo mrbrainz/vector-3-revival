@@ -1,0 +1,44 @@
+# Vector 3 Revival
+
+Browser control page, running locally on a Mac, for an Eaglemoss Vector 3 3D printer. Python 3.12 + Printrun (`printcore`). The owner is new to 3D printing: use plain words in the UI and in replies.
+
+## Layout
+- `docs/backlog.js` — every to-do, as tickets. Board: `docs/backlog.html`.
+- `tools/backlog.mjs` — backlog CLI (Node, no deps).
+
+## Rules
+- Every to-do lives in `docs/backlog.js`, nowhere else (not in code comments or this file). New work = new ticket.
+- Ticket fields, in order: `id, order, phase, size, status, depends, read, title, description, done_when` (+ optional `note`).
+  Status: Backlog, Ready, In progress, Blocked, Done, Won't fix. Size: XS <1h, S half day, M 1–2 days, L several days, XL split it. 
+- Limit prose and non-relevant current work context specifics when completing tickets
+- Don't read `docs/archive/` unless you need a closed ticket's detail.
+- Keep this file short: rules and current state only. History belongs in ticket `note`s and git log, not here.
+
+## Printer safety (mains power and heaters; overrides ticket text)
+- Develop against the fake printer. Never heat, move or change state on the real printer until the owner has seen the exact commands and confirmed they are beside it.
+- Limits: nozzle target max 190 C, bed target max 50 C, nozzle hard cut-off 200 C. Only the owner can change them.
+- Never leave a heater on. Every exit path, including errors, sends `M104 S0` and `M140 S0`.
+- No firmware flashing or EEPROM writes (`M500`, `M502`). The power switch is the only real emergency stop; the UI must say so.
+
+## Printer facts
+- `/dev/cu.usbserial-A94RR9HL`, 115200 baud. Opening the port resets the board: wait for `start` (11-15 s). Position is then unknown until `G28`.
+- Hood up: no replies, and commands already sent run when it closes.
+- +Z moves the bed DOWN. `G28 Z` homes at the bottom and sets Z=120; true height is about 134.1 (`G92 Z134.1`), to be re-measured after taping or levelling.
+- Z sticks at one low spot: move Z at F150. Bed is 135 x 110 mm in the slicer profile.
+- Firmware turns the nozzle fan on at boot (`M107` stops it). The heatsink fan is always on.
+- The first one or two `M105` replies after a reset show `B:2`: ignore them. `EC:1, Hotend` means the nozzle sensor is unplugged.
+- Untested so far: feed motor, loading filament, a full print. The SD card fails at boot, so prints go over USB.
+- Earlier scripts and the full command log: `../vector-3/vector3/` (`NOTES.md` is long: grep it).
+
+## Working lean with tokens
+- Read only what the ticket needs: its `read` refs and the files you'll change. No exploratory sweeps of the repo.
+- Read large files with offset/limit or grep for the part you need; never re-read a file you just wrote or edited.
+- Keep command output small: `| tail -n 5`, `grep -c`, `--quiet`/`-q` flags. Never dump whole logs, JSON blobs or HTML responses; print status codes or one matching line.
+- Batch independent tool calls in one message; chain related shell steps in one command.
+- Prefer small targeted edits over rewriting whole files.
+- No subagents unless the user asks.
+- Keep replies short: what changed, how it was verified, what's next. No restating the plan or the code.
+- Ticket `note`s: 1–3 sentences (what changed, how verified, limits). No narration.
+
+## Status (max 3 lines; replace, never append)
+- Planning: backlog written, no app code yet. Next: B01, then the fake printer (B02).
