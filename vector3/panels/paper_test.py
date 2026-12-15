@@ -1,0 +1,357 @@
+"""The guided paper test. The steps themselves are worked out in ../paper_test.py."""
+from PySide6.QtCore import QPointF, QRectF, Qt, Signal
+from PySide6.QtGui import QPainter
+from PySide6.QtWidgets import QGroupBox, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
+
+from .. import bed_height, ports
+from .. import link as L
+from ..paper_test import (DRAGS, LOOSE, POINTS, STUCK, UNEVEN, GiveUp, PaperTest, save)
+
+COOL = 50           # C: cool enough to have fingers near the nozzle
+OLD_FILES = ("Print files you sliced before this still hold the old height. Slice them again "
+             "before printing them.")
+IMPORT = ("PrusaSlicer does not notice the new profile by itself. In PrusaSlicer, choose File, "
+          "Import, Import Config, and pick\n{path}")
+
+# For each page: the buttons shown, as (words, name of the method it calls).
+BUTTONS = {
+    "start": (("Start the paper test", "start"), ("Put the height in the slicer profile", "repair")),
+    "pencil": (("Yes, it fits", "pencil_fits"), ("No, it does not fit", "pencil_stuck")),
+    "paper": (("Loose", "loose"), ("Drags", "drags"), ("Stuck", "stuck")),
+    "review": (("Save this height", "save"), ("Do not save", "discard")),
+}
+
+
+class BedMap(QWidget):
+    """The bed from above, with the point being measured filled in."""
+
+    def __init__(self):
+        super().__init__()
+        self.point = 0
+        self.setFixedSize(150, 136)
+
+    def paintEvent(self, _):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(self.palette().text().color())
+        painter.drawRoundedRect(QRectF(7.5, 0.5, 135, 110), 4, 4)
+        painter.drawText(QRectF(0, 112, 150, 22), Qt.AlignmentFlag.AlignCenter, "front")
+        for number, (_, x, y) in enumerate(POINTS):
+            here = number == self.point
+            painter.setBrush(self.palette().highlight() if here else Qt.BrushStyle.NoBrush)
+            size = 9 if here else 5
+            painter.drawEllipse(QPointF(7.5 + x, 110.5 - y), size, size)
+
+
+class PaperTestPanel(QGroupBox):
+    _ended = Signal(object, object)         # (run, what to do next), from the worker's thread
+
+    def __init__(self, worker):
+        super().__init__("Paper test")
+        self._worker = worker
+        self._run = None                    # the PaperTest going on, if any
+        self._practice = False
+        self._moving = False                # waiting for a job of ours
+        self._doing = ""                    # what the worker is doing, ours or not
+        self._note = ""                     # shown on the start page
+        self._saving = False                # that job is the saving one
+        self._hood = False                  # the last answer did not get through
+        self._reading = None
+
+        self.heading = QLabel(wordWrap=True)
+        font = self.heading.font()
+        font.setPointSizeF(font.pointSizeF() * 1.3)
+        font.setBold(True)
+        self.heading.setFont(font)
+        self.text = QLabel(wordWrap=True, textFormat=Qt.TextFormat.PlainText)
+        self.text.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.status = QLabel(wordWrap=True)
+        self.map = BedMap()
+        words = QVBoxLayout()
+        words.addWidget(self.heading)
+        words.addWidget(self.text)
+        words.addWidget(self.status)
+        words.addStretch(1)
+        top = QHBoxLayout()
+        top.addLayout(words, 1)
+        top.addWidget(self.map, 0, Qt.AlignmentFlag.AlignTop)
+        row = QHBoxLayout()
+        self.buttons = {}
+        for page, buttons in BUTTONS.items():
+            for text, name in buttons:
+                self.buttons[name] = (page, self._button(text, getattr(self, f"_{name}")))
+                row.addWidget(self.buttons[name][1])
+        row.addStretch(1)
+        self.leave = self._button("End the test", self._leave)
+        row.addWidget(self.leave)
+        layout = QVBoxLayout(self)
+        layout.addLayout(top)
+        layout.addLayout(row)
+
+        # Queued, so that nothing here runs inside the worker's own locks.
+        self._ended.connect(self._job_ended, Qt.ConnectionType.QueuedConnection)
+        worker.busy_changed.connect(self._show_busy)
+        worker.reading.connect(self._show_reading)
+        worker.state_changed.connect(self._state_changed)
+        worker.stopping.connect(lambda _: self._cut_off("The paper test was stopped. Nothing was saved."))
+        worker.restarted.connect(lambda _: self._cut_off("The printer restarted, so the paper test "
+                                                         "ended. Nothing was saved."))
+        worker.stopped.connect(lambda _: self._show())
+        self._show()
+
+    @property
+    def running(self):
+        """A test is going on: nothing else should move or heat the printer."""
+        return self._run is not None
+
+    @property
+    def page(self):
+        if self._run is None:
+            return "start"
+        return "review" if self._run.result else self._run.asking or "wait"
+
+    # ---- buttons ---------------------------------------------------------
+    def _button(self, text, pressed):
+        button = QPushButton(text)
+        button.clicked.connect(lambda: pressed())
+        return button
+
+    def _start(self):
+        self._run = run = PaperTest()
+        self._practice = not ports.is_real(self._worker.supervisor.port)
+        self._note = ""
+        self._submit(run.begin, "Getting ready for the paper test")
+
+    def _pencil_fits(self):
+        self._answer(lambda run, printer: run.pencil(printer, True))
+
+    def _pencil_stuck(self):
+        self._answer(lambda run, printer: run.pencil(printer, False))
+
+    def _loose(self):
+        self._answer(lambda run, printer: run.paper(printer, LOOSE))
+
+    def _drags(self):
+        self._answer(lambda run, printer: run.paper(printer, DRAGS))
+
+    def _stuck(self):
+        self._answer(lambda run, printer: run.paper(printer, STUCK))
+
+    def _answer(self, work):
+        if self._run is None or self._moving:
+            return                          # one press, one move
+        run = self._run
+        self._submit(lambda printer: work(run, printer), "Moving the bed")
+
+    def _leave(self):
+        self._over("The paper test was ended early. Nothing was saved.")
+        self._worker.submit(PaperTest.leave, "Sending the bed to the bottom")
+
+    def _discard(self):
+        self._over("The new height was not saved.")
+
+    def _save(self):
+        if self._run is None or self._moving:
+            return
+        result, practice = self._run.result, self._practice
+        self._saving = True
+        self._submit(lambda printer: self._saved(printer, result, practice), "Saving the height")
+
+    @staticmethod
+    def _saved(printer, result, practice):
+        save(printer, result, practice)
+        if practice:
+            return (f"Practice finished: {result.height:.2f} mm was saved with the practice results in "
+                    f"{bed_height.PRACTICE}. The real printer's height and the slicer profile were "
+                    "not changed.")
+        return (f"Saved: the bed height is now {result.height:.2f} mm, here and in the slicer "
+                f"profile.\n\n{OLD_FILES}\n\n{IMPORT.format(path=bed_height.PROFILE)}")
+
+    def _repair(self):
+        height = self._worker.limits.z_bottom
+        try:
+            bed_height.update_profile(height)
+            self._note = (f"The slicer profile now has {height:.2f} mm.\n\n{OLD_FILES}\n\n"
+                          f"{IMPORT.format(path=bed_height.PROFILE)}")
+        except (ValueError, OSError) as problem:
+            self._note = f"The slicer profile could not be changed: {problem}"
+        self._show()
+
+    # ---- jobs ------------------------------------------------------------
+    def _submit(self, work, doing):
+        """Runs work(printer). What it did comes back to _job_ended."""
+        run = self._run
+        self._moving, self._hood = True, False
+
+        def tell(future):
+            try:
+                self._ended.emit(run, future)
+            except RuntimeError:
+                pass                        # the window is already gone
+        self._worker.submit(work, doing).add_done_callback(tell)
+        self._show()
+
+    def _job_ended(self, run, future):
+        if run is not self._run:
+            return                          # the test was ended while this was going on
+        self._moving = False
+        if future.cancelled():
+            self._over("The paper test ended. Nothing was saved.")
+        elif future.exception():
+            problem = future.exception()
+            if self._saving:
+                self._over(f"The height may not have been saved in full: {problem}")
+            else:
+                self._over(f"{problem}\n\nThe paper test ended. Nothing was saved.")
+            if isinstance(problem, GiveUp):
+                self._worker.submit(PaperTest.leave, "Sending the bed to the bottom")
+        elif isinstance(future.result(), str):
+            self._over(future.result())
+        else:
+            self._hood = future.result() is False
+            if self._hood and not run.asking:
+                self._over("The printer did not answer, so nothing was started. Close the hood "
+                           "and try again.")
+        self._show()
+
+    def _over(self, note):
+        if self._run is not None:
+            self._run = None
+            self._moving = self._saving = self._hood = False
+            self._note = note
+        self._show()
+
+    def _cut_off(self, note):
+        if not self._saving:                # else _job_ended says what came of it
+            self._over(note)
+
+    # ---- news from the worker --------------------------------------------
+    def _show_busy(self, doing):
+        self._doing = doing
+        self._show()
+
+    def _show_reading(self, reading):
+        bed = reading.bed if reading.bed is not None else self._reading and self._reading[1]
+        self._reading = reading.nozzle, bed
+        self._show()
+
+    def _state_changed(self, state):
+        if state in (L.DISCONNECTED, L.STARTING):
+            self._reading = None
+            self._cut_off("The printer was disconnected, so the paper test ended. "
+                          "Nothing was saved.")
+        self._show()
+
+    # ---- showing ---------------------------------------------------------
+    def _show(self):
+        page, run = self.page, self._run
+        link = self._worker.link
+        ready = link.state == L.READY and not self._doing and not self._moving \
+            and not link.gate.stopped
+        profile = bed_height.in_profile()
+        height = self._worker.limits.z_bottom
+        differs = profile is not None and abs(profile - height) > 0.005
+        status = ""
+        if page == "start":
+            self.heading.setText("Set the bed height with a sheet of paper")
+            status = self._why_not_start()
+            ready = ready and not status
+        elif not self._moving and (link.state == L.NOT_ANSWERING or self._hood):
+            status = "The printer is not answering. Close the hood fully, then press your answer."
+        if page in ("pencil", "paper"):
+            self.heading.setText(f"Point {run.point + 1} of {len(POINTS)}: {POINTS[run.point][0]}")
+            self.map.point = run.point
+        elif page == "wait":
+            self.heading.setText("Getting ready")
+        elif page == "review":
+            self.heading.setText(f"New bed height: {run.result.height:.2f} mm" if run.result.can_save
+                                 else "The four points do not agree")
+        moving = self._moving and page in ("pencil", "paper")
+        self.text.setText("The bed is moving. Keep the hood closed and your hands clear." if moving
+                          else getattr(self, f"_{page}_text")())
+        self.status.setText(status)
+        self.status.setVisible(bool(status))
+        self.map.setVisible(page in ("pencil", "paper"))
+        self.map.update()
+        for name, (on_page, button) in self.buttons.items():
+            button.setVisible(on_page == page)
+            button.setEnabled(ready)
+        mend = self.buttons["repair"][1]
+        mend.setVisible(page == "start" and differs)
+        mend.setEnabled(not self._doing)
+        if page == "review":
+            self.buttons["save"][1].setEnabled(not self._moving and run.result.can_save)
+            self.buttons["discard"][1].setEnabled(not self._moving)
+        self.leave.setVisible(page in ("wait", "pencil", "paper"))
+        if page == "start" and differs:
+            self.text.setText(f"The slicer profile has a different bed height ({profile:.2f} mm) from "
+                              f"the one this app uses ({height:.2f} mm). Put them right before "
+                              f"slicing anything.\n\n{self.text.text()}")
+
+    def _why_not_start(self):
+        link = self._worker.link
+        if link.state in (L.DISCONNECTED, L.STARTING):
+            return "Connect to the printer first."
+        if link.state == L.NOT_ANSWERING:
+            return "The printer is not answering. Is the hood fully down?"
+        if self._reading is None:
+            return "Waiting for a temperature reading."
+        if link.gate.state.heating or max(each or 0 for each in self._reading) >= COOL:
+            return f"Turn the heaters off and wait until the nozzle and bed are under {COOL} °C."
+        return ""
+
+    def _start_text(self):
+        if self._note:
+            return self._note
+        return (f"The app remembers the bed height as {self._worker.limits.z_bottom:.2f} mm. Measure it "
+                "again after taping or levelling the bed. There are about ten small checks at each "
+                "of four points.\n\n"
+                "You need an ordinary pencil and five sheets of ordinary printer paper, all the "
+                "same. Clear the bed, wipe any plastic off the nozzle while it is cold, close the "
+                "hood and stay beside the printer.")
+
+    def _wait_text(self):
+        return ("The bed goes to the bottom first, then comes up near the nozzle. This takes a "
+                "minute or two. If anything looks or sounds wrong, switch the printer off at its "
+                "power switch.")
+
+    def _pencil_text(self):
+        return ("Lift the hood. Does an ordinary pencil, lying flat, fit between the nozzle and the "
+                "bed?\n\nTake the pencil out and close the hood before you answer. If it fits, "
+                "the bed comes up by the thickness of the pencil.")
+
+    def _paper_text(self):
+        sheets = self._run.sheets
+        what = "a sheet of paper" if sheets == 1 else f"{sheets} sheets of paper together"
+        more = "" if sheets == 1 else ("The bed is as close as the app lets it come, so now extra "
+                                       "sheets fill the gap. ")
+        return (f"{more}Lift the hood, slide {what} under the nozzle and move it about. Then take "
+                "the paper out, close the hood and answer.\n\n"
+                "Loose: it slides freely. The bed comes up a little, or you add a sheet.\n"
+                "Drags: you feel the nozzle rub, but it still moves.\n"
+                "Stuck: it will not move, or will not go in. The bed goes down a little.")
+
+    def _review_text(self):
+        result = self._run.result
+        lines = [f"{name}: {height:.2f} mm" for (name, _, _), height in zip(POINTS, result.heights)]
+        change = result.height - result.before
+        said = "the same as before" if abs(change) < 0.005 else \
+            f"{abs(change):.2f} mm {'more' if change > 0 else 'less'} than before"
+        text = ("Measured at each point:\n" + "\n".join(lines) +
+                f"\n\nThe new height is halfway between the highest and the lowest. It is {said} "
+                f"({result.before:.2f} mm).")
+        if not result.can_save:
+            return ("\n".join(lines) + f"\n\nThe points differ by {result.uneven:.2f} mm, which is too much to save. "
+                    "Either the bed is not level, or it slipped on the way up. Level it with its "
+                    "knobs if needed, then do the test again.")
+        if result.uneven > UNEVEN:
+            text += (f" The points differ by {result.uneven:.2f} mm: levelling the bed first would "
+                     "give better prints.")
+        if self._practice:
+            return (f"{text}\n\nThis was practice on the pretend printer. Saving keeps the result apart "
+                    "and changes nothing for the real printer.")
+        return (f"{text}\n\nSave it only if nothing buzzed or jumped during the test. Saving also "
+                f"changes the slicer profile. {OLD_FILES}")
+
+
+PANEL, ORDER = PaperTestPanel, 40

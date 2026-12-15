@@ -11,6 +11,8 @@ import tomllib
 from dataclasses import dataclass, replace
 from pathlib import Path
 
+from . import bed_height
+
 LIMITS_FILE = Path(__file__).with_name("limits.toml")
 # A slip of the keyboard in limits.toml must not get past these (from the manual).
 MOST_NOZZLE, MOST_BED = 260, 100
@@ -53,8 +55,8 @@ class Material:
 
 
 class Limits:
-    def __init__(self, path=LIMITS_FILE):
-        data = tomllib.loads(Path(path).read_text(encoding="utf-8"))
+    def __init__(self, path=None):
+        data = tomllib.loads(Path(path or LIMITS_FILE).read_text(encoding="utf-8"))
         self.materials = {name: Material(name, **values)
                           for name, values in data["materials"].items()}
         for m in self.materials.values():
@@ -67,7 +69,9 @@ class Limits:
         self.max_feed = data["feeding"]["max_per_command"]
         self.x_max = data["space"]["x_max"]
         self.y_max = data["space"]["y_max"]
-        self.z_bottom = data["space"]["z_bottom"]
+        self.usual_z_bottom = self.z_bottom = data["space"]["z_bottom"]
+        if path is None:                # the printer's own limits: use the paper test's result
+            self.z_bottom = bed_height.measured(self.usual_z_bottom)
         self.z_floor = data["space"]["z_floor"]
 
 
