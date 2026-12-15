@@ -156,6 +156,7 @@ def test_a_long_list_is_cut_short():
 
 def test_too_tall():
     only_refusal(check(("G1 Z10.3", "G1 Z131")), 25, "too tall")
+    assert check(("G1 Z10.3", "G1 Z120")).ok
 
 
 def test_locked_or_unknown_material():

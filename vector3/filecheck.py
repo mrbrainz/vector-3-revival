@@ -167,7 +167,7 @@ class _Walk:
         self.everything, self.model = _Box(), _Box()
         self.printing = False
         self.z_set_at = None        # (line, command, value) that last set the bed height
-        self.height_warned = self.start_warned = self.hidden_warned = self.too_tall = self.z_capped = False
+        self.height_warned = self.start_warned = self.hidden_warned = False
         self.end_warning = None     # problem with the moves since the last printing move
         self.cleared = False
         self.wiped = 0.0
@@ -276,8 +276,6 @@ class _Walk:
             self.position[axis] = target
         # The printer silently stops at its top count and at the bottom switch.
         highest = min(FIRMWARE_Z_CAP, self.z_bottom - self.offset["Z"])
-        if "Z" in values:
-            self.z_capped = self.position["Z"] > highest + HEIGHT_MATCH
         self.position["Z"] = min(self.position["Z"], highest)
 
         dx, dy, dz = (self._true(axis) - before[axis] for axis in "XYZ")
@@ -312,10 +310,6 @@ class _Walk:
         for box in boxes:
             box.add(before["X"], before["Y"], z, self.width / 2)
             box.add(self._true("X"), self._true("Y"), z, self.width / 2)
-        if self.z_capped and not self.too_tall:
-            self.too_tall = True
-            self.refusals.append(Finding("The print is too tall: the bed cannot go down this far.",
-                                         self.number, self.command))
         self._check_height()
 
     def _check_height(self):

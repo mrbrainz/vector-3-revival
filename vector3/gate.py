@@ -81,6 +81,7 @@ class State:
     relative_e: bool = False
     nozzle_target: float = 0.0
     bed_target: float = 0.0
+    too_high: bool = False      # the last height asked for was beyond reach
 
     @property
     def heating(self):
@@ -218,7 +219,8 @@ class Gate:
             position[at] = HOMED_Z if axis == "Z" else 0.0
             offset[at] = self.limits.z_bottom - HOMED_Z if axis == "Z" else 0.0
         return replace(s, position=tuple(position), offset=tuple(offset),
-                       homed=s.homed | frozenset(axes))
+                       homed=s.homed | frozenset(axes),
+                       too_high=s.too_high and "Z" not in axes)
 
     def _renumber(self, values):
         """G92 moves nothing: it only changes how the firmware counts."""
@@ -240,6 +242,16 @@ class Gate:
             if axis in values:
                 relative = s.relative or (axis == "E" and s.relative_e)
                 target[at] = values[axis] + (s.position[at] if relative else 0.0)
+        fed = target[3] - s.position[3]
+        # Start and end moves may ask for more height than there is: the bed just
+        # stops early. Printing there would put every further layer at one height.
+        reach = FIRMWARE_Z_CAP
+        if "Z" in s.homed:
+            reach = min(reach, lim.z_bottom - s.offset[2])
+        beyond = target[2] > reach + 0.001
+        too_high = beyond if "Z" in values else s.too_high
+        if fed > 0 and (beyond or too_high) and target[:2] != list(s.position[:2]):
+            raise Refused("The print is too tall: the bed cannot go down this far.")
         # The firmware caps Z on EVERY move. If the height was renumbered above
         # the cap, even a sideways move raises the bed, so cap before checking.
         target[2] = min(target[2], FIRMWARE_Z_CAP)
@@ -259,7 +271,6 @@ class Gate:
             if gap < lim.z_floor - 0.001:
                 raise Refused(f"That would push the bed {lim.z_floor - gap:.2f} mm "
                               "into the nozzle.")
-        fed = target[3] - s.position[3]
         if fed > 0 and s.nozzle_target < lim.min_nozzle_target:
             raise Refused(f"The nozzle must be set to at least {lim.min_nozzle_target:g} C "
                           "before feeding filament.")
@@ -270,4 +281,4 @@ class Gate:
         # The bottom switch ends a downward move early.
         if "Z" in s.homed:
             target[2] = min(target[2], lim.z_bottom - s.offset[2])
-        return replace(s, position=tuple(target))
+        return replace(s, position=tuple(target), too_high=too_high)

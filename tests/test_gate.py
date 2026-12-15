@@ -134,6 +134,54 @@ def test_feeding(gate):
     refused(gate, "G1 E500", "too much")
 
 
+# ---- height -----------------------------------------------------------------
+def at_height(gate, *commands):
+    run(gate, "G28", "G92 Z134.1", "M104 S190", "G1 Z0.3 F150", "G1 X10 E1 F900", *commands)
+
+
+def test_printing_above_the_reachable_height(gate):
+    at_height(gate, "G1 Z130", "G1 X20 E2", "G1 Z130.2", "G1 X10", "G1 E1.5", "G1 E2")
+    refused(gate, "G1 X20 E3", "too tall")          # the height was asked for earlier
+    refused(gate, "G1 Y20 Z130.4 E3", "too tall")   # and in the same move
+    run(gate, "G92 E0", "G1 Z20")
+    refused(gate, "G1 X20 Z131 E1", "too tall")
+    run(gate, "G1 X20 E1")                          # fine again lower down
+
+
+def test_reachable_height_without_the_correction_is_the_bottom_switch(gate):
+    run(gate, "G28", "M104 S190", "G1 Z120", "G1 X5 E1", "G1 Z120.5")
+    refused(gate, "G1 X9 E2", "too tall")
+    run(gate, "G28 Z", "G1 X9 E2")
+
+
+def test_printing_too_high_in_relative_steps(gate):
+    at_height(gate, "G1 Z129.9", "G91", "G1 Z0.2")
+    refused(gate, "G1 X1 E0.1", "too tall")
+
+
+def test_printing_before_the_bed_is_brought_up(gate):
+    run(gate, "G28", "G92 Z134.1", "M104 S190")
+    refused(gate, "G1 X9 E1", "too tall")
+
+
+def test_end_lift_near_the_top_still_passes(gate):
+    at_height(gate, "G1 Z129", "G1 X20 E2", "M104 S0", "M140 S0", "G91", "G1 E-2 F1800",
+              "G1 Z5 F150", "G90", "G1 X0 Y100 F3000", "G28 X Y", "M84")
+
+
+def test_too_tall_file_is_refused_by_the_gate_alone(gate):
+    tall = GOOD_FILE[:9] + ["G1 Z131 F150", "G1 X50 E9"] + GOOD_FILE[9:]
+    assert [(n, text) for n, text, _ in gate.check_lines(tall)] == [(11, "G1 X50 E9")]
+
+
+def test_heat_off_gets_through_after_a_too_tall_refusal(gate):
+    at_height(gate, "M140 S50", "G1 Z131")
+    refused(gate, "G1 X20 E3", "too tall")
+    gate.stopped = True
+    run(gate, "M104 S0", "M140 S0", "M84")
+    assert not gate.state.heating
+
+
 # ---- whole files -----------------------------------------------------------
 GOOD_FILE = """; start
 M140 S50
