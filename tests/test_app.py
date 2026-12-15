@@ -7,85 +7,14 @@ import threading
 import time
 from pathlib import Path
 
-os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-
-import pytest
-from PySide6.QtCore import QEventLoop, QTimer
-from PySide6.QtWidgets import QApplication
+from app_helpers import asked, heat, printer, run_until, slow_heat
+from PySide6.QtCore import QTimer
 
 from vector3 import link as L
 from vector3.app import only_copy
 from vector3.fake_printer import FakePort
-from vector3.window import MainWindow
-from vector3.worker import PrinterWorker
 
 ROOT = Path(__file__).resolve().parents[1]
-
-
-def run_until(check, limit=8):
-    """Let the window run until check() is true."""
-    end = time.monotonic() + limit
-    while True:
-        QApplication.processEvents(QEventLoop.ProcessEventsFlag.AllEvents, 10)
-        if check():
-            return
-        assert time.monotonic() < end, "timed out"
-        time.sleep(0.002)
-
-
-@pytest.fixture
-def window(tmp_path):
-    QApplication.instance() or QApplication([])
-    worker = PrinterWorker(poll=0.05, guard_args=["--quiet"], log_dir=tmp_path, start_timeout=3, quiet=0.1)
-    made = MainWindow(worker, make_port=lambda: FakePort(speed=50), close_wait=6)
-    made.show()
-    yield made
-    made.safe_to_close = True
-    made.close()
-    if made.connection.port:
-        printer(made).silent = False            # so that tidying up is quick
-        made.connection.port.speed = 50
-    worker.finish()
-    if worker._close_thread:
-        worker._close_thread.join(20)
-        assert not worker._close_thread.is_alive()
-    if made.connection.port:                    # a failed heat-off leaves its guard trying
-        subprocess.run(["pkill", "-KILL", "-f", f"guard.py {made.connection.port.path}"])
-    made.connection.close_port()
-    assert not worker._thread.is_alive()
-
-
-@pytest.fixture
-def connected(window):
-    window.connection.button.click()
-    run_until(lambda: window.worker.link.state == L.READY
-              and window.temperatures.bed.value.text() == "21 °C")
-    window.material.buttons["PLA"].click()
-    run_until(lambda: window.worker.link.gate.material and not window.connection._doing)
-    return window
-
-
-def printer(window):
-    return window.connection.port.printer
-
-
-def heat(window, *commands):
-    for command in commands:
-        done = window.worker.ask(command)
-        run_until(done.done)
-        done.result()
-
-
-def slow_heat(window):
-    """Start an M109 that takes a few seconds. The printer is deaf until it ends."""
-    window.connection.port.speed = 10
-
-    def work(supervisor):
-        supervisor.expect_busy(60)
-        return supervisor.link.ask("M109 S190", timeout=60)
-    done = window.worker.submit(work, doing="Heating the nozzle")
-    run_until(lambda: printer(window).nozzle.target == 190)
-    return done
 
 
 def test_nothing_connects_by_itself(window):
@@ -173,10 +102,6 @@ def test_closing_during_start_up_does_not_wait_for_it(window):
     run_until(lambda: not window.isVisible(), limit=3)
 
 
-def asked(window):
-    return window._question is not None and window._question.isVisible()
-
-
 def test_says_so_if_heat_off_failed_and_stays_open(connected):
     heat(connected, "M104 S190")
     printer(connected).silent = True
@@ -187,7 +112,7 @@ def test_says_so_if_heat_off_failed_and_stays_open(connected):
     assert "may still be on" in connected.danger.label.text()
     connected.keep_open.click()
     assert connected.isVisible() and not asked(connected)
-    run_until(lambda: not connected.worker._close_in_progress(), limit=15)
+    run_until(lambda: not connected.worker.close_in_progress(), limit=15)
 
     printer(connected).silent = False
     connected.close()                                   # trying again now works
@@ -298,6 +223,7 @@ def start_copy(home, code):
 
 FIRST = """
 import sys
+import tests.no_real_ports
 from PySide6.QtCore import QTimer
 from vector3 import app
 shown = app.MainWindow.show
@@ -306,6 +232,7 @@ sys.exit(app.main())
 """
 SECOND = """
 import sys
+import tests.no_real_ports
 from PySide6.QtWidgets import QMessageBox
 from vector3 import app
 QMessageBox.warning = lambda *words: print(words[-1])

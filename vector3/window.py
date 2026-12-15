@@ -1,15 +1,16 @@
 """The main window: stacks the panels and looks after closing safely.
 
-To add an area, write a widget in panels/ and add it to the list in __init__.
+The panels are found by themselves: see panels/__init__.py to add one.
 """
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QMainWindow, QMessageBox,
                                QPushButton, QScrollArea, QVBoxLayout, QWidget)
 
+from . import link as L
+from . import ports
 from .fake_printer import FakePort
+from .panels import find_panels
 from .panels.connection import ConnectionPanel
-from .panels.material import MaterialPanel
-from .panels.temperatures import TemperaturesPanel
 
 SWITCH_OFF = "Switch the printer off at its power switch now."
 
@@ -37,7 +38,7 @@ class Banner(QFrame):
 
 
 class MainWindow(QMainWindow):
-    def __init__(self, worker, make_port=FakePort, close_wait=20.0):
+    def __init__(self, worker, make_port=FakePort, look=ports.look, close_wait=20.0):
         super().__init__()
         self.setWindowTitle("Vector 3")
         self.worker = worker
@@ -50,10 +51,12 @@ class MainWindow(QMainWindow):
         self.halted.button.clicked.connect(self._carry_on)
         self.notice = Banner("#4a5568", "OK")
         self.notice.button.clicked.connect(self.notice.hide)
-        self.connection = ConnectionPanel(worker, make_port)
-        self.temperatures = TemperaturesPanel(worker)
-        self.material = MaterialPanel(worker)
-        self.panels = [self.connection, self.temperatures, self.material]
+        self.connection = ConnectionPanel(worker, make_port, look)
+        self.panels = [self.connection]
+        for name, panel in find_panels():
+            made = panel(worker)
+            setattr(self, name, made)           # window.temperatures and so on
+            self.panels.append(made)
 
         column = QVBoxLayout()
         for panel in self.panels:
@@ -63,22 +66,34 @@ class MainWindow(QMainWindow):
         inside.setLayout(column)
         scroll = QScrollArea(widgetResizable=True, frameShape=QFrame.Shape.NoFrame)
         scroll.setWidget(inside)
-        emergency = QLabel("In an emergency, use the printer's own power switch. "
-                           "Nothing in this app can replace it.")
+        # Stop sits outside the scrolling part and is never disabled.
+        self.stop = QPushButton("STOP")
+        self.stop.setStyleSheet(
+            "QPushButton { background: #b3261e; color: white; font-size: 20px; font-weight: bold;"
+            " border-radius: 8px; } QPushButton:pressed { background: #7a1710; }")
+        self.stop.setFixedSize(150, 54)
+        self.stop.clicked.connect(lambda: worker.stop_printer())
+        emergency = QLabel("Stop turns the heaters and motors off. It can take 15 seconds or more. "
+                           "In an emergency, use the printer's own power switch: nothing in this "
+                           "app can replace it.")
         emergency.setWordWrap(True)
+        footer = QHBoxLayout()
+        footer.addWidget(self.stop)
+        footer.addWidget(emergency, 1)
         whole = QWidget()
         layout = QVBoxLayout(whole)
         layout.addWidget(self.danger)
         layout.addWidget(self.halted)
         layout.addWidget(self.notice)
         layout.addWidget(scroll, 1)
-        layout.addWidget(emergency)
+        layout.addLayout(footer)
         self.setCentralWidget(whole)
-        self.resize(620, 560)
+        self.resize(640, 720)
 
         self._patience = QTimer(self, singleShot=True, interval=int(close_wait * 1000))
         self._patience.timeout.connect(self._closing_is_slow)
         worker.problem.connect(self.notice.say)
+        worker.state_changed.connect(self._state_changed)
         worker.stopping.connect(self._stopping)
         worker.stopped.connect(self._stopped)
         worker.restarted.connect(self._halt)
@@ -121,10 +136,11 @@ class MainWindow(QMainWindow):
         if self._question is None:
             self._question = self._make_question()
         self._question.setInformativeText(warning)
-        self._question.open()
+        self._question.show()
 
     def _make_question(self):
         box = QMessageBox(self)
+        box.setWindowModality(Qt.WindowModality.NonModal)   # keeps Stop within reach
         box.setIcon(QMessageBox.Icon.Critical)
         box.setWindowTitle("Heaters may still be on")
         box.setText("The app could not turn the heaters off.")
@@ -152,15 +168,22 @@ class MainWindow(QMainWindow):
     # ---- stops, whoever caused them --------------------------------------
     def _stopping(self, reason):
         if not (self._closing or self.danger.isVisible()):
-            self.notice.say(f"{reason} Turning the heaters off...")
+            self.notice.say(f"{reason} Turning the heaters off. This can take 15 seconds or more.")
 
     def _stopped(self, result):
         if self._closing:
-            return                      # _printer_closed has the last word
+            # _printer_closed has the last word, unless closing had already given up.
+            if result.heaters_off and not self.worker.close_in_progress():
+                self._printer_closed("")
+            return
         self.notice.hide()
         if result.heaters_off:
             self.danger.hide()
-            self._halt(result.message)
+            if self.worker.link.state == L.DISCONNECTED:
+                self.halted.hide()
+                self.notice.say(f"{result.message} The printer is not connected.")
+            else:
+                self._halt(result.message)
         else:
             self.halted.hide()
             self.danger.say(result.message)
@@ -171,3 +194,12 @@ class MainWindow(QMainWindow):
     def _carry_on(self):
         if self.worker.carry_on():
             self.halted.hide()
+
+    def _state_changed(self, state):
+        if state == L.DISCONNECTED and self.halted.isVisible():
+            self.halted.hide()                  # there is nothing to carry on with
+            self.notice.say("The printer is not connected any more. Its heaters were off.")
+        # Connecting again restarts the printer, which settles an old warning.
+        if state == L.READY and not (self.worker.supervisor.danger
+                                     or self.worker.close_in_progress()):
+            self.danger.hide()
