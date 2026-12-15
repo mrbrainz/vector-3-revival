@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (QGridLayout, QGroupBox, QLabel, QPushButton, QVBo
                                QWidget)
 
 from .. import link as L
-from .. import ports
+from .. import ports, style
 from ..fake_printer import FakePort
 
 LOWEST_REAL = 5         # the printer says 0 when a temperature sensor is unplugged
@@ -19,13 +19,9 @@ NOT_YET = ("Not available yet: a supervised first test (B14), with you beside th
            "comes first.")
 
 
-def label(size=1.0, bold=False):
-    made = QLabel()
+def label(role=""):
+    made = style.role(QLabel(), role)
     made.setWordWrap(True)
-    font = made.font()
-    font.setPointSizeF(font.pointSizeF() * size)
-    font.setBold(bold)
-    made.setFont(font)
     return made
 
 
@@ -44,12 +40,12 @@ class ConnectionPanel(QGroupBox):
         self._found = None
         self._looking = None
 
-        self.heading = label(1.6, bold=True)
+        self.heading = label("heading")
         self.detail = label()
         self.position = label()
-        self.which = label(bold=True)
+        self.which = label("strong")
 
-        self.button = QPushButton("Start the pretend printer")
+        self.button = style.role(QPushButton("Start the pretend printer"), "main")
         self.button.clicked.connect(self.start)
         self.real_button = QPushButton("Connect to the real printer")
         self.real_button.clicked.connect(self.connect_real)

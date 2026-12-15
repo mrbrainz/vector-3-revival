@@ -3,7 +3,7 @@ from PySide6.QtWidgets import (QButtonGroup, QGridLayout, QGroupBox, QHBoxLayout
                                QPushButton, QRadioButton)
 
 from .. import link as L
-from .. import moves
+from .. import moves, style
 from ..gate import Refused
 
 DISTANCES = (1, 10, 50)     # mm
@@ -37,6 +37,7 @@ class BedPanel(QGroupBox):
         self._doing = ""
         self.place = QLabel(wordWrap=True)
         self.bottom = self._button("Bed to bottom", to_bottom, "Sending the bed to the bottom")
+        style.role(self.bottom, "main")
         self.bottom.setToolTip("Lowers the bed all the way, then lets the motors go.")
         self.motors = self._button("Motors off", motors_off, "Turning the motors off")
         self.motors.setToolTip("The app then no longer knows where the bed is.")

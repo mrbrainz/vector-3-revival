@@ -6,7 +6,7 @@ from PySide6.QtWidgets import (QCheckBox, QFileDialog, QGroupBox, QHBoxLayout, Q
                                QProgressBar, QPushButton, QVBoxLayout, QWidget)
 
 from .. import link as L
-from .. import printjob
+from .. import printjob, style
 
 LID = ("Keep the Mac's lid open and its charger plugged in until the print has ended. The app keeps "
        "the Mac awake, but closing the lid still puts it to sleep: the print stops and the "
@@ -14,14 +14,10 @@ LID = ("Keep the Mac's lid open and its charger plugged in until the print has e
 CHECKING = "Checking the file"
 
 
-def label(size=1.0, bold=False):
-    made = QLabel()
+def label(role=""):
+    made = style.role(QLabel(), role)
     made.setWordWrap(True)
     made.setTextFormat(Qt.TextFormat.PlainText)
-    font = made.font()
-    font.setPointSizeF(font.pointSizeF() * size)
-    font.setBold(bold)
-    made.setFont(font)
     return made
 
 
@@ -58,7 +54,7 @@ class PrintingPanel(QGroupBox):
 
         self.choose = QPushButton("Choose a print file...")
         self.choose.clicked.connect(self._ask_for_file)
-        self.file = label(bold=True)
+        self.file = label("strong")
         top = QHBoxLayout()
         top.addWidget(self.choose)
         top.addWidget(self.file, 1)
@@ -68,7 +64,7 @@ class PrintingPanel(QGroupBox):
         self.clear_bed = QCheckBox("The bed is empty and the hood is down")
         self.lid = label()
         self.lid.setText(LID)
-        self.print = QPushButton("Print")
+        self.print = style.role(QPushButton("Print"), "main")
         self.print.clicked.connect(self._start)
         self.why_not = label()
         go = QHBoxLayout()
@@ -83,7 +79,7 @@ class PrintingPanel(QGroupBox):
         for box in (self.accept, self.clear_bed):
             box.toggled.connect(self._refresh)
 
-        self.phase = label(1.6, bold=True)
+        self.phase = label("heading")
         self.detail = label()
         self.bar = QProgressBar()
         self.temperatures = label()
@@ -108,7 +104,7 @@ class PrintingPanel(QGroupBox):
             layout.addWidget(widget)
         layout.addLayout(buttons)
 
-        self.ended = label(1.3, bold=True)
+        self.ended = label("subheading")
         self.ended_detail = label()
         whole = QVBoxLayout(self)
         whole.addWidget(self.ended)

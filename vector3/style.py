@@ -1,0 +1,192 @@
+"""How the app looks: a maker's workbench. All colours, type and icons are here.
+
+Widgets say what they are with role(widget, "heading") and so on, and never set
+their own fonts or colours. Roles: heading, subheading, number, strong (labels),
+and main (the button a person most likely wants next).
+
+Red belongs to Stop and to danger. Use it for nothing else.
+"""
+from pathlib import Path
+
+from PySide6.QtCore import QPointF, QRectF, Qt
+from PySide6.QtGui import QColor, QGuiApplication, QIcon, QPainter, QPalette, QPen, QPixmap, QPolygonF
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QVBoxLayout, QWidget
+
+TICK = (Path(__file__).parent / "assets" / "tick.svg").as_posix()
+TEXT_FONT, TITLE_FONT = "Avenir Next", "DIN Condensed"      # both come with macOS
+INK, CREAM = "#24231f", "#f7f4ea"
+
+LIGHT = dict(bench="#e7e5e0", pegs="#d5d2ca", panel="#faf9f6", line="#c3beb3", edge="#86806f",
+             text=INK, soft="#625e54", accent="#f2b400", hover="#fff3cc", bar="#f2b400", head="#2b2a27",
+             stop_edge="#7a1710")
+DARK = dict(bench="#1d1d1c", pegs="#2b2b29", panel="#2a2a28", line="#4b4944", edge="#8f8a7d",
+            text="#f1eee6", soft="#b5b0a3", accent="#ffc526", hover="#423c28", bar="#8a6400", head="#121211",
+            stop_edge="#ffffff")
+STOP, STOP_PRESSED = "#c62015", "#7a1710"
+BANNERS = {"danger": "#b3261e", "halted": "#8a5200", "notice": "#4d493f"}   # all with white text
+
+
+def is_dark():
+    return QGuiApplication.styleHints().colorScheme() == Qt.ColorScheme.Dark
+
+
+def colours():
+    return DARK if is_dark() else LIGHT
+
+
+def role(widget, name):
+    widget.setProperty("role", name)
+    return widget
+
+
+def apply(window):
+    """Style the window and everything in it, and keep up with light and dark mode."""
+    restyle(window)
+    QGuiApplication.styleHints().colorSchemeChanged.connect(window.restyle)
+
+
+def restyle(window):
+    c = colours()
+    palette = QPalette(window.palette())
+    for part, colour in ((QPalette.ColorRole.Window, c["bench"]), (QPalette.ColorRole.Base, c["panel"]),
+                         (QPalette.ColorRole.WindowText, c["text"]), (QPalette.ColorRole.Text, c["text"]),
+                         (QPalette.ColorRole.Highlight, c["accent"]),
+                         (QPalette.ColorRole.HighlightedText, INK)):
+        palette.setColor(part, QColor(colour))
+    window.setPalette(palette)
+    window.setStyleSheet(sheet(c))
+
+
+def sheet(c):
+    banners = "".join(f'Banner[kind="{kind}"] {{ background: {colour}; }}'
+                      for kind, colour in BANNERS.items())
+    return f"""
+    QWidget {{ font-family: "{TEXT_FONT}"; font-size: 13px; color: {c['text']}; }}
+    QMainWindow, QDialog {{ background: {c['bench']}; }}
+    QScrollArea, #inside {{ background: transparent; }}
+    QLabel {{ background: transparent; }}
+    QLabel:disabled {{ color: {c['soft']}; }}
+
+    QGroupBox {{ font-family: "{TITLE_FONT}"; font-size: 17px; font-weight: bold;
+        background: {c['panel']}; border: 1px solid {c['line']}; border-radius: 6px;
+        margin-top: 27px; padding: 6px; }}
+    QGroupBox::title {{ subcontrol-origin: margin; subcontrol-position: top left; left: 10px;
+        top: 4px; padding: 5px 9px 1px 9px; color: {INK}; background: {c['accent']}; }}
+
+    QLabel[role="heading"] {{ font-family: "{TITLE_FONT}"; font-size: 27px; font-weight: bold; }}
+    QLabel[role="subheading"] {{ font-family: "{TITLE_FONT}"; font-size: 22px; font-weight: bold; }}
+    QLabel[role="number"] {{ font-family: "{TITLE_FONT}"; font-size: 48px; font-weight: bold; }}
+    QLabel[role="strong"] {{ font-weight: bold; }}
+
+    QPushButton {{ background: {c['panel']}; border: 1px solid {c['edge']}; border-radius: 6px;
+        padding: 6px 13px; font-weight: 600; }}
+    QPushButton:hover {{ background: {c['hover']}; }}
+    QPushButton[role="main"], QMessageBox QPushButton:default {{ background: {c['accent']}; border-color: {c['accent']}; color: {INK}; }}
+    QPushButton[role="main"]:hover {{ border-color: {c['text']}; }}
+    QPushButton:pressed {{ background: {c['edge']}; }}
+    QPushButton:focus {{ border: 2px solid {c['text']}; padding: 5px 12px; }}
+    QPushButton:disabled {{ background: transparent; border: 1px dashed {c['line']}; color: {c['soft']}; }}
+    QPushButton[role="stop"] {{ background: {STOP}; color: white; font-family: "{TITLE_FONT}";
+        font-size: 28px; font-weight: bold; border: 3px solid {c['stop_edge']}; border-radius: 8px;
+        padding: 5px 0 0 0; }}
+    QPushButton[role="stop"]:pressed {{ background: {STOP_PRESSED}; }}
+
+    QRadioButton, QCheckBox {{ background: transparent; spacing: 8px; padding: 3px 0; }}
+    QRadioButton:disabled, QCheckBox:disabled {{ color: {c['soft']}; }}
+    QRadioButton::indicator {{ width: 12px; height: 12px; border: 2px solid {c['edge']};
+        border-radius: 8px; background: {c['panel']}; }}
+    QCheckBox::indicator {{ width: 14px; height: 14px; border: 2px solid {c['edge']};
+        border-radius: 4px; background: {c['panel']}; }}
+    QRadioButton::indicator:checked, QCheckBox::indicator:checked {{ background: {c['accent']};
+        border-color: {c['text']}; }}
+    QCheckBox::indicator:checked {{ image: url("{TICK}"); }}
+    QRadioButton::indicator:focus, QCheckBox::indicator:focus {{ border-color: {c['text']}; }}
+    QRadioButton::indicator:disabled, QCheckBox::indicator:disabled {{ border-color: {c['line']}; }}
+
+    QProgressBar {{ min-height: 20px; border: 1px solid {c['edge']}; border-radius: 5px;
+        background: {c['bench']}; text-align: center; font-weight: bold; }}
+    QProgressBar::chunk {{ background: {c['bar']}; border-radius: 4px; }}
+
+    QScrollBar:vertical {{ width: 10px; background: transparent; }}
+    QScrollBar::handle:vertical {{ background: {c['edge']}; border-radius: 5px; min-height: 30px; }}
+    QScrollBar:horizontal {{ height: 10px; background: transparent; }}
+    QScrollBar::handle:horizontal {{ background: {c['edge']}; border-radius: 5px; min-width: 30px; }}
+    QScrollBar::add-line, QScrollBar::sub-line, QScrollBar::add-page, QScrollBar::sub-page {{
+        width: 0; height: 0; background: transparent; }}
+
+    Banner {{ border-radius: 6px; }} {banners}
+    Banner QLabel {{ color: white; font-weight: bold; }}
+    Banner QPushButton {{ background: white; border-color: white; color: {INK}; }}
+    Banner QPushButton:hover {{ background: #efe9da; }}
+
+    Header {{ background: {c['head']}; border-radius: 6px; }}
+    Header QLabel {{ color: {CREAM}; }}
+    Header QLabel[role="name"] {{ font-family: "{TITLE_FONT}"; font-size: 31px; font-weight: bold;
+        padding-top: 6px; }}
+    Header QLabel[role="line"] {{ font-size: 11px; }}
+    """
+
+
+class Bench(QWidget):
+    """The background: a pegboard."""
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        c, area = colours(), event.rect()
+        painter.fillRect(area, QColor(c["bench"]))
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(c["pegs"]))
+        for x in range(area.left() // 24 * 24 + 12, area.right() + 5, 24):
+            for y in range(area.top() // 24 * 24 + 12, area.bottom() + 5, 24):
+                painter.drawEllipse(QPointF(x, y), 2.5, 2.5)
+
+
+class Header(QFrame):
+    """The name of the app. It scrolls away, so it never takes room from Stop."""
+
+    def __init__(self):
+        super().__init__()
+        picture = QLabel()
+        picture.setPixmap(nozzle(44))
+        row = QHBoxLayout(self)
+        row.setContentsMargins(14, 7, 14, 7)
+        row.setSpacing(12)
+        row.addWidget(picture)
+        words = QVBoxLayout()
+        words.setSpacing(0)
+        for text, part in (("VECTOR 3", "name"), ("3D PRINTER WORKBENCH", "line")):
+            line = role(QLabel(text), part)
+            line.setIndent(0)
+            words.addWidget(line)
+        row.addLayout(words, 1)
+
+
+def nozzle(size, sharpness=2, tile=False):
+    """The app's picture: a nozzle laying down layers. `tile` puts it on a dark square."""
+    picture = QPixmap(size * sharpness, size * sharpness)
+    picture.setDevicePixelRatio(sharpness)
+    picture.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(picture)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    painter.setPen(Qt.PenStyle.NoPen)
+    painter.scale(size / 44, size / 44)
+    if tile:
+        painter.setBrush(QColor(LIGHT["head"]))
+        painter.drawRoundedRect(QRectF(4, 4, 36, 36), 8, 8)
+        painter.translate(22, 22)
+        painter.scale(0.64, 0.64)
+        painter.translate(-22, -22.5)
+    painter.setBrush(QColor(CREAM))
+    painter.drawRoundedRect(QRectF(13, 3, 18, 13), 2, 2)
+    painter.drawPolygon(QPolygonF([QPointF(15, 17.5), QPointF(29, 17.5), QPointF(24.5, 25),
+                                   QPointF(19.5, 25)]))
+    painter.setPen(QPen(QColor(LIGHT["accent"]), 3.2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+    for y, left, right in ((29, 10, 22), (34, 7, 37), (39, 7, 37)):
+        painter.drawLine(QPointF(left, y), QPointF(right, y))
+    painter.end()
+    return picture
+
+
+def app_icon():
+    return QIcon(nozzle(512, sharpness=1, tile=True))

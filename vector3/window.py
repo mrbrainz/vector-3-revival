@@ -7,7 +7,7 @@ from PySide6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QMainWindow, QMessag
                                QPushButton, QScrollArea, QVBoxLayout, QWidget)
 
 from . import link as L
-from . import ports
+from . import ports, style
 from .fake_printer import FakePort
 from .panels import find_panels
 from .panels.connection import ConnectionPanel
@@ -18,10 +18,9 @@ SWITCH_OFF = "Switch the printer off at its power switch now."
 class Banner(QFrame):
     """A coloured strip of text, hidden while there is nothing to say."""
 
-    def __init__(self, colour, button_text=None):
+    def __init__(self, kind, button_text=None):
         super().__init__()
-        self.setStyleSheet(f"Banner {{ background: {colour}; border-radius: 6px; }}"
-                           "Banner QLabel { color: white; font-weight: bold; }")
+        self.setProperty("kind", kind)      # its colour is in style.py
         self.label = QLabel()
         self.label.setWordWrap(True)
         self.label.setTextFormat(Qt.TextFormat.PlainText)
@@ -47,10 +46,10 @@ class MainWindow(QMainWindow):
         self._question = None           # about heaters that may still be on
         self._print_question = None     # about ending a print
 
-        self.danger = Banner("#b3261e")
-        self.halted = Banner("#9a5b00", "Carry on")
+        self.danger = Banner("danger")
+        self.halted = Banner("halted", "Carry on")
         self.halted.button.clicked.connect(self._carry_on)
-        self.notice = Banner("#4a5568", "OK")
+        self.notice = Banner("notice", "OK")
         self.notice.button.clicked.connect(self.notice.hide)
         self.connection = ConnectionPanel(worker, make_port, look)
         self.panels = [self.connection]
@@ -60,18 +59,18 @@ class MainWindow(QMainWindow):
             self.panels.append(made)
 
         column = QVBoxLayout()
+        column.addWidget(style.Header())
         for panel in self.panels:
             column.addWidget(panel)
         column.addStretch(1)
-        inside = QWidget()
+        inside = QWidget(objectName="inside")
         inside.setLayout(column)
         scroll = QScrollArea(widgetResizable=True, frameShape=QFrame.Shape.NoFrame)
         scroll.setWidget(inside)
+        scroll.viewport().setAutoFillBackground(False)      # the pegboard shows through
+        inside.setAutoFillBackground(False)
         # Stop sits outside the scrolling part and is never disabled.
-        self.stop = QPushButton("STOP")
-        self.stop.setStyleSheet(
-            "QPushButton { background: #b3261e; color: white; font-size: 20px; font-weight: bold;"
-            " border-radius: 8px; } QPushButton:pressed { background: #7a1710; }")
+        self.stop = style.role(QPushButton("STOP"), "stop")
         self.stop.setFixedSize(150, 54)
         self.stop.clicked.connect(lambda: worker.stop_printer())
         emergency = QLabel("Stop turns the heaters and motors off. It can take 15 seconds or more. "
@@ -81,7 +80,7 @@ class MainWindow(QMainWindow):
         footer = QHBoxLayout()
         footer.addWidget(self.stop)
         footer.addWidget(emergency, 1)
-        whole = QWidget()
+        whole = style.Bench()
         layout = QVBoxLayout(whole)
         layout.addWidget(self.danger)
         layout.addWidget(self.halted)
@@ -89,7 +88,10 @@ class MainWindow(QMainWindow):
         layout.addWidget(scroll, 1)
         layout.addLayout(footer)
         self.setCentralWidget(whole)
-        self.resize(640, 720)
+        self.resize(660, 780)
+        style.apply(self)
+        # Never so narrow that the right-hand side is cut off.
+        scroll.setMinimumWidth(inside.minimumSizeHint().width() + 12)
 
         self._patience = QTimer(self, singleShot=True, interval=int(close_wait * 1000))
         self._patience.timeout.connect(self._closing_is_slow)
@@ -100,6 +102,10 @@ class MainWindow(QMainWindow):
         worker.restarted.connect(self._halt)
         worker.closed.connect(self._printer_closed)
         self.printing.print_ended.connect(self._print_ended)
+
+    def restyle(self, *_):
+        """The Mac changed between light and dark mode."""
+        style.restyle(self)
 
     # ---- closing ---------------------------------------------------------
     def closeEvent(self, event):
