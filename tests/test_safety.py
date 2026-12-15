@@ -9,9 +9,10 @@ from pathlib import Path
 
 import pytest
 
+from vector3 import safety
 from vector3.fake_printer import FakePort
 from vector3.gate import Gate, Refused
-from vector3.link import LinkError, PrinterLink
+from vector3.link import DISCONNECTED, CannotConnect, LinkError, PrinterLink
 from vector3.safety import HeaterWatch, Supervisor
 
 SPEED = 25
@@ -374,3 +375,350 @@ def test_app_dies_with_the_cable_out(port, tmp_path):
     port.plug_in()
     wait_for(lambda: is_off(port))
     wait_for(lambda: guard_finished(port))
+
+
+# ---- the app and the guard taking turns with the port ------------------------
+# Run by the test, the test's app and the guard alike. Every use of the port is
+# marked, and two at once leaves a file behind, however short it was.
+ONE_AT_A_TIME = """
+import fcntl, serial
+class Marked(serial.Serial):
+    mark = None
+    def open(self):
+        self.mark = open(self.port + ".used", "w")
+        try:
+            fcntl.flock(self.mark, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            open(self.port + ".clash", "w").close()
+        try:
+            super().open()
+        except BaseException:
+            self.mark.close()
+            raise
+    def close(self):
+        super().close()
+        if self.mark:
+            self.mark.close()
+serial.Serial = Marked
+"""
+
+
+@pytest.fixture
+def marked(port, tmp_path, monkeypatch):
+    """The path of a guard whose use of the port is checked against ours."""
+    import serial
+    guard = tmp_path / "marked_guard.py"
+    guard.write_text(f"{ONE_AT_A_TIME}\nimport runpy\n"
+                     f"runpy.run_path({str(safety.GUARD)!r}, run_name='__main__')\n")
+    monkeypatch.setattr(serial, "Serial", serial.Serial)        # put back afterwards
+    exec(ONE_AT_A_TIME, {})
+    monkeypatch.setattr(safety, "GUARD", guard)
+    yield guard
+    subprocess.run(["pkill", "-KILL", "-f", f"guard.py {port.path}"])
+    assert not os.path.exists(port.path + ".clash"), "two programs used the port at once"
+
+
+@pytest.fixture
+def failed(marked, boss, port):
+    """The cable came out while hot and closing failed: the guard has the port."""
+    heat(boss, port, 60)
+    port.unplug()
+    result = boss.close()
+    assert not result.heaters_off and "POWER SWITCH" in result.message
+    assert port.printer.nozzle.target == 190
+    return boss
+
+
+def watchdogs():
+    return sum(t.name == "watchdog" for t in threading.enumerate())
+
+
+def works_undisturbed(boss, port, seconds=1.5):
+    """Connected, able to heat, and nobody else restarts the printer."""
+    assert not boss.danger and watchdogs() == 1
+    connections = port.connections
+    boss.link.ask("M104 S190")
+    time.sleep(seconds)                     # the old guard tried about once a second
+    assert port.connections == connections and boss.link.restarts == 0
+    assert port.printer.nozzle.target == 190, boss.last_stop
+
+
+def test_marking_notices_two_at_once(port, monkeypatch):
+    import serial
+    monkeypatch.setattr(serial, "Serial", serial.Serial)
+    exec(ONE_AT_A_TIME, {})
+    with serial.Serial(port.path), serial.Serial(port.path):
+        assert os.path.exists(port.path + ".clash")
+
+
+def test_reconnecting_after_a_failed_close(failed, port):
+    guard = failed._guard
+    port.plug_in()
+    failed.connect()
+    works_undisturbed(failed, port)
+    assert failed._guard is guard           # it handed over; there is no second one
+
+
+def test_reconnecting_while_the_guard_is_restarting_the_printer(failed, port):
+    port.printer.silent = True              # keeps the guard waiting for the start
+    connections = port.connections
+    port.plug_in()
+    wait_for(lambda: port.connections > connections)
+    port.printer.silent = False
+    failed.connect()
+    works_undisturbed(failed, port)
+
+
+@pytest.mark.parametrize("retry", ["connect", "close", "stop"])
+def test_guard_had_already_turned_the_heat_off(failed, port, retry):
+    guard = failed._guard
+    port.plug_in()
+    assert guard.wait(10) == 0 and is_off(port)
+    connections = port.connections
+    result = getattr(failed, retry)()
+    if retry == "connect":
+        works_undisturbed(failed, port)
+    else:
+        assert result.heaters_off and "Heaters are off" in result.message
+        assert port.connections == connections and not failed.danger
+
+
+@pytest.mark.parametrize("retry", ["close", "stop"])
+def test_trying_again_to_turn_the_heat_off(failed, port, retry):
+    guard = failed._guard
+    assert not getattr(failed, retry)().heaters_off         # the cable is still out
+    assert guard.poll() is None and failed.danger
+    port.plug_in()
+    assert getattr(failed, retry)().heaters_off
+    assert is_off(port) and not failed.danger
+    assert guard.wait(5) == 0 and failed.link.state == DISCONNECTED
+
+
+def test_failed_reconnect_hands_the_port_back(failed, port):
+    with pytest.raises(CannotConnect, match="POWER SWITCH"):
+        failed.connect()
+    assert failed.danger and watchdogs() == 0
+    port.plug_in()                          # and now without any help from the app
+    assert failed._guard.wait(12) == 0
+    assert is_off(port)
+
+
+def test_connecting_to_another_port_leaves_the_guard_at_work(failed, port):
+    guard = failed._guard
+    with FakePort(speed=SPEED) as other:
+        failed.port = other.path
+        failed.connect()
+        works_undisturbed(failed, other)
+        assert guard.poll() is None and port.printer.nozzle.target == 190
+        port.plug_in()
+        assert guard.wait(12) == 0 and is_off(port)
+        works_undisturbed(failed, other, 0.3)
+        failed.close()
+
+
+def test_new_guard_if_the_old_one_gave_up(failed, port):
+    old = failed._guard
+    old.kill()
+    old.wait()
+    with pytest.raises(CannotConnect):
+        failed.connect()
+    assert failed._guard is not old
+    port.plug_in()
+    assert failed._guard.wait(12) == 0
+    assert is_off(port)
+
+
+def test_new_guard_if_it_dies_before_closing_fails(marked, boss, port):
+    heat(boss, port, 60)
+    port.unplug()
+    old = boss._guard
+    old.kill()
+    old.wait()
+    assert not boss.close().heaters_off
+    port.plug_in()
+    assert boss._guard.wait(12) == 0
+    assert is_off(port)
+
+
+def test_guard_that_does_not_let_go_keeps_the_port(failed, port):
+    guard = failed._guard
+    guard.send_signal(signal.SIGSTOP)
+    port.plug_in()
+    with pytest.raises(CannotConnect, match="guard is still busy.*POWER SWITCH"):
+        failed.connect()
+    assert not failed.stop().heaters_off
+    assert failed.link.state == DISCONNECTED
+    guard.send_signal(signal.SIGCONT)       # it now answers the old requests late
+    assert guard.wait(12) == 0 and is_off(port)
+    failed.connect()
+    works_undisturbed(failed, port)
+
+
+def test_second_connect_is_refused_and_harmless(marked, boss, port):
+    boss.stop()
+    with pytest.raises(CannotConnect, match="Already connected"):
+        boss.connect()
+    with pytest.raises(Refused, match="Stopped"):           # still stopped
+        boss.link.ask("M104 S190")
+    boss.carry_on()
+    works_undisturbed(boss, port, 0.3)
+
+
+def test_second_connect_after_losing_the_connection(marked, boss, port):
+    boss.link.disconnect()
+    with pytest.raises(CannotConnect, match="Already connected"):
+        boss.connect()
+    assert watchdogs() == 1
+    boss.close()
+    boss.connect()
+    works_undisturbed(boss, port, 0.3)
+
+
+def test_many_connects_at_once(marked, boss, port):
+    boss.close()
+    refused = []
+
+    def connect():
+        try:
+            boss.connect()
+        except CannotConnect as reason:
+            refused.append(reason)
+    threads = [threading.Thread(target=connect) for _ in range(4)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(20)
+    assert len(refused) == 3
+    works_undisturbed(boss, port, 0.3)
+
+
+def test_stop_while_connecting_leaves_nothing_open(marked, boss, port):
+    boss.close()
+    refused = []
+    worker = threading.Thread(target=lambda: refused.append(pytest.raises(LinkError, boss.connect)))
+    connections = port.connections
+    worker.start()
+    wait_for(lambda: port.connections > connections)
+    assert boss.stop().heaters_off
+    worker.join(20)
+    assert refused and boss.link.state == DISCONNECTED and watchdogs() == 0
+    boss.connect()
+    works_undisturbed(boss, port, 0.3)
+
+
+def test_stop_when_disconnected_leaves_the_port_alone(marked, boss, port):
+    boss.close()
+    connections = port.connections
+    assert boss.stop().how == "never on"
+    assert port.connections == connections
+
+
+def test_app_started_again_waits_for_the_old_guard(marked, port, tmp_path):
+    app = start_app(port, tmp_path)
+    port.unplug()
+    app.kill()
+    app.wait()
+    link = PrinterLink(log_dir=tmp_path, start_timeout=3, quiet=0.1, gate=Gate())
+    again = Supervisor(port.path, link, guard_args=("--quiet",))
+    with pytest.raises(CannotConnect, match="already in use"):
+        again.connect()
+    port.plug_in()
+    wait_for(lambda: is_off(port))
+    wait_for(lambda: guard_finished(port))
+    again.connect()
+    assert again.close().heaters_off
+
+
+# The app closes and reconnects with the cable out, and dies at the given point.
+HANDOVER_APP = APP.split("print(")[0].replace("import sys, time", """
+import os, sys, time
+from pathlib import Path
+from vector3 import safety
+safety.GUARD = Path(sys.argv[4])
+""" + ONE_AT_A_TIME).replace("start_timeout=5", "start_timeout=3").replace('"1.5"', 'sys.argv[7]') + """
+point, how = sys.argv[5], int(sys.argv[6])
+def here(name):
+    if name == point:
+        print("DYING", flush=True)
+        os.kill(os.getpid(), how)
+        time.sleep(60)
+def wrap(thing, name, label):
+    real = getattr(thing, name)
+    def wrapped(*args):
+        step = label(*args)
+        here("before " + step)
+        result = real(*args)
+        here("after " + step)
+        return result
+    setattr(thing, name, wrapped)
+said = []
+def telling(word):
+    said.append(word)
+    return f"{word} ({said.count(word)})"
+print("READY", flush=True)
+sys.stdin.readline()
+wrap(s, "_tell_guard", telling)
+wrap(s, "_guard_answers", lambda request: "the answer")
+s.close()
+real = link.connect
+def connect(port):
+    here("before opening")
+    try:
+        real(port)
+    finally:
+        here("after opening")
+link.connect = connect
+try:
+    s.connect()
+except Exception:
+    pass
+here("the end")
+"""
+
+
+@pytest.fixture
+def handover(marked, port, tmp_path):
+    """Starts that app, makes closing fail, and returns once it is dying."""
+    apps = []
+
+    def run(point, how, trouble, patience=4.5):
+        app = subprocess.Popen(
+            [sys.executable, "-c", HANDOVER_APP, port.path, str(tmp_path), "hot", str(marked),
+             point, str(int(how)), str(patience)], cwd=ROOT, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL, text=True)
+        apps.append(app)
+        assert app.stdout.readline() == "READY\n"
+        trouble()
+        app.stdin.write("go\n")
+        app.stdin.flush()
+        assert app.stdout.readline() == "DYING\n", f"it ended early: {app.wait(5)}"
+    yield run
+    for app in apps:
+        app.kill()
+        app.communicate()
+
+
+@pytest.mark.parametrize("how", [signal.SIGKILL, signal.SIGSTOP])
+@pytest.mark.parametrize("point", [
+    "before yours (1)", "after yours (1)", "before mine 1 (1)", "after mine 1 (1)",
+    "after the answer", "before opening", "after opening", "before yours (2)",
+    "after yours (2)", "the end"])
+def test_app_dying_or_freezing_during_the_handover(handover, port, point, how):
+    handover(point, how, port.unplug)
+    assert port.printer.nozzle.target == 190            # nobody has turned it off yet
+    port.plug_in()
+    wait_for(lambda: is_off(port))
+    wait_for(lambda: guard_finished(port))
+
+
+def test_app_dying_after_interrupting_the_guard(handover, port):
+    """The guard let go in the middle of a restart, so it must do it again."""
+    def hang():
+        port.printer.silent = True
+    connections = port.connections
+    handover("after the answer", signal.SIGKILL, hang, patience=20)     # closing is slow here
+    port.printer.silent = False             # the guard starts again in half a second
+    before = port.connections
+    assert before > connections
+    wait_for(lambda: guard_finished(port))
+    assert port.connections > before and is_off(port)

@@ -12,10 +12,21 @@ so "heater off" would sit in a queue. If it does not confirm within about two
 seconds, the USB port is closed and opened again. That restarts the board,
 which turns both heaters off.
 
+Who has the port. Two programs on one port would restart the printer under each
+other, so it is always exactly one of them: the app between connect() and
+close(), the guard if close() could not turn the heaters off. To try again
+(connect(), close() or stop()) the app asks for the port and waits until the
+guard says it has let go. The guard never stops watching, so if the app dies at
+any point the guard turns the heaters off. A lock file covers the rest: the app
+and its guard share it, so an app started after a crash cannot use the port
+until the old guard has finished.
+
 None of this replaces the printer's power switch. If stop() cannot confirm,
 it says so.
 """
+import fcntl
 import os
+import select
 import subprocess
 import sys
 import threading
@@ -24,10 +35,11 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .gate import Gate, Refused
-from .link import DISCONNECTED, Busy, LinkError, PrinterFault, PrinterLink
+from .link import DISCONNECTED, CannotConnect, LinkError, PrinterFault, PrinterLink
 
 GUARD = Path(__file__).with_name("guard.py")
 POWER_SWITCH = "SWITCH THE PRINTER OFF AT ITS POWER SWITCH NOW."
+LOCKS = Path("/tmp")                    # the same for every copy of the app
 
 
 @dataclass(frozen=True)
@@ -118,9 +130,14 @@ class Supervisor:
             HeaterWatch(name, limits.cutoff[f"{name}_over"], limits.cutoff[f"{name}_idle"],
                         self._rules[f"{name}_rise"], self._rules[f"{name}_fall"],
                         self._rules["fall_seconds"]) for name in ("nozzle", "bed")]
-        self._stopping = threading.Lock()
+        self._session = threading.Lock()    # one connect() or close() at a time
+        self._stopping = threading.Lock()   # held while the port changes hands, too
+        self._open = False              # between connect() and close(): the port is ours
+        self._port = None               # self.port as it was at the last connect()
+        self._port_lock = None          # shared with the guard; see _claim_port()
         self._guard = None
         self._guard_lock = threading.Lock()
+        self._requests = 0
         self._awake = None
         self._quit = threading.Event()
         self._thread = None
@@ -128,38 +145,99 @@ class Supervisor:
 
     # ---- starting and finishing ------------------------------------------
     def connect(self):
-        self.gate.stopped = False
-        self.link.connect(self.port)
-        self._heard_at = self.clock()
-        self.danger = self._maybe_hot = self._still_heating = False
-        self._restarts_seen = self.link.restarts
-        self._start_guard()
-        self.link.before_heating = self._before_heating
-        self._quit.clear()
-        self._thread = threading.Thread(target=self._watch, name="watchdog", daemon=True)
-        self._thread.start()
+        """Open self.port and start watching.
+
+        Raises CannotConnect if that fails, if already connected, or if a guard
+        has the port and does not let go.
+        """
+        with self._session:
+            with self._stopping:
+                if self._open:
+                    raise CannotConnect("Already connected.")
+                new = self.port != self._port
+                if not new and not self._take_port_back():
+                    raise CannotConnect("The crash guard is still busy with the printer. Wait half a "
+                                        f"minute, then try again. The heaters may be on. {POWER_SWITCH}")
+                lock = self._port_lock
+                if new or lock is None:
+                    lock = self._claim_port(self.port)
+                if lock is None:
+                    raise CannotConnect(
+                        "The printer is already in use. If the app crashed or was closed while "
+                        "hot, its crash guard is still trying to turn the heaters off: wait half a "
+                        "minute, then try again. If you are not sure the heaters are off, switch "
+                        "the printer off at its power switch.")
+                if new:                     # a guard busy with another port stays there
+                    self._let_go()
+                self._port, self._port_lock = self.port, lock
+                self._open = True
+                self.gate.stopped = False
+            try:
+                # First the guard, knowing if the heaters may be on. Then the port.
+                if not self._beat():
+                    raise CannotConnect("The crash guard could not be started.")
+                self.link.connect(self._port)
+            except BaseException as problem:
+                with self._stopping:        # a stop() may be using the link
+                    self._finish()
+                if self.danger and isinstance(problem, LinkError):
+                    raise CannotConnect(
+                        f"{problem} The heaters may still be on. {POWER_SWITCH}") from problem
+                raise
+            # The board has just started, so the heaters are off.
+            self._heard_at = self.clock()
+            self.danger = self._maybe_hot = self._still_heating = False
+            self._restarts_seen = self.link.restarts
+            for watch in self._watches:
+                watch.target = None         # judge afresh, not by the last session
+            self.link.before_heating = self._before_heating
+            self._quit.clear()
+            self._thread = threading.Thread(target=self._watch, name="watchdog", daemon=True)
+            self._thread.start()
 
     def close(self):
-        """Heaters off, then disconnect. Returns a Stopped."""
-        self._quit.set()
-        if self._thread and self._thread is not threading.current_thread():
-            self._thread.join()
-        return self._finish(self.stop("Closing."))
+        """Heaters off, then disconnect. Returns a Stopped.
 
-    def _finish(self, result):
+        If it fails, the guard keeps trying. Call it again for another go.
+        """
+        with self._session:
+            self._quit.set()
+            if self._thread and self._thread is not threading.current_thread():
+                self._thread.join()
+            return self._end("Closing.")
+
+    def _end(self, reason):
+        self.gate.stopped = True
+        with self._stopping:
+            result = self._stop(reason)
+            if self._open:
+                self._finish()
+            return result
+
+    def _finish(self):
+        """Let go of the port. Call with _stopping held."""
         self.link.before_heating = None
         self.link.disconnect()
         with self._guard_lock:
-            if self._guard:
-                # Without "bye" the guard takes over and keeps trying.
-                self._tell_guard("bye" if result.heaters_off else "hot")
-                try:
-                    self._guard.stdin.close()
-                except OSError:
-                    pass                    # the guard had already gone
-                self._guard = None
+            if self._maybe_hot:
+                # Now it is the guard's job. We keep the pipe and the lock, to
+                # ask for the port back, but must not touch the port until then.
+                if not self._tell_guard("yours") and self._start_guard():
+                    self._tell_guard("yours")
+            else:
+                self._tell_guard("bye")
+        if not self._maybe_hot:
+            self._let_go()
+        self._open = False
         self._keep_mac_awake(False)
-        return result
+
+    def _let_go(self):
+        """Forget the guard. If it has work left, it carries on and keeps the lock."""
+        with self._guard_lock:
+            self._forget_guard()
+        if self._port_lock is not None:
+            os.close(self._port_lock)
+            self._port_lock = None
 
     # ---- stop ------------------------------------------------------------
     def stop(self, reason="Stopped by you."):
@@ -169,21 +247,42 @@ class Supervisor:
         """
         self.gate.stopped = True            # first: blocks every other sender
         with self._stopping:
-            self._stops += 1
-            self.on_event("stopping", reason)
-            if self._ask_off():
-                how = "asked"
-            elif self._restart_board():
-                how = "restarted"
-            else:
-                how = "failed" if self._maybe_hot else "never on"
-            if self._still_heating:
-                how = "failed"
-            result = Stopped(reason, how != "failed", how)
-            self.danger = self._maybe_hot = not result.heaters_off
-            self.last_stop = result
-            self.on_event("stopped", result)
-            return result
+            return self._stop(reason)
+
+    def _stop(self, reason):
+        """Call with _stopping held."""
+        self.gate.stopped = True            # again: a connect() may have cleared it
+        self._stops += 1
+        self.on_event("stopping", reason)
+        closed = not self._open
+        if closed:
+            how = self._stop_after_closing()
+        elif self._ask_off():
+            how = "asked"
+        elif self._restart_board():
+            how = "restarted"
+        else:
+            how = "failed" if self._maybe_hot else "never on"
+        if self._still_heating:
+            how = "failed"
+        result = Stopped(reason, how != "failed", how)
+        self.danger = self._maybe_hot = not result.heaters_off
+        if closed:
+            self._finish()
+        self.last_stop = result
+        self.on_event("stopped", result)
+        return result
+
+    def _stop_after_closing(self):
+        """The port is not ours, but the last close() may have left heat on."""
+        if not self._maybe_hot:
+            return "never on"
+        if not self._take_port_back():
+            return "failed"
+        if not self._maybe_hot:
+            return "restarted"              # the guard had already done it
+        self._beat()                        # starts a new guard if the old one gave up
+        return "restarted" if self._restart_board() else "failed"
 
     def carry_on(self):
         """The person has seen why it stopped and wants to continue."""
@@ -220,7 +319,7 @@ class Supervisor:
             self.link.disconnect()
             time.sleep(0.25)                # let the port really close
             try:
-                self.link.connect(self.port)
+                self.link.connect(self._port)
             except LinkError:
                 self._beat()
                 continue
@@ -240,7 +339,7 @@ class Supervisor:
             if not threading.main_thread().is_alive():
                 # The app has ended without close(). Printrun's threads keep the
                 # program running, so nothing else would turn the heat off.
-                self._finish(self.stop("The app ended."))
+                self._end("The app ended.")
                 return
             self._beat()
             if self._still_heating:
@@ -292,7 +391,8 @@ class Supervisor:
             if problem and (heating or reading >= 5):
                 return problem
         if heating:
-            if self._guard is None or self._guard.poll() is not None:
+            guard = self._guard
+            if guard is None or guard.poll() is not None:
                 return "The crash guard stopped running."
             idle = time.monotonic() - self.link.last_command_at
             if idle > self._rules["unused_minutes"] * 60:
@@ -300,13 +400,84 @@ class Supervisor:
         return None
 
     # ---- the crash guard -------------------------------------------------
-    def _start_guard(self):
+    @staticmethod
+    def _claim_port(port, patience=2.0):
+        """Lock the port against other copies of the app and their guards.
+
+        Our guard inherits the lock, so it lasts until both of us are done
+        with it, crashes included. None if somebody else has it.
+        """
+        name = f"vector3-{os.getuid()}{str(port).replace('/', '_')}.lock"
+        held = os.open(LOCKS / name, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+        end = time.monotonic() + patience   # a guard told "bye" needs a moment to go
+        while True:
+            try:
+                fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                if time.monotonic() > end:
+                    os.close(held)
+                    return None
+                time.sleep(0.05)
+            else:
+                return held
+
+    def _take_port_back(self):
+        """After a failed close: False while the guard has not let go of the port.
+
+        If the guard turned the heaters off meanwhile, _maybe_hot becomes False.
+        """
         with self._guard_lock:
-            if self._guard and self._guard.poll() is None:
-                return
+            if not self._maybe_hot or self._guard is None:
+                return True
+            # Numbered, so that a late answer to an earlier request cannot count.
+            self._requests += 1
+            request = f"mine {self._requests}"
+            self._tell_guard(request)
+            if self._guard_answers(request):
+                return True
+            try:
+                code = self._guard.wait(0.5)
+            except subprocess.TimeoutExpired:
+                self._tell_guard("yours")   # in case it hears the request late
+                return False
+            self._forget_guard()
+            if code == 0:
+                self.danger = self._maybe_hot = False
+            return True
+
+    def _guard_answers(self, request, patience=5.0):
+        """Call with _guard_lock held. Its longest deaf spell is under two seconds."""
+        heard, end = b"", time.monotonic() + patience
+        while request.encode() not in heard.split(b"\n")[:-1]:
+            left = end - time.monotonic()
+            if left <= 0 or not select.select([self._guard.stdout], [], [], left)[0]:
+                return False
+            data = os.read(self._guard.stdout.fileno(), 4096)
+            if not data:
+                return False                # it has finished
+            heard += data
+        return True
+
+    def _start_guard(self):
+        """Call with _guard_lock held and the port claimed. True if it started."""
+        self._forget_guard()
+        try:
             self._guard = subprocess.Popen(
-                [sys.executable, str(GUARD), self.port, str(os.getpid()), *self.guard_args],
-                stdin=subprocess.PIPE, text=True, start_new_session=True)
+                [sys.executable, str(GUARD), self._port, str(os.getpid()), *self.guard_args],
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+                start_new_session=True, pass_fds=(self._port_lock,))
+        except OSError:
+            return False
+        return True
+
+    def _forget_guard(self):
+        if self._guard:
+            for pipe in (self._guard.stdin, self._guard.stdout):
+                try:
+                    pipe.close()
+                except OSError:
+                    pass                    # it had already gone
+        self._guard = None
 
     def _tell_guard(self, word):
         """Call with _guard_lock held. True if the guard is there to hear it."""
@@ -318,8 +489,13 @@ class Supervisor:
             return False
 
     def _beat(self):
+        """True if the guard heard. A missing guard is replaced at once if the
+        heaters may be beyond our control, or if we are only just connecting."""
+        word = "hot" if self._maybe_hot else "cold"
         with self._guard_lock:
-            self._tell_guard("hot" if self._maybe_hot else "cold")
+            return self._tell_guard(word) or (
+                (self.danger or self._guard is None)
+                and self._start_guard() and self._tell_guard(word))
 
     def _before_heating(self):
         """The guard must know about heat BEFORE the printer does."""
