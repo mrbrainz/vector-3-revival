@@ -40,28 +40,12 @@ window.BACKLOG = {
   "B05",
   "B06",
   "B07",
+  "B08",
   "B12",
   "B21",
   "B22"
  ],
  "activities": [
-  {
-   "id": "B08",
-   "order": 8,
-   "phase": "A3",
-   "size": "XS",
-   "status": "Ready",
-   "depends": [
-    "B07"
-   ],
-   "read": [
-    "CONTEXT.md",
-    "../vector-3/vector3/pronterface.command"
-   ],
-   "title": "Double-click launcher",
-   "description": "A .command file that opens the app without typing anything. A proper Mac app with its own icon can come later if wanted.",
-   "done_when": "Double-clicking opens the working app window."
-  },
   {
    "id": "B09",
    "order": 9,

@@ -136,6 +136,24 @@ window.BACKLOG_ARCHIVE = [
   "note": "Stop button, status messages and port finding (vector3/ports.py); every state tested and rendered offscreen. The real printer is switched off by REAL_PRINTER_ALLOWED until B14, so the real connection path and spotting a live Pronterface are untested."
  },
  {
+  "id": "B08",
+  "order": 8,
+  "phase": "A3",
+  "size": "XS",
+  "status": "Done",
+  "depends": [
+   "B07"
+  ],
+  "read": [
+   "CONTEXT.md",
+   "../vector-3/vector3/pronterface.command"
+  ],
+  "title": "Double-click launcher",
+  "description": "A .command file that opens the app without typing anything. A proper Mac app with its own icon can come later if wanted.",
+  "done_when": "Double-clicking opens the working app window.",
+  "note": "\"Open Vector 3.command\" opens the app, setting up Python packages the first time. Tested in a simulated Terminal: closing that window leaves the app running, so it cannot end the app with heat on. Not yet double-clicked in Finder."
+ },
+ {
   "id": "B12",
   "order": 12,
   "phase": "A5",

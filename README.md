@@ -16,7 +16,7 @@ python3.12 -m venv .venv
 .venv/bin/python -m pytest -q
 ```
 
-To open the app:
+To open the app, double-click `Open Vector 3.command`. It also does the setup above if needed. Or type:
 
 ```bash
 .venv/bin/python -m vector3.app
