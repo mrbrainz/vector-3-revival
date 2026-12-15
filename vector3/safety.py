@@ -115,7 +115,7 @@ class HeaterWatch:
     def _check_after_off(self, now, reading):
         """Just switched off: heat on its way to the sensor may still raise the reading.
 
-        On the real nozzle that takes about 15 s and up to about 36 C. A heater
+        The real nozzle rose 32 C in 23 s after a Stop at 52 C. A heater
         that is stuck on looks the same at first, but does not stop climbing.
         """
         rules, since = self.after_off, now - self.off_at

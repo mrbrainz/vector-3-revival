@@ -18,10 +18,11 @@ nozzle_idle = 45    # an unheated nozzle may drift up to this in a warm hood
 bed_idle = 40
 
 [after_off]         # nozzle only. Heat still on its way to the sensor keeps the reading
-                    # climbing after the heater is off. Agreed 2026-12-15, after B14
-rise = 40           # most it may climb from where it was switched off...
+                    # climbing after the heater is off. Agreed 2026-12-15, after B14:
+                    # stopped at 52 C, the real nozzle went on to 84 C in 23 s
+rise = 60           # most it may climb from where it was switched off...
 highest = 225       # ...and never past this (ABS will need its own number: B20)
-stop_climbing = 30  # seconds until it must have stopped climbing
+stop_climbing = 40  # seconds until it must have stopped climbing
 start_falling = 60  # seconds until it must be cooling
 
 [watchdog]          # seconds and degrees
