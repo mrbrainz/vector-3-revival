@@ -130,7 +130,8 @@ window.BACKLOG = {
    "depends": [
     "B05",
     "B09",
-    "B23"
+    "B23",
+    "B24"
    ],
    "read": [
     "CONTEXT.md",
@@ -264,6 +265,44 @@ window.BACKLOG = {
    "description": "If closing cannot turn the heaters off, the crash guard keeps trying the port for up to 10 minutes, but the app can reconnect meanwhile. The guard could then restart the printer while it is in use. Only one of them may use the port at a time, without ever leaving hot heaters unwatched. Also make a second connect() without close() safe: it starts a second watchdog.",
    "done_when": "On the pretend printer, reconnecting or retrying after a failed close never has both using the port, and heaters still end up off if the app dies at any point in the handover.",
    "note": "Found by reading the code while building B06; not seen happening."
+  },
+  {
+   "id": "B24",
+   "order": 24,
+   "phase": "A4",
+   "size": "S",
+   "status": "Backlog",
+   "depends": [
+    "B10",
+    "B11",
+    "B13"
+   ],
+   "read": [
+    "CONTEXT.md",
+    "vector3/worker.py",
+    "vector3/panels/paper_test.py"
+   ],
+   "title": "Only one job on the printer at a time",
+   "description": "While a paper test, filament change or print is going on, the other panels must not be able to heat, move or feed. Today the paper test only notices interference at its next answer. Stop must always still work.",
+   "done_when": "During each of the three, every other heat, move or feed control is disabled and a job submitted anyway is refused; they come back however it ends."
+  },
+  {
+   "id": "B25",
+   "order": 25,
+   "phase": "A3",
+   "size": "XS",
+   "status": "Backlog",
+   "depends": [
+    "B10"
+   ],
+   "read": [
+    "CONTEXT.md",
+    "vector3/app.py",
+    "vector3/bed_height.py"
+   ],
+   "title": "Explain a damaged bed height file on screen",
+   "description": "A damaged measured_height.toml stops the app from opening, which is the safe choice, but the reason only goes to logs/app.log. Show it in a message, with what to do.",
+   "done_when": "Opening the app with a damaged height file shows a plain message naming the file and the fix, and nothing connects."
   }
  ]
 };
