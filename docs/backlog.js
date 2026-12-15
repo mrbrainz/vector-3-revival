@@ -271,6 +271,27 @@ window.BACKLOG = {
    "title": "Explain a damaged bed height file on screen",
    "description": "A damaged measured_height.toml stops the app from opening, which is the safe choice, but the reason only goes to logs/app.log. Show it in a message, with what to do.",
    "done_when": "Opening the app with a damaged height file shows a plain message naming the file and the fix, and nothing connects."
+  },
+  {
+   "id": "B26",
+   "order": 26,
+   "phase": "A3",
+   "size": "M",
+   "status": "Backlog",
+   "depends": [
+    "B11",
+    "B13",
+    "B24"
+   ],
+   "read": [
+    "CONTEXT.md",
+    "vector3/window.py",
+    "vector3/panels/__init__.py"
+   ],
+   "title": "Give the app a maker / 3D printer look",
+   "description": "Restyle the whole window with a maker workshop and 3D printing theme: colours, type, icons, panel and button styles, and an app icon. Keep the style in one place so new panels pick it up. Show the owner two or three looks to choose from before building one. Looks only: wording, layout logic and safety behaviour stay as they are.",
+   "done_when": "The owner has picked a look and every panel and state uses it, in light and dark mode. Stop and the red warnings still stand out most, text stays easy to read, and all tests pass.",
+   "note": "Asked for by the owner (2026-12-15). Comes after the panels are finished, so nothing is styled twice."
   }
  ]
 };
