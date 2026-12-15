@@ -16,6 +16,7 @@ def settle(window):
 
 
 def press(window, button):
+    settle(window)                  # the window can be a moment behind the printer
     assert button.isEnabled()
     button.click()
     settle(window)
