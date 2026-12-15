@@ -38,7 +38,9 @@ window.BACKLOG = {
   "B03",
   "B04",
   "B05",
-  "B12"
+  "B12",
+  "B21",
+  "B22"
  ],
  "activities": [
   {
@@ -204,7 +206,7 @@ window.BACKLOG = {
    "title": "Tape the bed and redo the paper test",
    "description": "Cover the bed with masking tape as the manual says (flat strips, no overlaps), then run the guided paper test and save the new height. Re-slice the cube with it.",
    "done_when": "All four points drag evenly, the new height is saved and the cube file uses it.",
-   "note": "When re-slicing, lower Z slowly before the first X/Y move in the start code: the published firmware caps every move at Z130, so from Z134.1 the first X/Y move may raise the bed about 4 mm at full Z speed."
+   "note": "When re-slicing, lower Z slowly before the first X/Y move in the start code: the published firmware caps every move at Z130, so from Z134.1 the first X/Y move may raise the bed about 4 mm at full Z speed. Import the updated profile into PrusaSlicer first and turn the brim on. Replace tests/fixtures/cube_first_print.gcode with the new cube; its test should then expect no warnings."
   },
   {
    "id": "B16",
@@ -290,43 +292,6 @@ window.BACKLOG = {
    "title": "Test hotter, then unlock ABS",
    "description": "The manual allows ABS at 240-260 C nozzle and 90-100 C bed; we have only tested to 198 C. Before going hotter: check for nozzle leaks, find out whether the print head has a PTFE liner (it can give off harmful fumes from about 240-250 C), arrange ventilation, and have Stop and the watchdog proven. Then small supervised steps. The published firmware has its own heater watch switched off.",
    "done_when": "Each step up is logged and the owner has decided. If yes, ABS is unlocked in limits.toml."
-  },
-  {
-   "id": "B21",
-   "order": 21,
-   "phase": "A5",
-   "size": "XS",
-   "status": "Ready",
-   "depends": [
-    "B12"
-   ],
-   "read": [
-    "CONTEXT.md",
-    "printer/vector3_prusaslicer_draft.ini",
-    "vector3/filecheck.py"
-   ],
-   "title": "Slow the hidden bed move in the start code",
-   "description": "After G92 Z134.1, the published firmware caps height at 130, so the first sideways move (G1 X2 Y2 F3000) would also raise the bed about 4 mm, fast. Bring the bed up slowly first in the slicer profile, and make the file check warn about files with the hidden fast move.",
-   "done_when": "The profile start code raises the bed only at F150 or slower by the gate model, and the file check warns about the old start code.",
-   "note": "From the published firmware, not confirmed on the real printer. The cube file must be sliced again before B17."
-  },
-  {
-   "id": "B22",
-   "order": 22,
-   "phase": "A2",
-   "size": "XS",
-   "status": "Ready",
-   "depends": [
-    "B04"
-   ],
-   "read": [
-    "CONTEXT.md",
-    "vector3/gate.py",
-    "tests/test_gate.py"
-   ],
-   "title": "Refuse too-tall prints in the safety gate",
-   "description": "The gate caps heights above the limit without saying so, as the firmware does, so a too-tall file passes it. The file check refuses these, but the gate alone does not.",
-   "done_when": "The gate refuses printing moves above the reachable height, and normal start and end moves still pass."
   }
  ]
 };

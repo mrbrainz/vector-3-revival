@@ -112,5 +112,43 @@ window.BACKLOG_ARCHIVE = [
   "description": "Read the G-code and show temperatures, size, time and filament. Refuse anything over the limits, off the bed or with unknown commands. Warn on an outdated G92 height, the old F350 start move, a missing 5 mm clear-off at the end, or no brim.",
   "done_when": "The current cube file passes; test files with each fault are refused or warned about in plain words.",
   "note": "vector3/filecheck.py: check_file(path, material) returns summary, refusals and warnings; 33 tests. The current cube file passes with none. Limit: some non-PrusaSlicer files only get \"could not tell\" about the brim."
+ },
+ {
+  "id": "B21",
+  "order": 21,
+  "phase": "A5",
+  "size": "XS",
+  "status": "Done",
+  "depends": [
+   "B12"
+  ],
+  "read": [
+   "CONTEXT.md",
+   "printer/vector3_prusaslicer_draft.ini",
+   "vector3/filecheck.py"
+  ],
+  "title": "Slow the hidden bed move in the start code",
+  "description": "After G92 Z134.1, the published firmware caps height at 130, so the first sideways move (G1 X2 Y2 F3000) would also raise the bed about 4 mm, fast. Bring the bed up slowly first in the slicer profile, and make the file check warn about files with the hidden fast move.",
+  "done_when": "The profile start code raises the bed only at F150 or slower by the gate model, and the file check warns about the old start code.",
+  "note": "Profile start code now has G1 Z130 F150 before the first sideways move; the file check warns about the old one. Checked with the gate model only: the 130 cap is not confirmed on the real printer. The old cube file now gets this warning, so slice it again (B15)."
+ },
+ {
+  "id": "B22",
+  "order": 22,
+  "phase": "A2",
+  "size": "XS",
+  "status": "Done",
+  "depends": [
+   "B04"
+  ],
+  "read": [
+   "CONTEXT.md",
+   "vector3/gate.py",
+   "tests/test_gate.py"
+  ],
+  "title": "Refuse too-tall prints in the safety gate",
+  "description": "The gate caps heights above the limit without saying so, as the firmware does, so a too-tall file passes it. The file check refuses these, but the gate alone does not.",
+  "done_when": "The gate refuses printing moves above the reachable height, and normal start and end moves still pass.",
+  "note": "gate.py refuses feeding while moving sideways above the reachable height; 7 new tests. Start and end moves still pass, and heat-off still gets through afterwards."
  }
 ];
