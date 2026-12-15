@@ -41,46 +41,13 @@ window.BACKLOG = {
   "B06",
   "B07",
   "B08",
+  "B09",
+  "B10",
   "B12",
   "B21",
   "B22"
  ],
  "activities": [
-  {
-   "id": "B09",
-   "order": 9,
-   "phase": "A4",
-   "size": "S",
-   "status": "Ready",
-   "depends": [
-    "B07"
-   ],
-   "read": [
-    "CONTEXT.md"
-   ],
-   "title": "Bed to bottom and motors off buttons",
-   "description": "\"Bed to bottom\" sends G28 Z then M84. Offer slow moves by a set distance once homed, labelled \"lower bed\" and \"raise bed\", never +Z and -Z.",
-   "done_when": "Works on the pretend printer, and raising the bed is disabled until homed.",
-   "note": "Call Supervisor.expect_busy() before homing or long moves if heat is on."
-  },
-  {
-   "id": "B10",
-   "order": 10,
-   "phase": "A4",
-   "size": "M",
-   "status": "Backlog",
-   "depends": [
-    "B09"
-   ],
-   "read": [
-    "CONTEXT.md",
-    "printer/NOTES.md"
-   ],
-   "title": "Guided paper test",
-   "description": "Walk through the front-left, front-right, back-middle and centre points in small steps with Loose, Drags and Stuck buttons. Save the measured true height and update the slicer start code (G92 Z134.1 today). Warn that files sliced earlier hold the old height.",
-   "done_when": "A full run on the pretend printer saves a height, and the step size cannot push the bed far into the nozzle.",
-   "note": "The gate refuses raising the bed past z_floor and uses z_bottom from limits.toml, so measuring a lower bed needs a small, explicit allowance."
-  },
   {
    "id": "B11",
    "order": 11,
@@ -140,7 +107,7 @@ window.BACKLOG = {
    "title": "First real test: connect, bed to bottom, Stop",
    "description": "Owner beside the printer, hood down, bed clear. Test connect, hood-up message and bed to bottom cold, then Stop during a short, approved heat test.",
    "done_when": "Each step is confirmed by the owner and logged, and heaters are seen cooling after Stop.",
-   "note": "Also check the real board accepts numbered lines with checksums, using harmless commands such as M105. Time Stop on the real board during homing and with the hood up, and confirm that reopening the port really turns the heaters off. The owner must first allow the real printer: REAL_PRINTER_ALLOWED in vector3/ports.py, and the test in tests/test_ports.py that expects it to be off. Check that the app notices Pronterface holding the port."
+   "note": "Also check the real board accepts numbered lines with checksums, using harmless commands such as M105. Time Stop on the real board during homing and with the hood up, and confirm that reopening the port really turns the heaters off. The owner must first allow the real printer: REAL_PRINTER_ALLOWED in vector3/ports.py, and the test in tests/test_ports.py that expects it to be off. Check that the app notices Pronterface holding the port. Confirm that M114 only answers once a move has finished, and reports Z 120 after homing."
   },
   {
    "id": "B15",
@@ -175,7 +142,8 @@ window.BACKLOG = {
    ],
    "title": "Load filament for the first time",
    "description": "First test of the feed motor. The orange Eaglemoss filament is very likely PLA (the manual says so) but it bends and goes white, so flow at 190 C is the final check. Look for plastic leaking round the nozzle at this first warm-up.",
-   "done_when": "Orange plastic flows smoothly at 190 C with no leaks, or the problem is written up and heat is off."
+   "done_when": "Orange plastic flows smoothly at 190 C with no leaks, or the problem is written up and heat is off.",
+   "note": "Feed direction, distance, the 60 mm/min speed and the 100 mm limit in panels/filament.py are guesses: check them here, and correct the on-screen instructions."
   },
   {
    "id": "B17",
@@ -262,8 +230,8 @@ window.BACKLOG = {
     "tests/test_safety.py"
    ],
    "title": "Stop the app and crash guard sharing the port",
-   "description": "If closing cannot turn the heaters off, the crash guard keeps trying the port for up to 10 minutes, but the app can reconnect meanwhile. The guard could then restart the printer while it is in use. Only one of them may use the port at a time, without ever leaving hot heaters unwatched. Also make a second connect() without close() safe: it starts a second watchdog.",
-   "done_when": "On the pretend printer, reconnecting or retrying after a failed close never has both using the port, and heaters still end up off if the app dies at any point in the handover.",
+   "description": "If closing cannot turn the heaters off, the crash guard keeps trying the port for up to 10 minutes, but the app can reconnect meanwhile. The guard could then restart the printer while it is in use. Only one of them may use the port at a time, without ever leaving hot heaters unwatched. Also make a second connect() without close() safe: it starts a second watchdog. Also: heat counts as off once the command is sent, not once the printer confirms it, so if the cable drops at that moment the watchdog stays quiet while a heater may be on.",
+   "done_when": "On the pretend printer, reconnecting or retrying after a failed close never has both using the port, and heaters still end up off if the app dies at any point in the handover. A heat-off that never arrives ends in Stop and the power-switch warning.",
    "note": "Found by reading the code while building B06; not seen happening."
   },
   {
@@ -291,7 +259,7 @@ window.BACKLOG = {
    "order": 25,
    "phase": "A3",
    "size": "XS",
-   "status": "Backlog",
+   "status": "Ready",
    "depends": [
     "B10"
    ],

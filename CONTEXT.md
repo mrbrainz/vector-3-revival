@@ -10,6 +10,7 @@ Mac desktop app for an Eaglemoss Vector 3 3D printer. Python 3.12, PySide6 (Qt) 
 - `vector3/gate.py` — safety gate every command passes, enforced inside `link.py`.
 - `vector3/app.py` — the app (`.venv/bin/python -m vector3.app`). `window.py` stacks the widgets in `panels/`; `worker.py` does all printer work off the UI thread.
 - `vector3/ports.py` — finds the printer's USB port without opening it. `REAL_PRINTER_ALLOWED` keeps the app off the real printer until B14; only the owner may change it.
+- `vector3/moves.py` — careful bed and head moves for panels. `vector3/bed_height.py` — the measured bed height, which replaces `z_bottom` from `limits.toml` once saved.
 - `vector3/fake_printer.py` — pretend printer. Tests: `.venv/bin/python -m pytest -q`.
 - `printer/` — live notes, checklist, slicer profile and the earlier `v3_*.py` scripts. The scripts talk to the REAL printer and some connect even with `--help`: do not run them casually.
 

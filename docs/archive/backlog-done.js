@@ -154,6 +154,41 @@ window.BACKLOG_ARCHIVE = [
   "note": "\"Open Vector 3.command\" opens the app, setting up Python packages the first time. Tested in a simulated Terminal: closing that window leaves the app running, so it cannot end the app with heat on. Not yet double-clicked in Finder."
  },
  {
+  "id": "B09",
+  "order": 9,
+  "phase": "A4",
+  "size": "S",
+  "status": "Done",
+  "depends": [
+   "B07"
+  ],
+  "read": [
+   "CONTEXT.md"
+  ],
+  "title": "Bed to bottom and motors off buttons",
+  "description": "\"Bed to bottom\" sends G28 Z then M84. Offer slow moves by a set distance once homed, labelled \"lower bed\" and \"raise bed\", never +Z and -Z.",
+  "done_when": "Works on the pretend printer, and raising the bed is disabled until homed.",
+  "note": "vector3/panels/bed.py and moves.py. The buttons keep the bed at least 5 mm from the nozzle, and every move first checks the printer answers and is where the app thinks it is. Pretend printer only."
+ },
+ {
+  "id": "B10",
+  "order": 10,
+  "phase": "A4",
+  "size": "M",
+  "status": "Done",
+  "depends": [
+   "B09"
+  ],
+  "read": [
+   "CONTEXT.md",
+   "printer/NOTES.md"
+  ],
+  "title": "Guided paper test",
+  "description": "Walk through the front-left, front-right, back-middle and centre points in small steps with Loose, Drags and Stuck buttons. Save the measured true height and update the slicer start code (G92 Z134.1 today). Warn that files sliced earlier hold the old height.",
+  "done_when": "A full run on the pretend printer saves a height, and the step size cannot push the bed far into the nozzle.",
+  "note": "vector3/paper_test.py, panels/paper_test.py and bed_height.py. The height is saved in the settings folder, not limits.toml, at most 1 mm above or 5 mm below the z_bottom there, and in the slicer profile. Practice runs change nothing real. A slip of 0.3 mm or less would not be noticed."
+ },
+ {
   "id": "B12",
   "order": 12,
   "phase": "A5",
