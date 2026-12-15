@@ -1,4 +1,4 @@
 pyserial==3.5
-PySide6==6.12.1
+PySide6_Essentials==6.12.1
 pytest==9.2.0
 Printrun==2.2.0
