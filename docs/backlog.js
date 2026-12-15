@@ -13,7 +13,7 @@ window.BACKLOG = {
   },
   {
    "id": "A3",
-   "name": "Control page"
+   "name": "App window"
   },
   {
    "id": "A4",
@@ -105,9 +105,10 @@ window.BACKLOG = {
    "read": [
     "CONTEXT.md"
    ],
-   "title": "Local server and empty page",
-   "description": "Small Python server and one page with live updates. Listen on 127.0.0.1 only and reject requests from other websites, since any open web page could otherwise try to reach it. Only one browser tab controls the printer at a time.",
-   "done_when": "The page loads, shows live data from the pretend printer, and a request from another origin is refused."
+   "title": "App window",
+   "description": "A PySide6 (Qt) window showing live data from the printer link. Printer work runs off the UI thread, so the window never freezes while the printer is busy. Only one copy of the app can run at a time. Closing the window turns heaters off first, and says so if it could not.",
+   "done_when": "The window shows live data from the pretend printer, stays responsive during M109, a second copy refuses to start, and closing it with a heater on sends heat-off.",
+   "note": "Owner chose Qt over a local web server (2026-12-15): one Mac, one printer, no server to protect."
   },
   {
    "id": "B07",
@@ -140,8 +141,8 @@ window.BACKLOG = {
     "../vector-3/vector3/pronterface.command"
    ],
    "title": "Double-click launcher",
-   "description": "A .command file that starts the server and opens the page. Closing it turns heaters off first.",
-   "done_when": "Double-clicking opens the working page; closing it with a heater on sends heat-off."
+   "description": "A .command file that opens the app without typing anything. A proper Mac app with its own icon can come later if wanted.",
+   "done_when": "Double-clicking opens the working app window."
   },
   {
    "id": "B09",
@@ -191,7 +192,7 @@ window.BACKLOG = {
    ],
    "title": "Guided filament loading and unloading",
    "description": "Heat to 190, feed 5 mm at a time with a \"Is plastic coming out?\" check, then heat off. Unload reverses it. Block feeding below a safe nozzle temperature. Poor flow means stop, not more heat. Filament goes through the lid guide with about 50 mm showing.",
-   "done_when": "Load and unload complete on the pretend printer; feeding cold is refused; leaving the page mid-way turns heat off."
+   "done_when": "Load and unload complete on the pretend printer; feeding cold is refused; leaving the step or closing the app mid-way turns heat off."
   },
   {
    "id": "B12",

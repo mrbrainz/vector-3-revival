@@ -1,6 +1,6 @@
 # Vector 3 Revival
 
-Browser control page, running locally on a Mac, for an Eaglemoss Vector 3 3D printer. Python 3.12 + Printrun (`printcore`). The owner is new to 3D printing: use plain words in the UI and in replies.
+Mac desktop app for an Eaglemoss Vector 3 3D printer. Python 3.12, PySide6 (Qt) for the window, Printrun (`printcore`) for the printer link. No web server. The owner is new to 3D printing: use plain words in the UI and in replies.
 
 ## Layout
 - `docs/backlog.js` — every to-do, as tickets. Board: `docs/backlog.html`.
