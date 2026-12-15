@@ -114,6 +114,28 @@ window.BACKLOG_ARCHIVE = [
   "note": "vector3/app.py, window.py, worker.py and panels/; 19 tests plus an offscreen look. Pretend printer only. No Stop button or heat controls yet: B07 adds Stop through worker.stop_printer()."
  },
  {
+  "id": "B07",
+  "order": 7,
+  "phase": "A3",
+  "size": "S",
+  "status": "Done",
+  "depends": [
+   "B05",
+   "B06"
+  ],
+  "read": [
+   "CONTEXT.md",
+   "vector3/safety.py",
+   "vector3/worker.py",
+   "vector3/window.py",
+   "vector3/panels/connection.py"
+  ],
+  "title": "Connect button, temperatures and status",
+  "description": "Find the port, show the 11-15 s wait, then nozzle and bed temperature, homed or not, and an always-visible Stop. If there is no reply, say \"check the hood is fully down\" first. Say so if Pronterface has the port.",
+  "done_when": "Each state (disconnected, starting, ready, hood up, error) has a plain-language message, checked against the pretend printer.",
+  "note": "Stop button, status messages and port finding (vector3/ports.py); every state tested and rendered offscreen. The real printer is switched off by REAL_PRINTER_ALLOWED until B14, so the real connection path and spotting a live Pronterface are untested."
+ },
+ {
   "id": "B12",
   "order": 12,
   "phase": "A5",

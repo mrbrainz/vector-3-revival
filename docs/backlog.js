@@ -39,39 +39,18 @@ window.BACKLOG = {
   "B04",
   "B05",
   "B06",
+  "B07",
   "B12",
   "B21",
   "B22"
  ],
  "activities": [
   {
-   "id": "B07",
-   "order": 7,
-   "phase": "A3",
-   "size": "S",
-   "status": "Ready",
-   "depends": [
-    "B05",
-    "B06"
-   ],
-   "read": [
-    "CONTEXT.md",
-    "vector3/safety.py",
-    "vector3/worker.py",
-    "vector3/window.py",
-    "vector3/panels/connection.py"
-   ],
-   "title": "Connect button, temperatures and status",
-   "description": "Find the port, show the 11-15 s wait, then nozzle and bed temperature, homed or not, and an always-visible Stop. If there is no reply, say \"check the hood is fully down\" first. Say so if Pronterface has the port.",
-   "done_when": "Each state (disconnected, starting, ready, hood up, error) has a plain-language message, checked against the pretend printer.",
-   "note": "After Stop, nothing is sent until Supervisor.carry_on(). A failed Stop must show its power-switch warning until resolved."
-  },
-  {
    "id": "B08",
    "order": 8,
    "phase": "A3",
    "size": "XS",
-   "status": "Backlog",
+   "status": "Ready",
    "depends": [
     "B07"
    ],
@@ -88,7 +67,7 @@ window.BACKLOG = {
    "order": 9,
    "phase": "A4",
    "size": "S",
-   "status": "Backlog",
+   "status": "Ready",
    "depends": [
     "B07"
    ],
@@ -123,7 +102,7 @@ window.BACKLOG = {
    "order": 11,
    "phase": "A4",
    "size": "M",
-   "status": "Backlog",
+   "status": "Ready",
    "depends": [
     "B07"
    ],
@@ -141,7 +120,7 @@ window.BACKLOG = {
    "order": 13,
    "phase": "A5",
    "size": "L",
-   "status": "Backlog",
+   "status": "Ready",
    "depends": [
     "B05",
     "B07",
@@ -170,12 +149,13 @@ window.BACKLOG = {
     "B23"
    ],
    "read": [
-    "CONTEXT.md"
+    "CONTEXT.md",
+    "vector3/ports.py"
    ],
    "title": "First real test: connect, bed to bottom, Stop",
    "description": "Owner beside the printer, hood down, bed clear. Test connect, hood-up message and bed to bottom cold, then Stop during a short, approved heat test.",
    "done_when": "Each step is confirmed by the owner and logged, and heaters are seen cooling after Stop.",
-   "note": "Also check the real board accepts numbered lines with checksums, using harmless commands such as M105. Time Stop on the real board during homing and with the hood up, and confirm that reopening the port really turns the heaters off."
+   "note": "Also check the real board accepts numbered lines with checksums, using harmless commands such as M105. Time Stop on the real board during homing and with the hood up, and confirm that reopening the port really turns the heaters off. The owner must first allow the real printer: REAL_PRINTER_ALLOWED in vector3/ports.py, and the test in tests/test_ports.py that expects it to be off. Check that the app notices Pronterface holding the port."
   },
   {
    "id": "B15",
