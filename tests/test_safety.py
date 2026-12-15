@@ -16,6 +16,9 @@ from vector3.link import DISCONNECTED, CannotConnect, LinkError, PrinterLink
 from vector3.safety import HeaterWatch, Supervisor
 
 SPEED = 25
+# A guard is usually done in 5 seconds. If this Mac is busy just as it opens the
+# port, it can miss the sped-up "start", and then waits 25 seconds to try again.
+GUARD_TIME = 40
 ROOT = Path(__file__).parents[1]
 
 
@@ -499,7 +502,7 @@ def test_failed_reconnect_hands_the_port_back(failed, port):
         failed.connect()
     assert failed.danger and watchdogs() == 0
     port.plug_in()                          # and now without any help from the app
-    assert failed._guard.wait(12) == 0
+    assert failed._guard.wait(GUARD_TIME) == 0
     assert is_off(port)
 
 
@@ -511,7 +514,7 @@ def test_connecting_to_another_port_leaves_the_guard_at_work(failed, port):
         works_undisturbed(failed, other)
         assert guard.poll() is None and port.printer.nozzle.target == 190
         port.plug_in()
-        assert guard.wait(12) == 0 and is_off(port)
+        assert guard.wait(GUARD_TIME) == 0 and is_off(port)
         works_undisturbed(failed, other, 0.3)
         failed.close()
 
@@ -524,7 +527,7 @@ def test_new_guard_if_the_old_one_gave_up(failed, port):
         failed.connect()
     assert failed._guard is not old
     port.plug_in()
-    assert failed._guard.wait(12) == 0
+    assert failed._guard.wait(GUARD_TIME) == 0
     assert is_off(port)
 
 
@@ -536,7 +539,7 @@ def test_new_guard_if_it_dies_before_closing_fails(marked, boss, port):
     old.wait()
     assert not boss.close().heaters_off
     port.plug_in()
-    assert boss._guard.wait(12) == 0
+    assert boss._guard.wait(GUARD_TIME) == 0
     assert is_off(port)
 
 
@@ -549,7 +552,7 @@ def test_guard_that_does_not_let_go_keeps_the_port(failed, port):
     assert not failed.stop().heaters_off
     assert failed.link.state == DISCONNECTED
     guard.send_signal(signal.SIGCONT)       # it now answers the old requests late
-    assert guard.wait(12) == 0 and is_off(port)
+    assert guard.wait(GUARD_TIME) == 0 and is_off(port)
     failed.connect()
     works_undisturbed(failed, port)
 

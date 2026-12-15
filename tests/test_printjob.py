@@ -253,7 +253,10 @@ def test_the_whole_cube_prints_after_a_cable_drop_with_damaged_lines(tmp_path):
             assert len(re.findall("Resend:", boss.link.log_path.read_text())) >= min(50, damaged - 1)
 
             expected = [*P.PRELUDE, *wanted(CUBE), "M104 S0", "M140 S0", "M107", "M84"]
-            assert carried_out(printer) == expected
+            ran = carried_out(printer)
+            assert ran[:len(expected)] == expected
+            # Afterwards only the watchdog, having the heat-off confirmed.
+            assert set(ran[len(expected):]) <= {"M104 S0", "M140 S0"}
             assert is_off(port) and not printer.motors_on
             assert printer.cold_extrudes == printer.bed_crash_mm == printer.frame_hits == 0
             assert printer.lost_bytes == 0
