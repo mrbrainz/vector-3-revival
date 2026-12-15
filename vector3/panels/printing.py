@@ -1,0 +1,329 @@
+"""Choosing a print file, checking it, printing it and cancelling it."""
+import os
+
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtWidgets import (QCheckBox, QFileDialog, QGroupBox, QHBoxLayout, QLabel,
+                               QProgressBar, QPushButton, QVBoxLayout, QWidget)
+
+from .. import link as L
+from .. import printjob
+
+LID = ("Keep the Mac's lid open and its charger plugged in until the print has ended. The app keeps "
+       "the Mac awake, but closing the lid still puts it to sleep: the print stops and the "
+       "heaters may stay on.")
+CHECKING = "Checking the file"
+
+
+def label(size=1.0, bold=False):
+    made = QLabel()
+    made.setWordWrap(True)
+    made.setTextFormat(Qt.TextFormat.PlainText)
+    font = made.font()
+    font.setPointSizeF(font.pointSizeF() * size)
+    font.setBold(bold)
+    made.setFont(font)
+    return made
+
+
+def time_left(seconds):
+    """An estimate, so never more exact than it deserves."""
+    if seconds is None:
+        return ""
+    minutes = seconds / 60
+    if minutes < 1:
+        return "Less than a minute left"
+    minutes = round(minutes) if minutes < 20 else 5 * round(minutes / 5)
+    hours, rest = divmod(minutes, 60)
+    words = " ".join(filter(None, (f"{hours} h" if hours else "", f"{rest} min" if rest else "")))
+    return f"About {words} left"
+
+
+class PrintingPanel(QGroupBox):
+    _progressed = Signal(object)
+    _checked = Signal(object, object)   # the Future, and the file's age when it was read
+    _finished = Signal(object)          # the Future of a print
+
+    clock = None            # tests make time run faster
+
+    def __init__(self, worker):
+        super().__init__("Print a file")
+        self._worker = worker
+        self._path = None
+        self._stamp = None              # of the file, to notice a newer version
+        self._job = None
+        self._run = None
+        self._ending = None
+        self._doing = ""
+
+        self.choose = QPushButton("Choose a print file...")
+        self.choose.clicked.connect(self._ask_for_file)
+        self.file = label(bold=True)
+        top = QHBoxLayout()
+        top.addWidget(self.choose)
+        top.addWidget(self.file, 1)
+
+        self.findings = label()
+        self.accept = QCheckBox("I have read the warnings and want to print it anyway")
+        self.clear_bed = QCheckBox("The bed is empty and the hood is down")
+        self.lid = label()
+        self.lid.setText(LID)
+        self.print = QPushButton("Print")
+        self.print.clicked.connect(self._start)
+        self.why_not = label()
+        go = QHBoxLayout()
+        go.addWidget(self.print)
+        go.addWidget(self.why_not, 1)
+        self.before = QWidget()
+        layout = QVBoxLayout(self.before)
+        layout.setContentsMargins(0, 0, 0, 0)
+        for widget in (self.findings, self.accept, self.clear_bed):
+            layout.addWidget(widget)
+        layout.addLayout(go)
+        for box in (self.accept, self.clear_bed):
+            box.toggled.connect(self._refresh)
+
+        self.phase = label(1.6, bold=True)
+        self.detail = label()
+        self.bar = QProgressBar()
+        self.temperatures = label()
+        self.cancel = QPushButton("Cancel the print")
+        self.cancel.clicked.connect(lambda: self._asking(True))
+        self.sure = label()
+        self.sure.setText("Cancel this print? It cannot be continued afterwards.")
+        self.yes = QPushButton("Yes, cancel it")
+        self.yes.clicked.connect(self._cancel)
+        self.no = QPushButton("Keep printing")
+        self.no.clicked.connect(lambda: self._asking(False))
+        buttons = QHBoxLayout()
+        buttons.addWidget(self.cancel)
+        buttons.addWidget(self.sure, 1)
+        buttons.addWidget(self.yes)
+        buttons.addWidget(self.no)
+        buttons.addStretch()
+        self.during = QWidget()
+        layout = QVBoxLayout(self.during)
+        layout.setContentsMargins(0, 0, 0, 0)
+        for widget in (self.phase, self.detail, self.bar, self.temperatures):
+            layout.addWidget(widget)
+        layout.addLayout(buttons)
+
+        self.ended = label(1.3, bold=True)
+        self.ended_detail = label()
+        whole = QVBoxLayout(self)
+        whole.addWidget(self.ended)
+        whole.addWidget(self.ended_detail)
+        whole.addLayout(top)
+        whole.addWidget(self.before)
+        whole.addWidget(self.during)
+        whole.addWidget(self.lid)
+
+        self._progressed.connect(self._show_progress)
+        self._checked.connect(self._show_check)
+        self._finished.connect(self._show_ending)
+        worker.busy_changed.connect(self._show_doing)
+        worker.material_changed.connect(self._material_changed)
+        worker.reading.connect(self._show_reading)
+        worker.stopped.connect(self._heat_news)
+        for news in (worker.state_changed, worker.restarted):
+            news.connect(self._refresh)
+        self._asking(False)
+        self._refresh()
+
+    # ---- choosing and checking -------------------------------------------
+    def _ask_for_file(self):
+        dialog = QFileDialog(self, "Choose a print file", os.path.expanduser("~"),
+                             "Print files (*.gcode *.gco *.g);;All files (*)")
+        dialog.setFileMode(QFileDialog.FileMode.ExistingFile)
+        dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        dialog.setWindowModality(Qt.WindowModality.NonModal)    # keeps Stop within reach
+        dialog.fileSelected.connect(self.load)
+        dialog.show()
+
+    def load(self, path):
+        """Read and check the file. Called again if the material or the file changes."""
+        if self._run is not None:
+            return
+        self._path, self._job, self._ending = path, None, None
+        for box in (self.accept, self.clear_bed):
+            box.setChecked(False)
+        material = self._worker.link.gate.material
+        if material is not None:
+            stamp = self._stamp_of(path)
+            limits = self._worker.limits
+            done = self._worker.submit(
+                lambda _: printjob.load(path, material.name, limits), CHECKING)
+            done.add_done_callback(lambda future: self._send(self._checked, future, (path, stamp)))
+        self._refresh()
+
+    @staticmethod
+    def _stamp_of(path):
+        try:
+            found = os.stat(path)
+            return found.st_mtime_ns, found.st_size, found.st_ino
+        except OSError:
+            return None
+
+    def _show_check(self, future, source):
+        path, stamp = source
+        material = self._worker.link.gate.material
+        if path != self._path or self._run is not None:
+            return                      # another file was chosen meanwhile
+        if not future.cancelled() and not future.exception():
+            job = future.result()
+            if material is not None and job.material == material.name:
+                self._job, self._stamp = job, stamp
+        self._refresh()
+
+    def _material_changed(self, name):
+        """The check depends on the material."""
+        if self._path and self._run is None and not (self._job and self._job.material == name):
+            self.load(self._path)
+        self._refresh()
+
+    # ---- printing --------------------------------------------------------
+    def _start(self):
+        if self._why_not():
+            return
+        if self._stamp_of(self._path) != self._stamp:
+            self.load(self._path)
+            self.why_not.setText("The file has changed since it was checked, so it is being "
+                                 "checked again. Look it over, then press Print.")
+            return
+        self._ending = None
+        run = self._run = printjob.PrintRun(
+            self._worker.supervisor, self._job, self.accept.isChecked(),
+            on_progress=lambda progress: self._send(self._progressed, progress), clock=self.clock)
+        for box in (self.accept, self.clear_bed):
+            box.setChecked(False)               # to be ticked again for the next print
+        self._asking(False)
+        self.temperatures.setText("")
+        self._show_progress(printjob.Progress(printjob.GETTING_READY,
+                                              seconds_left=self._job.seconds))
+        self._worker.submit(lambda _: run.run(), "Printing").add_done_callback(
+            lambda future: self._send(self._finished, future))
+        self._refresh()
+
+    def _asking(self, asking):
+        self.cancel.setVisible(not asking)
+        for widget in (self.sure, self.yes, self.no):
+            widget.setVisible(asking)
+
+    def _cancel(self):
+        self._asking(False)
+        if self._run is not None:
+            self._run.cancel()
+            self.cancel.setEnabled(False)
+            self.phase.setText("Cancelling...")
+            self.detail.setText("The printer finishes the move it is making first, which can take "
+                                "up to a minute. STOP, at the bottom, is quicker.")
+
+    def _show_progress(self, progress):
+        if self._run is None or not self.cancel.isEnabled() and self.phase.text() == "Cancelling...":
+            return
+        self.phase.setText(progress.phase)
+        self.bar.setValue(progress.percent)
+        left = time_left(progress.seconds_left)
+        if progress.part:
+            left = (f"Printing starts when the {progress.part} reaches {progress.target:g} °C."
+                    if progress.percent == 0 else
+                    f"Printing goes on when the {progress.part} reaches {progress.target:g} °C.")
+            left += f" {time_left(progress.seconds_left).replace(' left', '')} of printing to go."
+        elif progress.phase != printjob.PRINTING:
+            left = {printjob.HOMING: "The head and the bed move to their end positions."}.get(
+                progress.phase, "")
+        elif left:
+            left += ". This is an estimate and gets better as the print goes on."
+        self.detail.setText(left)
+
+    def _show_reading(self, reading):
+        def words(name, degrees, target):
+            heat = f"set to {target:g} °C" if target > 0 else "off"
+            return f"{name} {'--' if degrees is None else f'{degrees} °C'} ({heat})"
+        self.temperatures.setText(words("Nozzle", reading.nozzle, reading.nozzle_target) + "     "
+                                  + words("Bed", reading.bed, reading.bed_target))
+
+    def _show_ending(self, future):
+        self._run = None
+        self.cancel.setEnabled(True)
+        self._asking(False)
+        if future.cancelled():
+            self._ending = printjob.Ending(printjob.STOPPED, "The print did not start",
+                                           "Nothing was sent to the printer.", True)
+        elif future.exception():        # refused before anything was sent
+            self._ending = printjob.Ending(printjob.FAILED, "The print did not start",
+                                           str(future.exception()), True)
+        else:
+            self._ending = future.result()
+        self._heat_news(self._worker.supervisor.last_stop)
+
+    def _heat_news(self, stopped):
+        """The heaters may be reached only after the print has ended."""
+        ending = self._ending
+        if ending and not ending.heaters_off and stopped and stopped.heaters_off:
+            self._ending = printjob.Ending(ending.kind, ending.heading, "The heaters are off now. "
+                                           + printjob.START_AGAIN, True)
+        self._refresh()
+
+    # ---- showing it ------------------------------------------------------
+    def _show_doing(self, doing):
+        self._doing = doing
+        self._refresh()
+
+    def _why_not(self):
+        """Why Print cannot be pressed, or "" if it can."""
+        worker = self._worker
+        if self._path is None:
+            return "Choose a file made by the slicer. It ends in .gcode."
+        if worker.link.gate.material is None:
+            return "Choose the material first: the check depends on it."
+        if self._doing == CHECKING:
+            return "Checking the file..."
+        if self._job is None:
+            return "The file has not been checked. Choose it again."
+        if not self._job.check.ok:
+            return "This file cannot be printed."
+        if worker.supervisor.danger:
+            return "The heaters may still be on. See the red message."
+        if worker.link.state != L.READY:
+            return "Connect the printer first."
+        if worker.link.gate.stopped:
+            return "The printer is stopped. Press Carry on first."
+        if self._doing:
+            return f"Wait for the printer: {self._doing.lower()}..."
+        if self._job.check.warnings and not self.accept.isChecked():
+            return "Read the warnings, then tick the box."
+        if not self.clear_bed.isChecked():
+            return "Check the printer, then tick the box."
+        return ""
+
+    def _refresh(self, *_):
+        running, job = self._run is not None, self._job
+        self.during.setVisible(running)
+        self.before.setVisible(not running)
+        self.choose.setEnabled(not running and not self._doing)
+        self.file.setText(os.path.basename(self._path) if self._path else "")
+        self.findings.setVisible(job is not None)
+        self.findings.setText(job.check.text() if job else "")
+        self.accept.setVisible(bool(job and job.check.ok and job.check.warnings))
+        self.clear_bed.setVisible(bool(job and job.check.ok))
+        self.lid.setVisible(running or bool(job and job.check.ok))
+        why_not = self._why_not()
+        self.print.setEnabled(not why_not)
+        self.why_not.setText(why_not)
+        ending = self._ending if not running else None
+        self.ended.setVisible(ending is not None)
+        self.ended_detail.setVisible(ending is not None)
+        if ending:
+            self.ended.setText(ending.heading)
+            self.ended_detail.setText(ending.detail)
+
+    @staticmethod
+    def _send(signal, *values):
+        """From any thread."""
+        try:
+            signal.emit(*values)
+        except RuntimeError:
+            pass                        # the window is already gone
+
+
+PANEL, ORDER = PrintingPanel, 60

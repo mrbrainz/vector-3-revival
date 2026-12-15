@@ -1,0 +1,633 @@
+"""Printing a file, against the pretend printer."""
+import os
+import re
+import signal
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+import pytest
+
+from vector3 import link as L
+from vector3 import printjob as P
+from vector3.fake_printer import FakePort, FakePrinter
+from vector3.gate import FIRMWARE_Z_CAP, Gate, Refused, clean
+from vector3.link import PrinterLink
+from vector3.safety import Supervisor
+
+SPEED = 25
+ROOT = Path(__file__).parents[1]
+CUBE = ROOT / "tests" / "fixtures" / "cube_first_print.gcode"
+START = """M140 S50
+M104 S190
+M107
+G21
+G90
+M82
+G28
+G92 Z130
+M190 S50
+M109 S190
+G92 E0
+G1 X2 Y2 F3000
+G1 Z0.3 F150
+"""
+END = """G92 E0
+M107
+M104 S0
+M140 S0
+G91
+G1 E-2 F1800
+G1 Z5 F150
+G90
+G28 X Y
+M84
+"""
+
+
+def moves(*numbers):
+    return "".join(f"G1 X{20 + at % 2 * 40} Y{10 + at % 80} E{at / 10:.1f} F3000\n"
+                   for at in range(*numbers))
+
+
+BODY, LONG = moves(1, 70), moves(1, 1500)
+
+
+class Watched(FakePrinter):
+    """Remembers how hot it was, and where, at each command it ran."""
+
+    def __init__(self):
+        self.seen = []
+        super().__init__()
+
+    def _run(self, line):
+        self.seen.append((line, self.nozzle.reading, self.bed.reading, dict(self.actual)))
+        return super()._run(line)
+
+
+def plain(line):
+    """Without line number and checksum."""
+    return re.sub(r"^N-?\d+ ", "", line.split("*")[0])
+
+
+def wait_for(check, limit=30):
+    end = time.monotonic() + limit
+    while not check():
+        assert time.monotonic() < end, "timed out"
+        time.sleep(0.003)
+
+
+@pytest.fixture
+def port():
+    with FakePort(Watched(), speed=SPEED) as made:
+        made.printer.bed.temp, made.printer.nozzle.temp = 47, 170    # a short warm-up
+        yield made
+
+
+def supervise(port, folder, speed=SPEED, **options):
+    link = PrinterLink(log_dir=folder, start_timeout=5, quiet=0.1, gate=Gate())
+    link.gate.choose_material("PLA")
+    options = {"poll": 0.04, "clock": lambda: time.monotonic() * speed, **options}
+    return Supervisor(port.path, link, guard_args=("--quiet",), **options)
+
+
+@pytest.fixture
+def boss(port, tmp_path):
+    made = supervise(port, tmp_path)
+    made.connect()
+    guard = made._guard
+    yield made
+    port.printer.silent, port.printer.hood_down = False, True
+    made.close()
+    try:
+        guard.wait(1)
+    except subprocess.TimeoutExpired:       # still trying, as it should; not in a test
+        guard.kill()
+
+
+def job_from(tmp_path, text=START + BODY + END, material="PLA"):
+    path = tmp_path / "part.gcode"
+    path.write_text(text)
+    return P.load(path, material)
+
+
+class Running:
+    def __init__(self, boss, job, **options):
+        self.news = []
+        self.run = P.PrintRun(boss, job, True, on_progress=self.news.append, **options)
+        self.ending = None
+        self.thread = threading.Thread(target=self._work)
+        self.thread.start()
+
+    def _work(self):
+        self.ending = self.run.run()
+
+    def phase(self):
+        return self.news[-1].phase if self.news else None
+
+    def wait(self, limit=40):
+        self.thread.join(limit)
+        assert not self.thread.is_alive()
+        return self.ending
+
+
+def is_off(port):
+    return port.printer.nozzle.target == port.printer.bed.target == 0
+
+
+# ---- preparing: what is sent is what was checked ---------------------------
+def wanted(path):
+    """The file's commands, with the two that heat and wait made into plain heating."""
+    found = [clean(line) for line in path.read_text().splitlines()]
+    return [c.replace("M109", "M104").replace("M190", "M140") for c in found if c]
+
+
+def test_the_cube_is_prepared_whole_and_in_order():
+    job = P.load(CUBE, "PLA")
+    assert job.check.ok and len(job.check.warnings) == 1
+    assert [s.command for s in job.steps if not s.waits] == wanted(CUBE)
+    waits = [(at, s.waits, s.target) for at, s in enumerate(job.steps) if s.waits]
+    assert [w[1:] for w in waits] == [("bed", 50), ("nozzle", 190)]
+    assert waits[-1][0] < min(at for at, s in enumerate(job.steps) if s.command.startswith("G1"))
+    assert 30 * 60 < sum(s.seconds for s in job.steps) < 40 * 60     # the slicer says 36 min 35 s
+
+
+def prepared(tmp_path, text):
+    job = job_from(tmp_path, text)
+    assert job.check.ok, job.check.text()
+    return [f"wait {s.waits} {s.target:g}" if s.waits else s.command for s in job.steps]
+
+
+def test_a_missing_wait_is_added_before_the_nozzle_goes_to_the_bed(tmp_path):
+    steps = prepared(tmp_path, "M140 S50\nM104 S190\nG28\nG1 X5 Y5 F3000\nG1 Z1 F150\nG1 X9 E1\n"
+                     "G1 X10 E2\n")
+    assert steps == ["M140 S50", "M104 S190", "G28", "wait bed 50", "wait nozzle 190",
+                     "G1 X5 Y5 F3000", "G1 Z1 F150", "G1 X9 E1", "G1 X10 E2"]
+
+
+def test_only_the_missing_wait_is_added(tmp_path):
+    steps = prepared(tmp_path, "G28\nG1 X5 F3000\nM190 S50\nM104 S190\nG1 X9 E1\n")
+    assert steps == ["G28", "G1 X5 F3000", "M140 S50", "wait bed 50", "M104 S190",
+                     "wait nozzle 190", "G1 X9 E1"]
+
+
+def test_waits_later_in_the_file_stay_where_they_are(tmp_path):
+    steps = prepared(tmp_path, "M109 S190\nG28\nG1 X9 E1\nM104 S200\nG1 X8 E2\nM109 S205\nG1 X9 E3\n"
+                     "M104 S100\nG1 X5\nM104 S200\nG1 X9 E4\nM104 S0\n")
+    assert steps == ["M104 S190", "wait nozzle 190", "G28", "G1 X9 E1", "M104 S200", "G1 X8 E2",
+                     "M104 S205", "wait nozzle 205", "G1 X9 E3", "M104 S100", "G1 X5",
+                     "M104 S200", "wait nozzle 200", "G1 X9 E4", "M104 S0"]
+
+
+@pytest.mark.parametrize("text, words", [
+    (START.replace("S190", "S250") + BODY, "too hot"),
+    (START + BODY + "G1 X5.0000000000000000000000000000000000000 Y5.00000000000000000000000000000000"
+     "0000000 E1\n", "too long"),
+    ("GCDE" + START + BODY, "binary"),
+    ("", "nothing to print"),
+])
+def test_a_refused_file_has_nothing_to_send(tmp_path, boss, port, text, words):
+    job = job_from(tmp_path, text)
+    assert words in job.check.text() and not job.check.ok and not job.steps
+    before = len(port.printer.executed)
+    with pytest.raises(Refused):
+        P.PrintRun(boss, job, True).run()
+    assert not set(port.printer.executed[before:]) - {"M105"}
+
+
+def test_a_missing_file_is_refused(tmp_path):
+    assert "could not be opened" in P.load(tmp_path / "none.gcode", "PLA").check.text()
+
+
+def test_will_not_start_unless_everything_is_in_order(tmp_path, boss):
+    job = job_from(tmp_path)
+    assert job.check.warnings                       # no brim
+    with pytest.raises(Refused, match="warnings"):
+        P.PrintRun(boss, job).run()
+    boss.gate.material = None
+    with pytest.raises(Refused, match="checked for PLA"):
+        P.PrintRun(boss, job, True).run()
+    boss.gate.choose_material("PLA")
+    boss.stop()
+    with pytest.raises(Refused, match="Carry on"):
+        P.PrintRun(boss, job, True).run()
+
+
+# ---- printing ---------------------------------------------------------------
+def carried_out(printer):
+    """What the printer ran since the last line-number reset, without temperature checks."""
+    ran = [plain(line) for line in printer.executed]
+    last = max(at for at, line in enumerate(ran) if line.startswith("M110"))
+    return [line for line in ran[last + 1:] if line != "M105"]
+
+
+def test_the_whole_cube_prints_after_a_cable_drop_with_damaged_lines(tmp_path):
+    """The done_when of B13. Compares what the printer ran with the file, command by command."""
+    with FakePort(Watched(), speed=200) as port:
+        printer = port.printer
+        boss = supervise(port, tmp_path, poll=0.1, clock=time.monotonic)
+        boss.connect()
+        fast = {"clock": lambda: time.monotonic() * 200}
+        job = P.load(CUBE, "PLA")
+        try:
+            first = Running(boss, job, **fast)
+            wait_for(lambda: first.phase() == P.PRINTING and first.news[-1].percent >= 5)
+            port.unplug()
+            ending = first.wait()
+            assert ending.kind == P.FAILED and "cannot be continued" in ending.detail
+            assert "Lost the connection" in ending.detail and "POWER SWITCH" in ending.detail
+            port.plug_in()
+            wait_for(lambda: boss.last_stop.heaters_off)
+            assert is_off(port)
+
+            boss.carry_on()
+            printer.corrupt_next = True             # damages the line-number reset itself
+            second, damaged = Running(boss, job, **fast), 1
+            while second.thread.is_alive():
+                time.sleep(0.2)
+                if not printer.corrupt_next:
+                    printer.corrupt_next, damaged = True, damaged + 1
+            assert second.wait(1).kind == P.FINISHED
+            assert len(re.findall("Resend:", boss.link.log_path.read_text())) >= min(50, damaged - 1)
+
+            expected = [*P.PRELUDE, *wanted(CUBE), "M104 S0", "M140 S0", "M107", "M84"]
+            assert carried_out(printer) == expected
+            assert is_off(port) and not printer.motors_on
+            assert printer.cold_extrudes == printer.bed_crash_mm == printer.frame_hits == 0
+            assert printer.lost_bytes == 0
+            percents = [p.percent for p in second.news if p.phase == P.PRINTING]
+            assert percents == sorted(percents) and percents[-1] >= 95
+        finally:
+            port.plug_in()
+            boss.close()
+
+
+def test_nothing_moves_over_the_bed_or_feeds_until_it_is_hot(tmp_path, port, boss):
+    port.printer.bed.temp, port.printer.nozzle.temp = 40, 100
+    running = Running(boss, job_from(tmp_path))
+    assert running.wait().kind == P.FINISHED
+    ran = [plain(line) for line, *_ in port.printer.seen]
+    assert not {"M109 S190", "M190 S50"} & set(ran)
+    moves = [seen for seen in port.printer.seen if plain(seen[0]).startswith("G1")]
+    assert moves[0][1] >= 188 and moves[0][2] >= 48
+    assert port.printer.cold_extrudes == 0
+    phases = list(dict.fromkeys(news.phase for news in running.news))
+    assert phases == [P.GETTING_READY, P.HOMING, P.WARMING["bed"], P.WARMING["nozzle"],
+                      P.PRINTING, P.FINISHING]
+
+
+def test_what_is_sent_is_what_was_checked_even_if_the_file_changes(tmp_path, port, boss):
+    job = job_from(tmp_path)
+    (tmp_path / "part.gcode").write_text("M104 S205\nG28\nG1 X1 E1\n")
+    assert Running(boss, job).wait().kind == P.FINISHED
+    ran = carried_out(port.printer)
+    assert ran[:5] == list(P.PRELUDE) and "M104 S205" not in ran
+    assert [c for c in ran if " E" in c and c.startswith("G1 X")] == BODY.splitlines()
+
+
+def test_what_was_left_set_before_does_not_matter(tmp_path, port, boss):
+    for command in ("G28", "G91", "M83", "M104 S205", "G1 E3 F600"):
+        boss.link.ask(command, timeout=10)
+    assert Running(boss, job_from(tmp_path)).wait().kind == P.FINISHED
+    assert port.printer.frame_hits == 0 and abs(port.printer.position["E"] + 2) < 0.01
+
+
+def test_a_file_that_ends_without_tidying_up(tmp_path, port, boss):
+    assert Running(boss, job_from(tmp_path, START + BODY)).wait().kind == P.FINISHED
+    assert is_off(port) and not port.printer.motors_on
+    assert abs(port.printer.actual["Z"] - 14.4) < 0.1       # 4.1 more than Z130 says, then 10
+
+
+# ---- damaged lines ----------------------------------------------------------
+def test_a_damaged_reset_and_first_line(tmp_path, port, boss):
+    port.printer.corrupt_next = True
+    boss.link.begin_print()
+    port.printer.corrupt_next = True
+    boss.link.print_line("G91")
+    boss.link.print_line("G90")
+    port.printer.corrupt_next = True
+    assert boss.link.print_temperatures().nozzle >= 20
+    boss.link.end_print()
+    assert [c for c in carried_out(port.printer)] == ["G91", "G90"]
+
+
+def test_a_line_that_loses_its_number(port, boss):
+    """The printer complains about this one without asking for it again."""
+    accept, spoiled = port.printer._accept, []
+
+    def spoil(line):
+        if "G91" in line and not spoiled:
+            spoiled.append(line)
+            line = line.lstrip("N")
+        return accept(line)
+    boss.link.begin_print()
+    port.printer._accept = spoil
+    boss.link.print_line("G91", timeout=2)
+    boss.link.print_line("G90", timeout=2)
+    assert spoiled and carried_out(port.printer) == ["G91", "G90"]
+
+
+def test_a_line_that_never_gets_through_ends_the_print(tmp_path, port, boss):
+    running = Running(boss, job_from(tmp_path))
+    wait_for(lambda: running.phase() == P.PRINTING)
+    accept = port.printer._accept
+
+    def spoil(line):
+        port.printer.corrupt_next = "M104 S0" not in line and "M140 S0" not in line
+        return accept(line)
+    port.printer._accept = spoil
+    ending = running.wait()
+    assert ending.kind == P.FAILED and "damaged" in ending.detail and is_off(port)
+
+
+def test_a_damaged_line_is_not_repeated_after_stop(port, boss):
+    boss.link.begin_print()
+    accept = port.printer._accept
+
+    def stop_meanwhile(line):
+        boss.gate.stopped = True
+        port.printer.corrupt_next = True
+        return accept(line)
+    port.printer._accept = stop_meanwhile
+    with pytest.raises(L.PrintEnded):
+        boss.link.print_line("M104 S190")
+    port.printer._accept = accept
+    port.printer.corrupt_next = False
+    assert port.printer.nozzle.target == 0
+
+
+def test_nobody_else_can_send_anything_during_a_print(tmp_path, port, boss):
+    running = Running(boss, job_from(tmp_path))
+    wait_for(lambda: running.phase() == P.PRINTING)
+    for command in ("G1 X5 F3000", "M104 S200", "G28", "M84"):
+        with pytest.raises(L.Busy):
+            boss.link.ask(command)
+    assert running.wait().kind == P.FINISHED
+
+
+# ---- where a print can be when something happens ------------------------------
+def at_homing(port, running):
+    wait_for(lambda: "G28" in map(plain, port.printer.executed))
+
+
+def at_bed(port, running):
+    wait_for(lambda: running.phase() == P.WARMING["bed"])
+
+
+def at_nozzle(port, running):
+    wait_for(lambda: running.phase() == P.WARMING["nozzle"])
+
+
+def at_descent(port, running):
+    wait_for(lambda: "G1 Z0.3 F150" in map(plain, port.printer.executed))
+    time.sleep(0.1)
+
+
+def at_printing(port, running):
+    wait_for(lambda: running.phase() == P.PRINTING)
+    time.sleep(0.2)
+
+
+def at_finishing(port, running):
+    wait_for(lambda: running.phase() == P.FINISHING)
+
+
+PLACES = [at_homing, at_bed, at_nozzle, at_descent, at_printing, at_finishing]
+in_every_phase = pytest.mark.parametrize("place", PLACES, ids=lambda p: p.__name__[3:])
+
+
+@in_every_phase
+def test_cancel(tmp_path, port, boss, place):
+    port.printer.bed.temp, port.printer.nozzle.temp = 35, 120
+    running = Running(boss, job_from(tmp_path))
+    place(port, running)
+    height = port.printer.actual["Z"]
+    running.run.cancel()
+    ending = running.wait()
+    printer = port.printer
+    assert ending.kind == P.CANCELLED and ending.heaters_off and is_off(port)
+    assert not printer.motors_on and printer.bed_crash_mm == 0
+    assert printer.actual["Z"] >= (9 if place is at_descent else height)
+    if place in (at_printing, at_finishing):
+        assert printer.actual["Z"] >= height + 4.9
+    if place in (at_printing, at_descent):
+        assert "lowered" in ending.detail and "not moved" not in ending.detail
+    after = [plain(line) for line in printer.executed]
+    after = after[len(after) - after[::-1].index("M104 S0") - 1:]
+    assert not [c for c in after if c.startswith("G1 X")]
+    assert not boss.gate.stopped and boss.last_stop is None         # not the same as Stop
+    assert port.connections == 1
+
+
+def test_cancel_before_anything_is_known_moves_nothing(tmp_path, port, boss):
+    where = dict(port.printer.actual)
+    run = P.PrintRun(boss, job_from(tmp_path), True)
+    run.cancel()
+    ending = run.run()
+    assert ending.kind == P.CANCELLED and "not moved" in ending.detail
+    assert port.printer.actual == where
+
+
+def test_the_bed_is_never_raised_by_cancelling_near_the_top_count(tmp_path, port, boss):
+    """After G92 Z134.1 the printer counts above its own cap, and any move would raise the bed."""
+    running = Running(boss, job_from(tmp_path, START.replace("Z130", "Z134.1") + BODY + END))
+    at_bed(port, running)
+    running.run.cancel()
+    assert running.wait().kind == P.CANCELLED
+    assert boss.gate.state.position[2] > FIRMWARE_Z_CAP and port.printer.actual["Z"] > 134
+
+
+@in_every_phase
+def test_stop(tmp_path, port, boss, place):
+    running = Running(boss, job_from(tmp_path))
+    place(port, running)
+    result = boss.stop()
+    boss.carry_on()                     # at once: the old print must not go on
+    ending = running.wait()
+    assert result.heaters_off and ending.kind == P.STOPPED and ending.heaters_off
+    ran = len(port.printer.executed)
+    time.sleep(0.3)
+    assert set(port.printer.executed[ran:]) <= {"M105"} and is_off(port)
+
+
+def test_stop_while_cancelling(tmp_path, port, boss):
+    running = Running(boss, job_from(tmp_path))
+    at_descent(port, running)
+    running.run.cancel()
+    assert boss.stop().heaters_off
+    assert running.wait().kind == P.STOPPED and is_off(port)
+
+
+# ---- every other ending turns the heat off -----------------------------------
+def fails(running, port, words):
+    ending = running.wait()
+    assert ending.kind == P.FAILED and words in ending.detail, ending
+    assert "cannot be continued" in ending.detail
+    assert ending.heaters_off and is_off(port)
+    return ending
+
+
+def test_the_gate_refuses_a_line(tmp_path, port, boss):
+    job = job_from(tmp_path)
+    steps = list(job.steps)
+    steps.insert(60, P.Step(60, "M104 S250"))       # as if the check had missed it
+    running = Running(boss, P.Job(job.name, "PLA", job.check, tuple(steps)))
+    fails(running, port, "too hot for PLA")
+    assert "M104 S250" not in map(plain, port.printer.executed)
+
+
+@pytest.mark.parametrize("place", [at_bed, at_printing])
+def test_the_nozzle_sensor_comes_loose(tmp_path, port, boss, place):
+    running = Running(boss, job_from(tmp_path))
+    place(port, running)
+    port.printer.unplug_nozzle()
+    ending = running.wait()
+    assert ending.kind == P.FAILED and "unplugged" in ending.detail and is_off(port)
+
+
+@pytest.mark.parametrize("place", [at_homing, at_bed, at_descent, at_printing])
+def test_the_cable_comes_out(tmp_path, port, boss, place):
+    running = Running(boss, job_from(tmp_path))
+    place(port, running)
+    port.unplug()
+    ending = running.wait()
+    assert ending.kind == P.FAILED and not ending.heaters_off
+    for words in ("Lost the connection", "POWER SWITCH", "no longer knows", "cannot be continued"):
+        assert words in ending.detail
+    ran = len(port.printer.executed)
+    port.plug_in()
+    wait_for(lambda: boss.last_stop.heaters_off)
+    assert is_off(port)
+    time.sleep(0.3)
+    assert set(map(plain, port.printer.executed[ran:])) <= {"M105", "M104 S0", "M140 S0", "M84"}
+
+
+@pytest.mark.parametrize("place", [at_bed, at_printing])
+def test_the_printer_restarts_by_itself(tmp_path, port, boss, place):
+    running = Running(boss, job_from(tmp_path))
+    place(port, running)
+    with port.lock:
+        port.printer.reset()
+    fails(running, port, "restarted by itself")
+
+
+@pytest.mark.parametrize("place", [at_homing, at_bed, at_descent, at_printing])
+def test_the_printer_goes_silent(tmp_path, port, boss, place):
+    """Homing and long moves are allowed for, but only for as long as they should take."""
+    running = Running(boss, job_from(tmp_path))
+    place(port, running)
+    began = boss.clock()
+    port.printer.hood_up()
+    with port.lock:
+        port.printer._program = iter(lambda: None, 1)       # stops in the middle of a command
+    ending = running.wait()
+    assert ending.kind == P.FAILED and is_off(port)
+    assert "answering" in ending.detail
+    assert boss.clock() - began < 160               # pretend seconds, 14 or more to restart
+
+
+def test_a_heater_fails_during_the_print(tmp_path, port, boss):
+    running = Running(boss, job_from(tmp_path, START + LONG + END))
+    at_printing(port, running)
+    port.printer.nozzle.broken = True
+    port.printer.nozzle.temp = 150
+    fails(running, port, "cooled")
+
+
+def test_a_heater_that_stops_just_short(tmp_path, port, boss, monkeypatch):
+    """Close enough for the watchdog, never close enough to print."""
+    monkeypatch.setitem(boss.gate.limits.watchdog, "unused_minutes", 2)
+    running = Running(boss, job_from(tmp_path))
+    at_nozzle(port, running)
+    port.printer.nozzle.stuck_at = 187
+    fails(running, port, "did not reach 190 C")
+
+
+def test_a_mistake_in_the_app(tmp_path, port, boss):
+    def tell(progress):
+        if progress.phase == P.PRINTING:
+            raise ZeroDivisionError
+    running = Running(boss, job_from(tmp_path))
+    running.run.on_progress = tell
+    fails(running, port, "wrong in the app")
+
+
+@in_every_phase
+def test_closing_the_app(tmp_path, port, boss, place):
+    running = Running(boss, job_from(tmp_path))
+    place(port, running)
+    connections = port.connections
+    assert boss.close().heaters_off and is_off(port)
+    assert running.wait().kind == P.FAILED
+    time.sleep(0.2)
+    assert boss.link.state == L.DISCONNECTED and port.connections <= connections + 1
+
+
+APP = """
+import sys, time
+from vector3 import printjob
+from vector3.gate import Gate
+from vector3.link import PrinterLink
+from vector3.safety import Supervisor
+link = PrinterLink(log_dir=sys.argv[2], start_timeout=5, quiet=0.1, gate=Gate())
+link.gate.choose_material("PLA")
+s = Supervisor(sys.argv[1], link, poll=0.04, clock=lambda: time.monotonic() * 25,
+               guard_args=("--quiet", "--patience", "1.5"))
+s.connect()
+job = printjob.load(sys.argv[2] + "/part.gcode", "PLA")
+printjob.PrintRun(s, job, True, on_progress=lambda p: print(p.phase, flush=True)).run()
+"""
+
+
+@pytest.mark.parametrize("phase", [P.WARMING["bed"], P.PRINTING])
+@pytest.mark.parametrize("how", [signal.SIGKILL, signal.SIGSTOP])
+def test_the_app_crashes_or_freezes(tmp_path, port, how, phase):
+    job_from(tmp_path, START + LONG + END)
+    app = subprocess.Popen([sys.executable, "-c", APP, port.path, str(tmp_path)], cwd=ROOT,
+                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    while app.stdout.readline().strip() != phase:
+        assert app.poll() is None
+    assert port.printer.nozzle.target == 190
+    os.kill(app.pid, how)
+    wait_for(lambda: is_off(port))
+    app.wait(20)
+    wait_for(lambda: subprocess.run(["pgrep", "-f", f"guard.py {port.path}"],
+                                    stdout=subprocess.DEVNULL).returncode == 1)
+
+
+# ---- the watchdog, the Mac and the clock ---------------------------------------
+def test_homing_and_the_long_move_are_no_false_alarm(tmp_path, port, boss):
+    """At an honest clock: homing takes about 25 s here, and the first move 52 s."""
+    port.printer.actual["Z"] = 0
+    readings = []
+    boss.on_event = lambda kind, detail: kind == "temperatures" and readings.append(boss.clock())
+    running = Running(boss, job_from(tmp_path))
+    assert running.wait().kind == P.FINISHED
+    assert boss.last_stop is None
+    gaps = [b - a for a, b in zip(readings, readings[1:])]
+    assert 40 < max(gaps) < 70 and sorted(gaps)[-4] < 12
+
+
+def test_the_mac_stays_awake_while_printing(tmp_path, port, boss):
+    running = Running(boss, job_from(tmp_path))
+    at_printing(port, running)
+    assert boss._awake is not None and boss._awake.poll() is None
+    assert running.wait().kind == P.FINISHED
+
+
+def test_time_left_starts_with_the_slicer_and_learns(tmp_path, boss):
+    job = job_from(tmp_path, START + BODY * 40 + "; estimated printing time (normal mode) = 50m 0s\n")
+    assert job.seconds == 3000
+    now = [0.0]
+    run = P.PrintRun(boss, job, True, clock=lambda: now[0])
+    run._tell(P.GETTING_READY)
+    assert run._seconds_left(0, 0) == 3000
+    run._began, run._phase = 0.0, P.PRINTING
+    run._total = 2000.0                         # the slicer says 1.5 times that
+    assert run._seconds_left(0, 0) == 3000
+    now[0] = 2000.0                             # really going at half the speed
+    assert run._seconds_left(1000.0, 0.5) == pytest.approx(2000)
+    run._waited = 1000.0                        # unless half of it was spent warming up
+    assert run._seconds_left(1000.0, 0.5) == pytest.approx(1000)

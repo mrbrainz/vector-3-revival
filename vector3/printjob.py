@@ -1,0 +1,434 @@
+"""Printing a file: reads and checks it, then sends it and looks after it.
+
+    job = load("cube.gcode", "PLA")         # read once; job.check has the findings
+    run = PrintRun(supervisor, job, warnings_accepted=True)
+    ending = run.run()                      # blocks until the print has ended
+    run.cancel()                            # from another thread
+
+Only what was checked is sent: the file is never read again. The one change is
+that the commands that heat AND wait (M109, M190) are sent as plain "heat"
+(M104, M140), and the waiting is done here. The printer listens to nothing
+while it waits by itself, so neither the watchdog nor Stop could reach it.
+
+Every way out of run() turns the heaters off. There is no pause: the nozzle
+would sit hot on the part, with nobody needing to come back.
+"""
+import os
+import threading
+import time
+from dataclasses import dataclass, replace
+from typing import NamedTuple
+
+from .filecheck import FileCheck, Finding, check_lines
+from .gate import FIRMWARE_Z_CAP, Gate, Limits, Refused, State, clean
+from .link import READY, LinkError, PrinterFault
+
+LONGEST = 80            # the printer reads 95 characters, line number and checksum included
+# The fastest the printer moves, in mm per minute, whatever the file asks for.
+FASTEST = (3000, 3000, 350, 10000)                  # X Y Z E
+HOMING_SECONDS = {"X": 6, "Y": 6, "Z": 23}          # from the far end
+HOMING_BEEPS = 5
+WAIT_FOR = {"M109": ("nozzle", "M104"), "M190": ("bed", "M140")}
+HEATS = {"M104": "nozzle", "M140": "bed"}
+NOZZLE, BED, OTHER = "nozzle", "bed", ""
+
+# The file decides nothing about these: they are the state the check assumed.
+PRELUDE = ("M104 S0", "M140 S0", "G90", "M82", "G92 E0")
+AHEAD = 5.0             # seconds of movement the printer may have in hand
+ANSWER = 20.0           # seconds to wait for a reply: longer than the watchdog does
+NEARLY = 2              # C below the target that will do...
+NEARLY_FOR = 30.0       # ...if it stays that close for this many seconds
+LOWER = 10.0            # mm to lower the bed at the end
+LOWER_SPEED = 150       # gets past the sticky spot
+
+GETTING_READY = "Getting ready"
+HOMING = "Finding the start position"
+WARMING = {BED: "Warming up the bed", NOZZLE: "Warming up the nozzle"}
+PRINTING = "Printing"
+FINISHING = "Finishing off"
+CANCELLING = "Cancelling"
+
+FINISHED, CANCELLED, STOPPED, FAILED = "finished", "cancelled", "stopped", "failed"
+START_AGAIN = ("This print cannot be continued. Let everything cool, take the plastic off the "
+               "bed, then print again from the beginning.")
+
+
+# ---- the job ----------------------------------------------------------------
+class Step(NamedTuple):
+    """One command to send, or one temperature to wait for."""
+    line: int               # in the file
+    command: str            # "" when waiting
+    seconds: float = 0.0    # how long the printer takes over it
+    feeds: bool = False
+    waits: str = OTHER      # "nozzle" or "bed"
+    target: float = 0.0
+
+
+@dataclass(frozen=True)
+class Job:
+    name: str
+    material: str
+    check: FileCheck
+    steps: tuple = ()       # empty unless the file passed the check
+
+    @property
+    def seconds(self):
+        """Printing time, as far as anybody can tell beforehand."""
+        return self.check.summary.seconds or 0.0
+
+
+def load(path, material, limits=None):
+    """Read the file once, check it, and prepare exactly what was checked."""
+    limits = limits or Limits()
+    name = os.path.basename(path)
+    try:
+        with open(path, encoding="utf-8", errors="replace") as file:
+            lines = list(file)
+    except OSError as error:
+        return Job(name, material, FileCheck(refusals=(
+            Finding(f"The file could not be opened: {error.strerror}."),)))
+    if lines and lines[0].startswith("GCDE"):
+        return Job(name, material, FileCheck(refusals=(Finding(
+            "This is a binary G-code file, which this printer cannot use. In PrusaSlicer, turn "
+            "off 'Supports binary G-code' in the printer settings and export again."),)))
+    check = check_lines(lines, material, limits)
+    unsendable = _unsendable(lines)
+    if unsendable:
+        check = replace(check, refusals=check.refusals + unsendable)
+    return Job(name, material, check, _steps(lines, material, limits) if check.ok else ())
+
+
+def _unsendable(lines):
+    for number, line in enumerate(lines, 1):
+        command = clean(line) or ""
+        if len(command) > LONGEST or not command.isascii():
+            return (Finding("This line is too long for the printer, or has letters it cannot read.",
+                            number, command[:40]),)
+    return ()
+
+
+def _steps(lines, material, limits):
+    """Only for a file that has passed the check."""
+    gate = Gate(limits)
+    gate.choose_material(material)
+    steps, speed = [], 1500.0
+    # Heaters that have not been waited for since they were cold, and the
+    # earliest place a missing wait may go: after the heat is set, but before
+    # the nozzle goes near the bed.
+    cold, set_at, first_move = {NOZZLE, BED}, {NOZZLE: 0, BED: 0}, None
+    for number, line in enumerate(lines, 1):
+        command = clean(line)
+        if command is None:
+            continue
+        before = gate.state
+        gate.sending(command)
+        after = gate.state
+        name, *words = command.split(" ")
+        if name in ("G0", "G1"):
+            for word in words:
+                if word[0] == "F":
+                    speed = float(word[1:])
+            feeds = after.position[3] > before.position[3]
+            if first_move is None:
+                first_move = len(steps)
+            if feeds and cold:
+                places = {part: max(set_at[part], first_move) for part in cold
+                          if _target(after, part) > 0}
+                # Later places first, so that the earlier ones stay right.
+                for part in sorted(places, key=lambda p: (places[p], p), reverse=True):
+                    steps.insert(places[part], Step(number, "", waits=part,
+                                                    target=_target(after, part)))
+                cold.clear()
+            steps.append(Step(number, command, _move_seconds(before, after, speed), feeds))
+            continue
+        part, plain = WAIT_FOR.get(name, (OTHER, name))
+        steps.append(Step(number, " ".join([plain, *words]), _other_seconds(name, words)))
+        part_set = part or HEATS.get(name)
+        if not part_set:
+            continue
+        target = _target(after, part_set)
+        set_at[part_set] = len(steps)
+        if part and target > 0:
+            steps.append(Step(number, "", waits=part, target=target))
+            cold.discard(part)
+        if part_set == NOZZLE and target < limits.min_nozzle_target:
+            cold.add(NOZZLE)
+            first_move = None
+    return tuple(steps)
+
+
+def _target(state, part):
+    return state.nozzle_target if part == NOZZLE else state.bed_target
+
+
+def _move_seconds(before: State, after: State, speed):
+    change = [abs(b - a) for a, b in zip(before.position, after.position)]
+    length = sum(c * c for c in change[:3]) ** 0.5 or change[3]
+    return 60 * max(length / max(speed, 10), *(c / top for c, top in zip(change, FASTEST)))
+
+
+def _other_seconds(name, words):
+    if name == "G28":
+        axes = [w[0] for w in words] or HOMING_SECONDS
+        return HOMING_BEEPS + sum(HOMING_SECONDS[axis] for axis in axes)
+    if name == "G4":
+        return sum(float(w[1:]) / (1000 if w[0] == "P" else 1) for w in words)
+    return 0.0
+
+
+# ---- printing it --------------------------------------------------------------
+@dataclass(frozen=True)
+class Progress:
+    phase: str
+    percent: int = 0                    # of the printing time, not of the file
+    seconds_left: float | None = None   # of printing, not counting warming up
+    part: str = OTHER                   # what is being waited for...
+    target: float = 0.0                 # ...and how hot it must get
+
+
+@dataclass(frozen=True)
+class Ending:
+    kind: str               # finished, cancelled, stopped or failed
+    heading: str
+    detail: str
+    heaters_off: bool
+
+
+class _Cancel(Exception):
+    pass
+
+
+class PrintRun:
+    """One print of one job. Use it once."""
+
+    def __init__(self, supervisor, job, warnings_accepted=False, on_progress=None, clock=None):
+        self.supervisor, self.link, self.job = supervisor, supervisor.link, job
+        self.warnings_accepted = warnings_accepted
+        self.on_progress = on_progress or (lambda progress: None)
+        self.clock = clock or supervisor.clock
+        self._silence = supervisor.gate.limits.watchdog["silence_seconds"]
+        self._cancel = threading.Event()
+        self._still_until = 0.0     # when the moves sent so far should be over
+        self._asked_at = 0.0        # for the temperatures, in real time
+        self._told_at = 0.0
+        self._phase = None
+        self._done = 0.0            # seconds of movement sent
+        self._total = sum(step.seconds for step in job.steps) or 1.0
+        self._began = None          # when the first plastic was laid down
+        self._waited = 0.0          # time spent waiting for heat since then
+
+    def cancel(self):
+        """Ends the print tidily: heaters off, bed lowered, motors off."""
+        self._cancel.set()
+
+    def run(self):
+        """Print, and return an Ending. Raises Refused if it may not even start."""
+        self._may_start()
+        self._restarts, self._last_stop = self.link.restarts, self.supervisor.last_stop
+        cancelled = False
+        try:
+            self._tell(GETTING_READY)
+            self.link.begin_print()
+            try:
+                self._print()
+            except _Cancel:
+                cancelled = True
+            self._tell(CANCELLING if cancelled else FINISHING)
+            lowered = self._shut_down()
+        except Exception as problem:        # whatever it was, the heat goes off
+            return self._broken(problem)
+        finally:
+            self.link.end_print()
+        if not cancelled:
+            return Ending(FINISHED, "The print is finished", "The heaters are off. Wait until the "
+                          "bed has cooled down before you take the part off.", True)
+        bed = ("The heaters are off and the bed has been lowered." if lowered else
+               "The heaters are off. The bed was not moved: it was already out of the way, or "
+               "the printer did not know where it was.")
+        return Ending(CANCELLED, "The print was cancelled", f"{bed} {START_AGAIN}", True)
+
+    def _may_start(self):
+        check, gate = self.job.check, self.link.gate
+        if not check.ok or not self.job.steps:
+            raise Refused("This file did not pass the check, so it cannot be printed.")
+        if check.warnings and not self.warnings_accepted:
+            raise Refused("Read the warnings about this file first.")
+        if gate.material is None or gate.material.name != self.job.material:
+            raise Refused(f"This file was checked for {self.job.material}, but that is not the "
+                          "material chosen now. Check it again.")
+        if gate.stopped:
+            raise Refused("The printer is stopped. Press Carry on first.")
+        if self.link.state != READY:
+            raise Refused("The printer is not connected, or not answering.")
+
+    # ---- sending ----------------------------------------------------------
+    def _print(self):
+        for command in PRELUDE:
+            self._send(command)
+        self._read()
+        last_feed = max(at for at, step in enumerate(self.job.steps) if step.feeds)
+        for at, step in enumerate(self.job.steps):
+            if step.waits:
+                self._wait_for(step)
+                continue
+            self._let_moves_catch_up()
+            if step.feeds and self._began is None:
+                self._began = self.clock()
+            if at > last_feed:
+                phase = FINISHING
+            elif self._began is not None:
+                phase = PRINTING
+            else:
+                phase = HOMING if step.command.startswith("G28") else GETTING_READY
+            self._tell(phase)
+            self._send(step.command, step.seconds)
+            self._done += step.seconds
+            self._read_if_due()
+
+    def _send(self, command, seconds=0.0):
+        now = self.clock()
+        self._still_until = max(now, self._still_until) + seconds
+        busy = self._still_until - now
+        if busy > 2:                # the printer may be too busy to answer for a while
+            self.supervisor.expect_busy(busy + self._silence)
+        self.link.print_line(command, timeout=busy + ANSWER)
+        if command.startswith(("G28", "G4")):
+            self._still_until = self.clock()        # confirmed only when it is over
+
+    def _moving_for(self):
+        return max(0.0, self._still_until - self.clock())
+
+    def _let_moves_catch_up(self):
+        """Keep the printer at most a few seconds ahead, reading temperatures meanwhile."""
+        while self._moving_for() > AHEAD:
+            self._pause_for_a_poll()
+            self._read()
+            self._tell(self._phase)
+        self._check_cancel()
+
+    def _read_if_due(self):
+        if time.monotonic() - self._asked_at >= self.supervisor.poll:
+            self._read()
+
+    def _read(self):
+        self._asked_at = time.monotonic()
+        return self.link.print_temperatures(timeout=self._moving_for() + ANSWER)
+
+    def _pause_for_a_poll(self):
+        if self._cancel.wait(self.supervisor.poll):
+            raise _Cancel
+
+    def _check_cancel(self):
+        if self._cancel.is_set():
+            raise _Cancel
+
+    def _wait_for(self, step):
+        """Until the heater is there. The watchdog judges whether it is heating properly."""
+        began, close_since, hits = self.clock(), None, 0
+        most = self.supervisor.gate.limits.watchdog["unused_minutes"] * 60 * 0.9
+        while True:
+            self._check_cancel()
+            self._tell(WARMING[step.waits], step.waits, step.target)
+            degrees = getattr(self._read(), step.waits)     # None: cannot be trusted yet
+            now = self.clock()
+            hits = hits + 1 if degrees is not None and degrees >= step.target else 0
+            if degrees is None or degrees < step.target - NEARLY:
+                close_since = None
+            elif close_since is None:
+                close_since = now
+            if hits >= 2 or (close_since is not None and now - close_since >= NEARLY_FOR):
+                break
+            if now - began > most:
+                raise LinkError(f"The {step.waits} did not reach {step.target:g} C "
+                                f"in {most / 60:.0f} minutes.")
+            self._pause_for_a_poll()
+        if self._began is not None:
+            self._waited += self.clock() - began
+
+    # ---- ending -----------------------------------------------------------
+    def _shut_down(self):
+        """Heat off first, then the bed down, then the motors. True if the bed moved."""
+        self._send("M104 S0")
+        self._send("M140 S0")
+        state, limits = self.link.gate.state, self.link.gate.limits
+        lowered = False
+        if "Z" in state.homed:          # otherwise nobody knows where the bed is
+            height = state.position[2]
+            room = min(LOWER, FIRMWARE_Z_CAP - height,
+                       limits.z_bottom - height - state.offset[2])
+            if room > 0.1:
+                self._send("G90")
+                self._send(f"G1 Z{height + room:.2f} F{LOWER_SPEED}", room / LOWER_SPEED * 60)
+                lowered = True
+        self._send("M107")
+        self._send("M84")
+        return lowered
+
+    def _broken(self, problem):
+        """Anything but a tidy ending. Make sure the heat is off, and say what happened."""
+        self.link.end_print()
+        supervisor = self.supervisor
+        restarted = self.link.restarts != self._restarts
+        if restarted:
+            stopped = supervisor.stop("The printer restarted by itself.")
+        elif self._stopped_by_somebody():
+            stopped = self._their_stop()
+        else:
+            stopped = supervisor.stop(_plain_words(problem))
+        detail = stopped.message
+        if "Lost the connection" in f"{problem} {stopped.reason}":
+            detail += (" Plugging the cable back in restarts the printer, and it then no longer "
+                       "knows where the nozzle is.")
+        detail += f" The bed was not lowered, so the nozzle may be touching the print. {START_AGAIN}"
+        if stopped.reason.startswith("Stopped by you"):
+            return Ending(STOPPED, "The print was stopped", detail, stopped.heaters_off)
+        return Ending(FAILED, "The print has failed", detail, stopped.heaters_off)
+
+    def _stopped_by_somebody(self):
+        return (self.supervisor.gate.stopped
+                or self.supervisor.last_stop is not self._last_stop)
+
+    def _their_stop(self):
+        """Stop, the watchdog or closing the app got there first: wait for the result."""
+        end = time.monotonic() + 90         # restarting the board twice, and then some
+        while self.supervisor.last_stop is self._last_stop:
+            if time.monotonic() > end:
+                return self.supervisor.stop("The print was stopped.")
+            time.sleep(0.02)
+        return self.supervisor.last_stop
+
+    # ---- telling ----------------------------------------------------------
+    def _tell(self, phase, part=OTHER, target=0.0):
+        now = time.monotonic()
+        if phase == self._phase and now - self._told_at < 0.25:
+            return
+        self._phase, self._told_at = phase, now
+        done = max(0.0, self._done - self._moving_for()) if self._began is not None else 0.0
+        share = min(1.0, done / self._total)
+        # 100 % is kept for the end, when the heaters are off as well.
+        percent = min(99, int(share * 100))
+        self.on_progress(Progress(phase, percent, self._seconds_left(done, share), part, target))
+
+    def _seconds_left(self, done, share):
+        """The slicer's estimate at first, and more and more the real pace so far."""
+        if self._phase in (CANCELLING, FINISHING):
+            return None
+        expected = self.job.seconds or self._total
+        if self._began is None:
+            return expected
+        spent = self.clock() - self._began - self._waited
+        pace = expected / self._total           # real seconds for each worked-out second
+        trust = min(1.0, done / 600)            # ten minutes of printing settles it
+        if done > 0:
+            pace = (1 - trust) * pace + trust * spent / done
+        return (self._total - done) * pace
+
+
+def _plain_words(problem):
+    if isinstance(problem, PrinterFault):
+        if problem.code == 1:
+            return "The printer cannot read the nozzle temperature. Its sensor may be unplugged."
+        return f"The printer reported a fault: {problem}."
+    if isinstance(problem, (LinkError, Refused)):
+        return str(problem)
+    return f"Something went wrong in the app: {problem!r}."

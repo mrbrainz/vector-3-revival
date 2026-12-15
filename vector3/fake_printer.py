@@ -532,8 +532,8 @@ class FakePort:
         if data:
             try:
                 os.write(self._master, data)
-            except BlockingIOError:
-                pass                    # nobody is reading; the real one drops it too
+            except OSError:
+                pass                    # nobody is reading, or the port closed just now
 
 
 def main():
