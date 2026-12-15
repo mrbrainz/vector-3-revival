@@ -652,3 +652,8 @@ Launcher: vector3/pronterface.command (double-click). Import check OK; GUI not y
 - Likely heat lag, not a stuck heater, but not proven: no readings after 125. Fixed the alarm in B28.
 - The beep at Stop is normal: the firmware beeps on every M140.
 - About 17:38, power back on: the crash guard restarted the board and sent M104 S0, M140 S0.
+
+## B14 cooler Stop test (owner pressed every button) — log logs/link_20261215_194845_866428.log
+- Start 19/19 C. M107, M104 S190 at 19:49:39; STOP at 19:50:03 reading 52: M104 S0, M140 S0, M84 all ok. Peak 84 at +23 s; 78 at +60 s; 66 at +120 s; 41 at +270 s. Bed 19 throughout. No alarm. **STOP WORKS, the heater really switches off.**
+- Rise of 32 C was more than the model gave, so the allowance after switching off went from 40 C / 30 s to 60 C / 40 s (owner agreed).
+- App closed cleanly at 20:12: M104 S0, M140 S0, M84 ok. Printer then switched off.
