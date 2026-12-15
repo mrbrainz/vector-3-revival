@@ -21,6 +21,11 @@ any point the guard turns the heaters off. A lock file covers the rest: the app
 and its guard share it, so an app started after a crash cannot use the port
 until the old guard has finished.
 
+When the heaters count as off. The gate notes "heater off" when it is sent, but
+it may never arrive. So once both are set to off, the watchdog sends "off" again
+itself, and only when the printer has answered both does it treat it as cold.
+Until then everything is watched as if a heater were on.
+
 None of this replaces the printer's power switch. If stop() cannot confirm,
 it says so.
 """
@@ -121,6 +126,7 @@ class Supervisor:
         self.last_stop = None
         self.danger = False             # heaters may be on and we cannot turn them off
         self._maybe_hot = False         # heat was asked for and not yet confirmed off
+        self._heat_requests = 0
         self._still_heating = False     # it heats even though it is set to off
         self._stops = 0
         self._restarts_seen = 0
@@ -351,14 +357,43 @@ class Supervisor:
                 continue
             self._keep_mac_awake(self._maybe_hot)
             stops = self._stops
-            problem = self._problem(self.gate.state.heating)
+            if self._maybe_hot and not self.gate.state.heating:
+                self._confirm_off()
+            problem = self._problem(self.gate.state.heating or self._maybe_hot)
             if not problem or stops != self._stops:
                 continue                # fine, or somebody else is stopping it
-            if self.gate.stopped:
+            if self.gate.stopped and not self._maybe_hot:
                 # Already confirmed off, yet getting hotter: a fault in the
                 # printer itself that no command can fix.
                 self._still_heating = True
             self.stop(problem)
+
+    def _confirm_off(self):
+        """Both heaters are set to off: have the printer confirm it.
+
+        Until it does, _maybe_hot stays True and the next check tries again.
+        """
+        # Holding the link's turn keeps new heating from being sent in between,
+        # which this would cancel. Prints do not take turns, so wait for the end.
+        turn = self.link._turn
+        if not turn.acquire(blocking=False):
+            return
+        try:
+            core, requests = self.link._core, self._heat_requests
+            if self.gate.state.heating or (core and (core.printing or core.paused)):
+                return
+            for command in ("M104 S0", "M140 S0"):
+                try:
+                    self.link.ask(command, timeout=2.0)
+                except PrinterFault:
+                    pass                    # an error reply still means it was obeyed
+            with self._guard_lock:
+                if requests == self._heat_requests:
+                    self._maybe_hot = False
+        except (LinkError, Refused):
+            pass
+        finally:
+            turn.release()
 
     def _problem(self, heating):
         now = self.clock()
@@ -507,6 +542,7 @@ class Supervisor:
             if not self._maybe_hot:
                 self._heard_at = self.clock()   # silence only counts from now
             self._maybe_hot = True
+            self._heat_requests += 1
 
     def _keep_mac_awake(self, wanted):
         if wanted and self._awake is None and sys.platform == "darwin":

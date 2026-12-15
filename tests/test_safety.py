@@ -722,3 +722,126 @@ def test_app_dying_after_interrupting_the_guard(handover, port):
     assert before > connections
     wait_for(lambda: guard_finished(port))
     assert port.connections > before and is_off(port)
+
+
+# ---- heat-off that was sent but never confirmed ------------------------------
+def off_is_lost(boss, port, trouble="hood"):
+    """The nozzle's heat-off is sent by a panel, but never gets to the printer."""
+    boss.link.ask("M104 S190")
+    if trouble == "silent":
+        port.printer.silent = True
+    else:
+        port.printer.hood_up()
+    with pytest.raises(LinkError):
+        boss.link.ask("M104 S0", timeout=0.1)
+    assert not boss.gate.state.heating and port.printer.nozzle.target == 190
+    if trouble == "cable":
+        port.unplug()
+
+
+def confirmed_cold(boss):
+    boss.link.ask("M104 S0")
+    boss.link.ask("M140 S0")
+    wait_for(lambda: not boss._maybe_hot, 3)
+
+
+@pytest.mark.parametrize("trouble", ["hood", "silent", "cable"])
+def test_lost_heat_off_ends_in_stop(boss, port, events, trouble):
+    off_is_lost(boss, port, trouble)
+    wait_for(lambda: stops(events))
+    result = stops(events)[0]
+    if trouble == "hood":
+        assert result.how == "restarted" and is_off(port)
+    else:
+        assert not result.heaters_off and "POWER SWITCH" in result.message
+
+
+def test_lost_heat_off_waits_for_an_announced_long_job(boss, port, events):
+    boss.expect_busy(60)
+    off_is_lost(boss, port)
+    time.sleep(45 / SPEED)
+    assert not stops(events) and boss._maybe_hot
+    expect_stop(events, port, "stopped answering")
+
+
+def test_one_heater_off_and_the_other_off_lost(boss, port, events):
+    boss.link.ask("M140 S50")
+    boss.link.ask("M104 S190")
+    boss.link.ask("M104 S0")
+    port.printer.hood_up()
+    with pytest.raises(LinkError):
+        boss.link.ask("M140 S0", timeout=0.1)
+    assert port.printer.bed.target == 50
+    expect_stop(events, port, "stopped answering")
+
+
+@pytest.mark.parametrize("lost", ["M104 S0", "M140 S0"])
+def test_both_heaters_must_confirm(boss, port, events, monkeypatch, lost):
+    real = boss.link.ask
+
+    def ask(command, *args, **more):
+        if command == lost:
+            raise LinkError("No reply.")
+        return real(command, *args, **more)
+    heat(boss, port)
+    boss.link.ask("M104 S0")
+    boss.link.ask("M140 S0")
+    boss._before_heating()                  # as if neither had been confirmed yet
+    monkeypatch.setattr(boss.link, "ask", ask)
+    time.sleep(0.3)
+    assert boss._maybe_hot
+    monkeypatch.undo()
+    wait_for(lambda: not boss._maybe_hot, 3)
+
+
+@pytest.mark.parametrize("trouble", ["hood_up", "unplug", "unplug_nozzle", "guard"])
+def test_no_alarm_once_heat_off_is_confirmed(boss, port, events, trouble):
+    heat(boss, port, 60)
+    confirmed_cold(boss)
+    if trouble == "guard":
+        boss._guard.kill()
+    else:
+        getattr(port if trouble == "unplug" else port.printer, trouble)()
+    time.sleep(90 / SPEED)
+    assert not stops(events) and not boss.danger
+    if trouble == "unplug":
+        assert boss.stop().how == "never on"
+
+
+def test_heating_again_after_a_confirmed_off_is_watched(boss, port, events):
+    heat(boss, port)
+    confirmed_cold(boss)
+    boss.link.ask("M104 S190")
+    assert boss._maybe_hot
+    port.printer.hood_up()
+    expect_stop(events, port, "stopped answering")
+
+
+def test_confirming_never_cancels_new_heating(boss, port, events):
+    for _ in range(40):
+        boss.link.ask("M104 S0")
+        time.sleep(0.02)                    # so that the watchdog is often mid-check
+        boss.link.ask("M104 S190")
+        time.sleep(0.03)
+        assert boss._maybe_hot and port.printer.nozzle.target == 190
+    assert not stops(events)
+
+
+def test_stop_beginning_is_not_mistaken_for_a_stuck_heater(boss, port, events):
+    off_is_lost(boss, port)
+    boss.gate.stopped = True                # the first thing stop() does
+    wait_for(lambda: stops(events))
+    assert stops(events)[0].heaters_off and not boss._still_heating
+
+
+def test_print_that_ends_with_heat_off_counts_as_cold(boss, port, events):
+    from printrun import gcoder
+    boss.link.ask("G28", timeout=10)
+    lines = ["M104 S190", *["G1 X5 F600", "G1 X50"] * 20, "M104 S0", "M140 S0"]
+    assert boss.link._core.startprint(gcoder.LightGCode(lines))
+    wait_for(lambda: boss._maybe_hot)
+    wait_for(lambda: not boss._maybe_hot)
+    assert sum("G1 X50" in c for c in port.printer.executed) == 20 and is_off(port)
+    port.unplug()
+    time.sleep(0.3)
+    assert not stops(events)
