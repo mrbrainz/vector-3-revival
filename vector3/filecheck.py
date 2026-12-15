@@ -1,0 +1,396 @@
+"""Check a print file before printing. Only reads the file; never talks to the printer.
+
+    result = check_file("cube.gcode", "PLA")
+    result.ok          False if anything is refused: do not print it
+    result.refusals    problems that must be fixed
+    result.warnings    things to think about first
+    result.summary     temperatures, size, time and filament
+
+What is allowed, and how hot or far, is decided by gate.py and limits.toml.
+"""
+import math
+import re
+from dataclasses import dataclass, field
+
+from .gate import FIRMWARE_Z_CAP, HOMED_Z, WORD, Gate, Limits, Refused, clean
+
+CLEAR_OFF = 5.0         # mm the bed must drop before the head moves away at the end
+SLOW_Z = 150            # mm per minute: fastest start move that gets past the sticky spot
+BIG_Z_MOVE = 1.0        # mm: smaller moves are layer steps, not the start move
+SMALL_WIPE = 5.0        # mm of sideways travel a slicer may use to wipe the nozzle
+HEIGHT_MATCH = 0.005    # mm
+MOST_SHOWN = 20
+GRAMS_PER_CM3 = {"PLA": 1.24, "ABS": 1.04}
+
+NOTE = re.compile(r"\s*;\s*([A-Za-z][\w \[\]()]*?)\s*[=:]\s*(.*?)\s*$")
+NOT_THE_MODEL = {"custom", "skirt/brim", "skirt", "brim"}
+OUTSIDE_BRIMS = {"outer_only", "outer_and_inner"}
+
+
+@dataclass(frozen=True)
+class Finding:
+    message: str
+    line: int | None = None     # None: about the file as a whole
+    command: str = ""
+
+    def __str__(self):
+        if self.line is None:
+            return self.message
+        return f"Line {self.line} ({self.command}): {self.message}"
+
+
+@dataclass(frozen=True)
+class Summary:
+    nozzle_temps: tuple = ()            # every temperature set, in C, lowest first
+    bed_temps: tuple = ()
+    size: tuple | None = None           # X, Y, Z in mm
+    size_is_model: bool = False         # False: size may include the brim and start line
+    seconds: float | None = None        # printing time, without warming up
+    time_is_rough: bool = False         # True: worked out here, not by the slicer
+    filament_mm: float = 0.0
+    filament_grams: float | None = None
+
+    def lines(self):
+        def temps(values):
+            if not values:
+                return "not heated"
+            return f"{values[0]:g} C" if len(values) == 1 else f"{values[0]:g} to {values[-1]:g} C"
+        if self.size:
+            size = "{:.1f} x {:.1f} x {:.1f} mm (width, depth, height)".format(*self.size)
+            if not self.size_is_model:
+                size += ", including any brim and start line"
+        else:
+            size = "unknown"
+        if self.seconds is None:
+            time = "unknown"
+        else:
+            hours, minutes = divmod(max(1, round(self.seconds / 60)), 60)
+            time = "about " + (f"{hours} h {minutes} min" if hours else f"{minutes} min")
+            time += (" or longer (rough: the file does not say)" if self.time_is_rough else "")
+            time += ", plus warming up"
+        filament = f"{self.filament_mm / 1000:.2f} m"
+        if self.filament_grams is not None:
+            filament += f" (about {self.filament_grams:.0f} g)"
+        return [f"Nozzle: {temps(self.nozzle_temps)}", f"Bed: {temps(self.bed_temps)}",
+                f"Size: {size}", f"Time: {time}", f"Filament: {filament}"]
+
+
+@dataclass(frozen=True)
+class FileCheck:
+    summary: Summary = field(default_factory=Summary)
+    refusals: tuple = ()
+    warnings: tuple = ()
+    hidden_refusals: int = 0    # further refusals left out to keep the list short
+
+    @property
+    def ok(self):
+        return not self.refusals
+
+    def text(self):
+        out = self.summary.lines()
+        if self.refusals:
+            out += ["", "Do not print this file. Fix the first problem first: "
+                        "it may be causing the others."]
+            out += [f"- {r}" for r in self.refusals]
+            if self.hidden_refusals:
+                out.append(f"- and {self.hidden_refusals} more.")
+        if self.warnings:
+            out += ["", "Check before printing:"] + [f"- {w}" for w in self.warnings]
+        if not self.refusals and not self.warnings:
+            out += ["", "No problems found."]
+        return "\n".join(out)
+
+
+def check_file(path, material, limits=None):
+    """Check the print file at `path` for a material such as "PLA"."""
+    try:
+        # Read line by line as Printrun does, so line numbers and contents match.
+        with open(path, encoding="utf-8", errors="replace") as file:
+            lines = list(file)
+    except OSError as error:
+        return FileCheck(refusals=(Finding(f"The file could not be opened: {error.strerror}."),))
+    if lines and lines[0].startswith("GCDE"):
+        return FileCheck(refusals=(Finding(
+            "This is a binary G-code file, which this printer cannot use. In PrusaSlicer, turn "
+            "off 'Supports binary G-code' in the printer settings and export again."),))
+    return check_lines(lines, material, limits)
+
+
+def check_lines(lines, material, limits=None):
+    """The same check on lines already read."""
+    lines = list(lines)
+    limits = limits or Limits()
+    walk = _Walk(limits)
+    for number, line in enumerate(lines, 1):
+        walk.read(number, line)
+    walk.finish()
+
+    refusals, hidden = _gate_refusals(lines, material, limits)
+    refusals += walk.refusals
+    return FileCheck(walk.summary(material), tuple(refusals), tuple(walk.warnings), hidden)
+
+
+def _gate_refusals(lines, material, limits):
+    gate = Gate(limits)
+    try:
+        gate.choose_material(material)
+    except Refused as reason:
+        return [Finding(str(reason))], 0
+    # One mistake can trip the gate on every later line, so say each thing once.
+    found = {}
+    for number, command, reason in gate.check_lines(lines, most=len(lines) + 1):
+        found.setdefault(reason, Finding(reason, number, command))
+    found = list(found.values())
+    return found[:MOST_SHOWN], max(0, len(found) - MOST_SHOWN)
+
+
+class _Walk:
+    """Follows the file from start to finish, measuring and looking for old settings.
+
+    Unlike the gate it carries on past bad lines, so a refused file can still be
+    described. It must never be used to decide that a command is safe.
+    """
+
+    def __init__(self, limits):
+        self.z_bottom = limits.z_bottom
+        self.refusals, self.warnings = [], []
+        self.notes = {}                         # slicer settings found in comments
+        self.kind, self.kinds = None, set()     # ";TYPE:" markers: what is being printed
+        self.width = 0.0                        # ";WIDTH:" markers: how wide the line is
+        self.number, self.command = None, ""
+        # As in the gate: true place = position + offset.
+        self.position, self.offset = dict.fromkeys("XYZE", 0.0), dict.fromkeys("XYZE", 0.0)
+        self.z_homed = self.relative = self.relative_e = False
+        self.speed = None
+        self.temps = {"nozzle": set(), "bed": set()}
+        self.seconds = self.fed = self.most_fed = 0.0
+        self.everything, self.model = _Box(), _Box()
+        self.printing = False
+        self.z_set_at = None        # (line, command, value) that last set the bed height
+        self.height_warned = self.start_warned = self.too_tall = self.z_capped = False
+        self.end_warning = None     # problem with the moves since the last printing move
+        self.cleared = False
+        self.wiped = 0.0
+
+    def read(self, number, line):
+        self._note(line)
+        command = clean(line)
+        if command is None:
+            return
+        self.number, self.command = number, command
+        name, *words = command.split(" ")
+        values = {}
+        for word in words:
+            found = WORD.fullmatch(word)
+            if found:
+                values[found[1]] = float(found[2]) if found[2] else None
+        if name in ("G0", "G1"):
+            self._move({k: v for k, v in values.items() if v is not None})
+        elif name == "G28":
+            self._home([a for a in "XYZ" if a in values] or list("XYZ"))
+        elif name == "G92":
+            self._renumber(values)
+        elif name in ("G90", "G91"):
+            self.relative = name == "G91"
+        elif name in ("M82", "M83"):
+            self.relative_e = name == "M83"
+        elif name == "G4":
+            self.seconds += (values.get("S") or 0) + (values.get("P") or 0) / 1000
+        elif name in ("M104", "M109", "M140", "M190") and values.get("S"):
+            self.temps["nozzle" if name in ("M104", "M109") else "bed"].add(values["S"])
+
+    def finish(self):
+        if not self.printing:
+            self.refusals.append(Finding("There is nothing to print in this file. "
+                                         "Choose a .gcode file exported from the slicer."))
+            return
+        if self.end_warning is None and not self.cleared:
+            self._end_problem("The file ends without lowering the bed")
+        if self.end_warning:
+            self.warnings.append(self.end_warning)
+        self._check_brim()
+
+    def summary(self, material):
+        box = self.model if self.model.used else self.everything
+        seconds, rough = _slicer_seconds(self.notes), False
+        if seconds is None and self.printing:
+            seconds, rough = self.seconds, True
+        grams = None
+        if material in GRAMS_PER_CM3:
+            across = _number(self.notes.get("filament_diameter")) or 1.75
+            grams = math.pi * (across / 2) ** 2 * self.most_fed / 1000 * GRAMS_PER_CM3[material]
+        return Summary(tuple(sorted(self.temps["nozzle"])), tuple(sorted(self.temps["bed"])),
+                       box.size() if box.used else None, self.model.used,
+                       seconds, rough, self.most_fed, grams)
+
+    # ---- inside ----------------------------------------------------------
+    def _warn(self, message, at=None):
+        number, command = at or (self.number, self.command)
+        self.warnings.append(Finding(message, number, command))
+
+    def _note(self, line):
+        found = NOTE.match(line)
+        if not found:
+            return
+        key, value = found[1].lower(), found[2]
+        if key == "type":
+            self.kind = value.lower()
+        elif key == "width":
+            self.width = _number(value) or 0.0
+        else:
+            self.notes[key] = value
+
+    def _true(self, axis):
+        return self.position[axis] + self.offset[axis]
+
+    def _home(self, axes):
+        if "X" in axes or "Y" in axes:
+            self._leaving_part()
+        for axis in axes:
+            self.position[axis] = HOMED_Z if axis == "Z" else 0.0
+            self.offset[axis] = self.z_bottom - HOMED_Z if axis == "Z" else 0.0
+        if "Z" in axes:
+            self.z_homed = self.cleared = True
+            self.z_set_at = self.number, self.command, None
+
+    def _renumber(self, values):
+        for axis, value in values.items():
+            if axis in self.position and value is not None:
+                self.offset[axis] += self.position[axis] - value
+                self.position[axis] = value
+                if axis == "Z":
+                    self.z_set_at = self.number, self.command, value
+                    self.height_warned = False
+
+    def _move(self, values):
+        self.speed = values.get("F", self.speed)
+        before = {axis: self._true(axis) for axis in "XYZ"}
+        fed = 0.0
+        for axis in "XYZE":
+            if axis not in values:
+                continue
+            relative = self.relative or (axis == "E" and self.relative_e)
+            target = values[axis] + (self.position[axis] if relative else 0.0)
+            if axis == "E":
+                fed = target - self.position["E"]
+            self.position[axis] = target
+        # The printer silently stops at its top count and at the bottom switch.
+        highest = min(FIRMWARE_Z_CAP, self.z_bottom - self.offset["Z"])
+        if "Z" in values:
+            self.z_capped = self.position["Z"] > highest + HEIGHT_MATCH
+        self.position["Z"] = min(self.position["Z"], highest)
+
+        dx, dy, dz = (self._true(axis) - before[axis] for axis in "XYZ")
+        sideways = math.hypot(dx, dy)
+        self.fed += fed
+        self.most_fed = max(self.most_fed, self.fed)
+        if self.speed and self.speed > 0:
+            self.seconds += (math.hypot(sideways, dz) or abs(fed)) * 60 / self.speed
+
+        if not self.printing and "Z" in values and dz < -BIG_Z_MOVE:
+            self._check_start_speed()
+        if sideways and fed > 0:
+            self._print(before)
+        elif self.printing:
+            if self._true("Z") >= self.everything.high[2] + CLEAR_OFF - 0.01:
+                self.cleared = True
+            if sideways and fed >= 0:       # a wipe pulls filament back as it moves
+                self.wiped += sideways
+                if self.wiped > SMALL_WIPE:
+                    self._leaving_part()
+
+    def _print(self, before):
+        self.printing = True
+        self.end_warning, self.cleared, self.wiped = None, False, 0.0
+        self.kinds.add(self.kind)
+        boxes = [self.everything]
+        if self.kind is not None and self.kind not in NOT_THE_MODEL:
+            boxes.append(self.model)
+        z = self._true("Z")
+        for box in boxes:
+            box.add(before["X"], before["Y"], z, self.width / 2)
+            box.add(self._true("X"), self._true("Y"), z, self.width / 2)
+        if self.z_capped and not self.too_tall:
+            self.too_tall = True
+            self.refusals.append(Finding("The print is too tall: the bed cannot go down this far.",
+                                         self.number, self.command))
+        self._check_height()
+
+    def _check_height(self):
+        off = self.offset["Z"]
+        if self.height_warned or not self.z_homed or abs(off) <= HEIGHT_MATCH:
+            return
+        self.height_warned = True
+        number, command, value = self.z_set_at
+        if value is None:
+            self._warn(f"The file does not set the measured bed height ({self.z_bottom:g} mm) after "
+                       f"homing, so the nozzle would be {abs(off):.2f} mm too far from the bed. "
+                       "Slice it again with the current printer profile.", (number, command))
+        else:
+            side = "far from" if off > 0 else "close to"
+            self._warn(f"The bed height in this file is out of date: it says {value:g} mm here, but the "
+                       f"latest measurement makes it {value + off:g} mm. The nozzle would be "
+                       f"{abs(off):.2f} mm too {side} the bed. Slice it again with the current "
+                       "printer profile.", (number, command))
+
+    def _check_start_speed(self):
+        if self.start_warned or (self.speed is not None and self.speed <= SLOW_Z):
+            return
+        self.start_warned = True
+        speed = "has no speed set" if self.speed is None else f"is too fast (F{self.speed:g})"
+        self._warn(f"The move that brings the bed up to the nozzle {speed}. The bed can stick "
+                   f"on the way and end up at the wrong height. It should be F{SLOW_Z}: slice it "
+                   "again with the current printer profile.")
+
+    def _leaving_part(self):
+        if self.printing and not self.cleared and self.end_warning is None:
+            self._end_problem("The head moves away at the end before the bed is lowered")
+
+    def _end_problem(self, what):
+        self.end_warning = Finding(f"{what} {CLEAR_OFF:g} mm, so the nozzle could drag across the "
+                                   "finished print. Slice it again with the current printer profile.",
+                                   self.number, self.command)
+
+    def _check_brim(self):
+        width, kind = _number(self.notes.get("brim_width")), self.notes.get("brim_type")
+        advice = "A 5 mm brim (a thin flat border) helps the print stick to the bed."
+        marked = self.kinds & {"skirt/brim", "brim"}
+        if "brim" in self.kinds or (marked and width and (kind is None or kind in OUTSIDE_BRIMS)):
+            return
+        unmarked = self.kinds == {None}
+        if unmarked and width and (kind is None or kind in OUTSIDE_BRIMS):
+            return
+        if (width is None and (marked or unmarked or "skirt" in self.kinds)) or kind == "auto_brim":
+            message = f"Could not tell whether this file has a brim. {advice} Check in the slicer."
+        else:
+            message = f"This file has no brim around the part. {advice} Turn it on in the slicer and slice again."
+        self.warnings.append(Finding(message))
+
+
+class _Box:
+    """The space taken up by what is printed."""
+
+    def __init__(self):
+        self.low, self.high, self.used = [math.inf] * 3, [-math.inf] * 3, False
+
+    def add(self, x, y, z, edge):
+        self.used = True
+        self.low = [min(a, b) for a, b in zip(self.low, (x - edge, y - edge, 0.0))]
+        self.high = [max(a, b) for a, b in zip(self.high, (x + edge, y + edge, z))]
+
+    def size(self):
+        return tuple(high - low for low, high in zip(self.low, self.high))
+
+
+def _number(text):
+    found = re.match(r"\d+\.?\d*|\.\d+", text or "")
+    return float(found[0]) if found else None
+
+
+def _slicer_seconds(notes):
+    """Printing time as written by PrusaSlicer ("1h 2m 3s") or Cura (seconds)."""
+    text = notes.get("estimated printing time (normal mode)") or notes.get("estimated printing time")
+    parts = re.findall(r"(\d+)\s*([dhms])", text or "")
+    if parts:
+        return float(sum(int(n) * {"d": 86400, "h": 3600, "m": 60, "s": 1}[unit] for n, unit in parts))
+    return _number(notes.get("time"))
