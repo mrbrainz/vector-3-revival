@@ -348,6 +348,27 @@ window.BACKLOG_ARCHIVE = [
   "note": "app.py shows a message naming the file and what to do, then exits without opening or connecting. The damaged file is left in place. 4 tests."
  },
  {
+  "id": "B26",
+  "order": 26,
+  "phase": "A3",
+  "size": "M",
+  "status": "Done",
+  "depends": [
+   "B11",
+   "B13",
+   "B24"
+  ],
+  "read": [
+   "CONTEXT.md",
+   "vector3/window.py",
+   "vector3/panels/__init__.py"
+  ],
+  "title": "Give the app a maker / 3D printer look",
+  "description": "Restyle the whole window with a maker workshop and 3D printing theme: colours, type, icons, panel and button styles, and an app icon. Keep the style in one place so new panels pick it up. Show the owner two or three looks to choose from before building one. Looks only: wording, layout logic and safety behaviour stay as they are.",
+  "done_when": "The owner has picked a look and every panel and state uses it, in light and dark mode. Stop and the red warnings still stand out most, text stays easy to read, and all tests pass.",
+  "note": "The owner chose Workshop from three looks. All colours, type and icons are in vector3/style.py; panels only name roles. Follows light and dark mode; main screens looked at in both, contrast and Stop in the smallest window are tested. Full suite 589 passed, pretend printer only."
+ },
+ {
   "id": "B27",
   "order": 27,
   "phase": "A5",

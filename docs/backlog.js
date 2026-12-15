@@ -51,6 +51,7 @@ window.BACKLOG = {
   "B23",
   "B24",
   "B25",
+  "B26",
   "B27"
  ],
  "activities": [
@@ -178,27 +179,6 @@ window.BACKLOG = {
    "title": "Test hotter, then unlock ABS",
    "description": "The manual allows ABS at 240-260 C nozzle and 90-100 C bed; we have only tested to 198 C. Before going hotter: check for nozzle leaks, find out whether the print head has a PTFE liner (it can give off harmful fumes from about 240-250 C), arrange ventilation, and have Stop and the watchdog proven. Then small supervised steps. The published firmware has its own heater watch switched off.",
    "done_when": "Each step up is logged and the owner has decided. If yes, ABS is unlocked in limits.toml."
-  },
-  {
-   "id": "B26",
-   "order": 26,
-   "phase": "A3",
-   "size": "M",
-   "status": "Backlog",
-   "depends": [
-    "B11",
-    "B13",
-    "B24"
-   ],
-   "read": [
-    "CONTEXT.md",
-    "vector3/window.py",
-    "vector3/panels/__init__.py"
-   ],
-   "title": "Give the app a maker / 3D printer look",
-   "description": "Restyle the whole window with a maker workshop and 3D printing theme: colours, type, icons, panel and button styles, and an app icon. Keep the style in one place so new panels pick it up. Show the owner two or three looks to choose from before building one. Looks only: wording, layout logic and safety behaviour stay as they are.",
-   "done_when": "The owner has picked a look and every panel and state uses it, in light and dark mode. Stop and the red warnings still stand out most, text stays easy to read, and all tests pass.",
-   "note": "Asked for by the owner (2026-12-15). Comes after the panels are finished, so nothing is styled twice."
   }
  ]
 };

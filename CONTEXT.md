@@ -9,6 +9,7 @@ Mac desktop app for an Eaglemoss Vector 3 3D printer. Python 3.12, PySide6 (Qt) 
 - `vector3/safety.py` — `Supervisor`: what the app uses to connect, watch the heaters and Stop. `vector3/guard.py` is its separate crash guard.
 - `vector3/gate.py` — safety gate every command passes, enforced inside `link.py`.
 - `vector3/app.py` — the app (`.venv/bin/python -m vector3.app`). `window.py` stacks the widgets in `panels/`; `worker.py` does all printer work off the UI thread.
+- `vector3/style.py` — the whole look (Workshop). Widgets name a role; they never set their own colours or fonts. Red is only for Stop and danger.
 - `vector3/filecheck.py` — checks a print file. `vector3/printjob.py` — prints it. `vector3/paper_test.py` — the paper test steps.
 - `vector3/ports.py` — finds the printer's USB port without opening it. `REAL_PRINTER_ALLOWED` keeps the app off the real printer until B14; only the owner may change it.
 - `vector3/moves.py` — careful bed and head moves for panels. `vector3/bed_height.py` — the measured bed height, which replaces `z_bottom` from `limits.toml` once saved.
@@ -50,4 +51,4 @@ Mac desktop app for an Eaglemoss Vector 3 3D printer. Python 3.12, PySide6 (Qt) 
 - Ticket `note`s: 1–3 sentences (what changed, how verified, limits). No narration.
 
 ## Status (max 3 lines; replace, never append)
-- Printer link, safety, app window and print file check done, tested on the pretend printer only. First real use is the supervised test in B14.
+- All app work is done, tested on the pretend printer only. First real use is the supervised test in B14.
