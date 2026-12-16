@@ -10,7 +10,7 @@ from vector3.fake_printer import BED_BOTTOM, FakePort, FakePrinter
 @pytest.fixture
 def printer():
     p = FakePrinter()
-    p.advance(12)
+    p.advance(14)
     assert p.take_output() == b"start\r\nSD init fail\r\nPrinterHeight: 120.00\r\n"
     return p
 
@@ -36,7 +36,7 @@ def test_commands_while_starting_hold_it_up():
         p.feed(b"M105\n")
         p.advance(3.8)
     assert p.take_output() == b""
-    p.advance(12)
+    p.advance(14)
     assert p.take_output().startswith(b"start")
 
 
@@ -220,7 +220,7 @@ def test_comment_only_line_deafens_the_printer_until_reset(printer):
     assert send(printer, "; hello", "M104 S190", "M105", wait=30) == []
     assert printer.executed == []
     printer.reset()
-    printer.advance(12)
+    printer.advance(14)
     assert send(printer, "M105") == ["ok T:2 B:2"]
 
 

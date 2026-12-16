@@ -663,3 +663,8 @@ Launcher: vector3/pronterface.command (double-click). Import check OK; GUI not y
 - 10:54:09 M114, G28 Z. STOP pressed while the bed was moving. The board was busy, so M104/M140 were not sent; the app closed and reopened the port at 10:54:14. Owner: bed stopped in about 1 s.
 - No `start` after that: two tries of 25 s each. Green light flashing (it does that during G28). App: "Stopped by you. The heaters were not on. The printer is not connected". Owner switched off. Never heated; last reading 18/18 C.
 - Likely cause: printcore sends M105 every 3.8 s until `start`, and that holds the bootloader up. `start` with nothing sent: 10.8 s or 15.0 s on every earlier run. With M105: 22.9, 19.1, 11.5 s, then over 25 s twice, and each time it did come just as an M105 went out. Fixed in B29, not yet proven on the real printer.
+
+## B14 Stop while the bed is moving, repeated with B29 (cold, owner pressed every button) — logs link_20261216_114408_971864, _114627_445372
+- Connect in silence: `start` after 10.9 s. Then M114, G28 Z; M114 Z:120.00; G90, G1 Z70.00 F150, M114 Z:70.00 after 20 s.
+- 11:46:24 M114, G28 Z. STOP while the bed was moving: port closed 11:46:27.2, reopened 11:46:27.4, `start` 10.9 s later. Owner: bed stopped in about 1 s; the printer beeped and the green light stopped flashing as it came back. 19/19 C throughout. **STOP DURING HOMING WORKS.**
+- M104 S0 was sent 0.5 s after `start` but answered only after 1.6 s: the board is deaf for 2.1 s after `start` while it looks for an SD card. The app gave up after 1 s and never sent M140 S0 (both heaters were already off from the restart). Fixed: the app now waits for `PrinterHeight`, the last start-up line.

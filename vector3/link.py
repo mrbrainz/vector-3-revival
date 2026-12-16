@@ -156,6 +156,7 @@ class PrinterLink:
         self.log_dir = pathlib.Path(log_dir)
         self.start_timeout = start_timeout
         self.quiet = quiet              # seconds of silence that end the banner
+        self.banner_wait = 4.0          # for its last line, 2.1 s after `start` [seen]
         self.on_state = on_state or (lambda state: None)
         self.on_line = on_line or (lambda direction, text: None)
         self.state = DISCONNECTED
@@ -166,6 +167,8 @@ class PrinterLink:
         self._news = threading.Condition()      # guards everything below
         self._request = None
         self._started = False
+        self._started_at = 0.0
+        self._banner_over = False
         self._lost = None
         self._last_line_at = 0.0
         self._temp_reads = 0
@@ -184,6 +187,7 @@ class PrinterLink:
             with self._news:
                 self._request, self._lost = None, None
                 self._started, self._temp_reads = False, 0
+                self._banner_over = False
             self.gate.reset()
             core = _GatedCore(self.gate, self._vet, self._was_refused)
             core.recvcb = self._received
@@ -209,9 +213,12 @@ class PrinterLink:
                 now = time.monotonic()
                 if self._lost:
                     raise CannotConnect(self._lost)
-                if self._started and now - self._last_line_at >= self.quiet:
+                # It looks for an SD card between `start` and the last line, and
+                # answers nothing meanwhile: a command sent then looks lost.
+                if (self._started and now - self._last_line_at >= self.quiet
+                        and (self._banner_over or now - self._started_at >= self.banner_wait)):
                     return
-                if now >= deadline:
+                if now >= deadline and not self._started:
                     raise CannotConnect("The printer did not start up. Is it switched on?")
                 self._news.wait(0.05)
 
@@ -422,7 +429,7 @@ class PrinterLink:
             self._last_line_at = time.monotonic()
             if line == "start":
                 restarted = self._started
-                self._started = True
+                self._started, self._started_at = True, self._last_line_at
                 if restarted:
                     self.restarts += 1
                     self._temp_reads = 0
@@ -431,6 +438,8 @@ class PrinterLink:
                     self._fail(PrinterRestarted("The printer restarted by itself."))
                     self._request = None
                     self._set_state(READY)
+            elif line.startswith("PrinterHeight") and self._request is None:
+                self._banner_over = True
             elif self._request is not None:
                 request = self._request
                 request.lines.append(line)

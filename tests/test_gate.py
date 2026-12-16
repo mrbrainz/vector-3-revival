@@ -234,7 +234,7 @@ def test_nothing_random_gets_past_it_and_does_damage(seed):
     gate, printer = Gate(), FakePrinter()
     gate.choose_material("PLA")
     printer.actual.update(X=r.uniform(0, 130), Y=r.uniform(0, 110), Z=r.uniform(0, 134))
-    printer.advance(12)
+    printer.advance(14)
     sent = stopped = 0
     for _ in range(1500):
         command = random_command(r)

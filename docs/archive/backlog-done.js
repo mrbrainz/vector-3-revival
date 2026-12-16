@@ -405,5 +405,23 @@ window.BACKLOG_ARCHIVE = [
   "description": "In the first real test the nozzle rose from 105 to 125 C after Stop and the app said the heaters may still be on. Heat still on its way to the sensor does that. Allow for it after switching off (limits agreed by the owner), keep reading temperatures after an alarm, make the pretend printer lag like the real one, and hide the false sensor readings just after a restart.",
   "done_when": "Today's real readings raise no alarm, a heater stuck on is still caught from any temperature, and all tests pass.",
   "note": "After switching off, the nozzle may climb 40 C (never past 225 C) but must stop climbing in 30 s and be cooling in 60 s: [after_off] in limits.toml. False 2 C readings after a restart are never judged. Pretend nozzle now fitted to the real logs. Full suite 601 passed; not yet proven on the real printer."
+ },
+ {
+  "id": "B29",
+  "order": 29,
+  "phase": "A2",
+  "size": "S",
+  "status": "Done",
+  "depends": [
+   "B23"
+  ],
+  "read": [
+   "vector3/link.py",
+   "vector3/fake_printer.py"
+  ],
+  "title": "Say nothing while the printer starts up",
+  "description": "After Stop during homing the real board did not restart within 25 s, twice. The app was sending M105 every 4 s while it started, which holds it up. Wait for `start` in silence, as the old scripts and the crash guard do.",
+  "done_when": "Nothing is sent before `start`, the pretend printer copies the hold-up, all tests pass, and Stop during homing reconnects on the real printer.",
+  "note": "The app waits for `start` in silence, then for the last start-up line, because the board is deaf for 2 s in between. On the real printer, Stop during homing halted the bed in about 1 s and the board was back 10.9 s later. Full suite 607 passed; the second wait is only tested on the pretend printer."
  }
 ];

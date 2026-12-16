@@ -27,6 +27,7 @@ from collections import deque
 
 TICK = 0.05                     # seconds of simulated time per step
 AMBIENT = 21.0
+SD_SECONDS = 2.1                # [seen] looking for an SD card, deaf meanwhile
 BOOT_SECONDS = 11.0             # [seen] 11-15 s
 BYTES_PER_TICK = int(115200 / 10 * TICK)
 RX_BUFFER = 128                 # [guess] usual size for this kind of board
@@ -244,6 +245,7 @@ class FakePrinter:
                 waited += TICK
         self._booting = False
         self._say("start")
+        yield from self._pass_time(SD_SECONDS)
         self._say("SD init fail")
         self._say("PrinterHeight: 120.00")
         while True:

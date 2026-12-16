@@ -50,6 +50,8 @@ def test_nothing_is_sent_while_the_board_starts(tmp_path):
             L.PrinterLink(log_dir=tmp_path, start_timeout=14, quiet=0.1) as link:
         link.connect(port.path)
         assert link.state == L.READY
+        # Ready means it answers at once: Stop gives each of these 1 s after a restart.
+        assert link.ask("M104 S0", timeout=1)[-1] == link.ask("M140 S0", timeout=1)[-1] == "ok"
 
 
 def test_untrusted_bed_readings_are_hidden(link):
