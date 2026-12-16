@@ -258,3 +258,21 @@ def test_closing_by_signal_never_asks(ready, question_open):
     (36 * 60, "About 35 min left"), (3600, "About 1 h left"), (5000, "About 1 h 25 min left")])
 def test_time_left_is_never_too_exact(seconds, words):
     assert time_left(seconds) == words
+
+
+def test_waits_until_a_warm_nozzle_has_cooled(ready, monkeypatch):
+    # A jump to 170 C with the heat off is a fault, which is not what is tested here.
+    monkeypatch.setattr("vector3.safety.HeaterWatch.check", lambda *_: None)
+    window, path = ready
+    choose(window, path)
+    window.printing.accept.click()
+    window.printing.clear_bed.click()
+    run_until(window.printing.print.isEnabled)
+    window.connection.port.speed = 1
+    with window.connection.port.lock:
+        printer(window).nozzle.temp = 170
+    run_until(lambda: not window.printing.print.isEnabled())
+    assert "under 100 °C" in window.printing.why_not.text()
+    with window.connection.port.lock:
+        printer(window).nozzle.temp = 95
+    run_until(window.printing.print.isEnabled)

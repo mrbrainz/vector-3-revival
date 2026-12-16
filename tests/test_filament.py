@@ -362,3 +362,24 @@ def test_app_that_could_not_close_shows_the_truth(connected):
     connected.close()
     run_until(lambda: not connected.isVisible(), limit=20)
     assert heaters_off(connected)
+
+
+def test_waits_until_a_warm_nozzle_has_cooled(connected, monkeypatch):
+    """The real one gave no heat for half a minute from 177 C, and the watchdog stopped it."""
+    # A jump to 170 C with the heat off is a fault, which is not what is tested here.
+    monkeypatch.setattr("vector3.safety.HeaterWatch.check", lambda *_: None)
+    panel = connected.filament
+    run_until(panel.load.isEnabled)
+    with connected.connection.port.lock:
+        printer(connected).nozzle.temp = 170
+        connected.connection.port.speed = 1
+    run_until(lambda: (panel._nozzle or 0) > 150)
+    panel.load.click()                                  # getting ready is fine
+    panel.checked.click()
+    assert not panel.heat.isEnabled() and "under 100 °C" in panel.note.text()
+    panel._heat()
+    assert panel.step == panel.PREPARE and printer(connected).nozzle.target == 0
+    with connected.connection.port.lock:
+        printer(connected).nozzle.temp = 95
+    run_until(panel.heat.isEnabled)
+    assert "under 100" not in panel.note.text()

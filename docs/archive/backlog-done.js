@@ -482,5 +482,20 @@ window.BACKLOG_ARCHIVE = [
   "description": "The first real paper tests showed one corner out, with no way to fix it but turning a knob blind and repeating the whole test. Hold the bed still at one corner while its knob is turned. Make \"add a sheet\" impossible to miss, and ask fewer questions while the bed is far from the nozzle.",
   "done_when": "On the pretend printer a bed with one corner 1 mm out can be levelled and then passes the paper test.",
   "note": "Added vector3/levelling.py and \"Level the corners\" beside the paper test; a new sheet now changes the heading and buttons, a failed test names the corner, and a point takes about six answers, not nine. Tested on the pretend printer only; first real use is in B15."
+ },
+ {
+  "id": "B32",
+  "order": 32,
+  "phase": "A6",
+  "size": "XS",
+  "status": "Done",
+  "depends": [],
+  "read": [
+   "vector3/safety.py"
+  ],
+  "title": "Wait for a warm nozzle to cool before heating again",
+  "description": "Reheating from 167 and 177 C was stopped as \"not heating up properly\": the printer gives little heat for half a minute when switched on again from warm.",
+  "done_when": "Loading filament and printing wait, and say why, until the nozzle is under 100 C. The watchdog stays as strict as it was.",
+  "note": "too_warm() in safety.py holds both buttons back. The watchdog and its limits are unchanged. Tested on the pretend printer; the 100 C comes from the published firmware and has not been tried on the real one."
  }
 ];

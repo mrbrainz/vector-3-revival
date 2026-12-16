@@ -57,7 +57,8 @@ window.BACKLOG = {
   "B27",
   "B28",
   "B29",
-  "B30"
+  "B30",
+  "B32"
  ],
  "activities": [
   {
@@ -65,7 +66,7 @@ window.BACKLOG = {
    "order": 16,
    "phase": "A6",
    "size": "S",
-   "status": "Backlog",
+   "status": "In progress",
    "depends": [
     "B11",
     "B14"
@@ -76,7 +77,7 @@ window.BACKLOG = {
    "title": "Load filament for the first time",
    "description": "First test of the feed motor. The orange Eaglemoss filament is very likely PLA (the manual says so) but it bends and goes white, so flow at 190 C is the final check. Look for plastic leaking round the nozzle at this first warm-up.",
    "done_when": "Orange plastic flows smoothly at 190 C with no leaks, or the problem is written up and heat is off.",
-   "note": "Feed direction, distance, the 60 mm/min speed and the 100 mm limit in panels/filament.py are guesses: check them here, and correct the on-screen instructions."
+   "note": "Feed direction, distance, the 60 mm/min speed and the 100 mm limit in panels/filament.py are guesses: check them here, and correct the on-screen instructions. First try: heating is fine and the motor turns, but the feeder grips only some of the time, so nothing came out."
   },
   {
    "id": "B17",

@@ -7,6 +7,7 @@ from PySide6.QtWidgets import (QCheckBox, QFileDialog, QGroupBox, QHBoxLayout, Q
 
 from .. import link as L
 from .. import printjob, style
+from ..safety import too_warm
 
 LID = ("Keep the Mac's lid open and its charger plugged in until the print has ended. The app keeps "
        "the Mac awake, but closing the lid still puts it to sleep: the print stops and the "
@@ -51,6 +52,7 @@ class PrintingPanel(QGroupBox):
         self._run = None
         self._ending = None
         self._doing = ""
+        self._nozzle = None             # the last reading
 
         self.choose = QPushButton("Choose a print file...")
         self.choose.clicked.connect(self._ask_for_file)
@@ -247,6 +249,9 @@ class PrintingPanel(QGroupBox):
         self.detail.setText(left)
 
     def _show_reading(self, reading):
+        before, self._nozzle = self._nozzle, reading.nozzle
+        if too_warm(before) != too_warm(self._nozzle):
+            self._refresh()
         def words(name, degrees, target):
             heat = f"set to {target:g} °C" if target > 0 else "off"
             return f"{name} {'--' if degrees is None else f'{degrees} °C'} ({heat})"
@@ -308,7 +313,7 @@ class PrintingPanel(QGroupBox):
             return "Read the warnings, then tick the box."
         if not self.clear_bed.isChecked():
             return "Check the printer, then tick the box."
-        return ""
+        return too_warm(self._nozzle)
 
     def _refresh(self, *_):
         running, job = self._run is not None, self._job

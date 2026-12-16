@@ -699,3 +699,8 @@ Launcher: vector3/pronterface.command (double-click). Import check OK; GUI not y
 - The profile's first line ran along the front edge (Y2) at 0.3 mm, where the metal clip stands above the glass. It now runs up the left side, X10 from Y15 to Y80. Never printed with the old one.
 - Cube sliced with PrusaSlicer 2.9.8 from its command line: printer/cube_20mm.gcode. File check: no problems.
 - The slicer profile is now vector3_prusaslicer.ini (was vector3_prusaslicer_draft.ini).
+
+## B16 loading filament, first tries (owner pressed every button) — log logs/link_20261216_182352_464251.log
+- M107, M104 S190 at 18:27:17 from 22 C: 186 after 85 s, peak 198, then 186-194. Hood closed throughout.
+- 20 feeds from 18:28:56 to 18:32:47 (each G92 E0, G1 E5 F60, G4 P1, G92 E0), one more at 18:35:34. The feed motor hums and moves the filament in, but only some of the time: it slips. No plastic came out. M104 S0, M140 S0 at 18:35:22.
+- **Reheating from warm:** M104 S190 at 167 C (18:36:08) and 177 C (18:37:09): the reading fell to 158 and 160 and turned only after 35-40 s, so the watchdog stopped both ("not heating up properly"), correctly by its rule. It then rose 15 C, from heat already on its way. The heater is fine. Cause, which fits the published firmware (Kp 2, I max 80): while off, the integral winds down to -80, so above about 160 C there is no power at first, and full power only below about 120 C. The app now waits for under 100 C (B32).

@@ -13,7 +13,7 @@ from vector3 import safety
 from vector3.fake_printer import TICK, FakePort, FakePrinter
 from vector3.gate import Gate, Refused
 from vector3.link import DISCONNECTED, CannotConnect, LinkError, PrinterLink
-from vector3.safety import HeaterWatch, Supervisor
+from vector3.safety import HeaterWatch, Supervisor, too_warm
 
 SPEED = 25
 # A guard is usually done in 5 seconds. If this Mac is busy just as it opens the
@@ -989,3 +989,16 @@ def test_temperatures_go_on_after_the_alarm_and_power_off_and_on_puts_it_right(b
     port.plug_in()
     wait_for(lambda: not boss.danger, 20)
     assert stops(events)[-1].heaters_off and is_off(port)
+
+
+# ---- heating again while still warm -------------------------------------------
+# Every 4 s from M104 S190 at 177 C on the real printer, 2026-12-16. The heater was fine.
+REAL_REHEAT = [177, 176, 174, 170, 167, 164, 162, 161, 160, 160, 161, 161]
+
+
+def test_reheating_from_warm_looks_like_a_broken_heater():
+    """So the panels wait for too_warm() instead, and this rule stays strict."""
+    w = off_watch()
+    said = [w.check(i * 4.2, t, 190) for i, t in enumerate(REAL_REHEAT)]
+    assert not any(said[:-1]) and "not heating up" in said[-1]
+    assert too_warm(177) and too_warm(100) and not too_warm(99) and not too_warm(None)

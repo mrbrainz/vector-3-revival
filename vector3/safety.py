@@ -44,6 +44,7 @@ from .link import DISCONNECTED, CannotConnect, LinkError, PrinterFault, PrinterL
 
 GUARD = Path(__file__).with_name("guard.py")
 POWER_SWITCH = "SWITCH THE PRINTER OFF AT ITS POWER SWITCH NOW."
+REHEAT_BELOW = 100      # C, see too_warm()
 LOCKS = Path("/tmp")                    # the same for every copy of the app
 
 
@@ -60,6 +61,20 @@ class Stopped:
         if self.heaters_off:
             return f"{self.reason} Heaters are off. The nozzle and bed stay hot for a while."
         return f"{self.reason} Could not confirm the heaters are off. {POWER_SWITCH}"
+
+
+def too_warm(nozzle):
+    """Why the nozzle cannot be heated again yet, or "".
+
+    While the heat is off, the printer's own control winds itself down. Switched
+    on again above about 110 C it gives little or no heat at first: on 2026-12-16
+    the reading fell from 177 to 160 C and took 40 s to turn, which looks just like
+    a broken heater. Below that it starts at full power.
+    """
+    if nozzle is None or nozzle < REHEAT_BELOW:
+        return ""
+    return (f"The nozzle is still at {nozzle} °C. Wait until it is under {REHEAT_BELOW} °C: the "
+            "printer is slow to heat up again from warm. This takes a few minutes.")
 
 
 class HeaterWatch:

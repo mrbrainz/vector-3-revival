@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (QCheckBox, QGroupBox, QLabel, QPushButton, QScrol
 from .. import link as L
 from .. import style
 from ..gate import Refused
+from ..safety import too_warm
 from ..worker import in_plain_words
 
 PLASTIC = "PLA"         # 190 C is too cool for anything else
@@ -119,6 +120,7 @@ class FilamentPanel(QGroupBox):
         self.step = self.CHOOSE
         self._busy = ""
         self._material = ""
+        self._nozzle = None                 # the last reading
         self._deadline = None
         self._ending = ("", "")             # what to say once the heat is off
         self._by_stop = False
@@ -270,6 +272,7 @@ class FilamentPanel(QGroupBox):
 
     # ---- news from the worker ----------------------------------------------
     def _show_reading(self, reading):
+        self._nozzle = reading.nozzle
         if self.step in (self.READY, self.FEEDING, self.ASK) \
                 and self._worker.link.gate.state.nozzle_target != HEAT_TO:
             self._leave(f"{self.run.name} stopped", "Something else in the app changed the nozzle's "
@@ -284,6 +287,8 @@ class FilamentPanel(QGroupBox):
             self._refresh()
 
     def _show_state(self, state):
+        if state in (L.DISCONNECTED, L.STARTING):
+            self._nozzle = None
         if state == L.DISCONNECTED and self.step in (*self.HOT, self.COOLING):
             # Not left to the watchdog: if "heat off" was lost on the way, the
             # app would believe it had worked.
@@ -359,7 +364,7 @@ class FilamentPanel(QGroupBox):
             return "Wait until the printer has finished what it is doing."
         if link.gate.state.heating:
             return "A heater is already on for something else. Finish that first, or press STOP."
-        return ""
+        return too_warm(self._nozzle) if self.step == self.PREPARE else ""
 
     def _show_time_left(self):
         left = max(0, int(self._deadline - time.monotonic() + 0.99)) if self._deadline else 0
