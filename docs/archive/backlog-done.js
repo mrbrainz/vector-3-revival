@@ -247,6 +247,27 @@ window.BACKLOG_ARCHIVE = [
   "note": "vector3/printjob.py, panels/printing.py and print functions in link.py; 80 tests. The whole cube prints on the pretend printer with damaged lines, and after a cable drop it starts again. Own line sending, not Printrun print mode. No Pause: the nozzle would sit hot on the part and Z sticks. Time left is unproven on a real print."
  },
  {
+  "id": "B14",
+  "order": 14,
+  "phase": "A6",
+  "size": "S",
+  "status": "Done",
+  "depends": [
+   "B05",
+   "B09",
+   "B23",
+   "B24"
+  ],
+  "read": [
+   "CONTEXT.md",
+   "vector3/ports.py"
+  ],
+  "title": "First real test: connect, bed to bottom, Stop",
+  "description": "Owner beside the printer, hood down, bed clear. Test connect, hood-up message and bed to bottom cold, then Stop during a short, approved heat test.",
+  "done_when": "Each step is confirmed by the owner and logged, and heaters are seen cooling after Stop.",
+  "note": "All checked on the real printer, 2026-12-15 and 16, owner pressing every button: connect, hood-up message, bed to bottom, Stop while heating, homing and with the hood up, crash guard, numbered lines with resend, and the Pronterface refusal. A restart alone cools the nozzle (74 C and falling 91 s later). Found and fixed B28 and B29. Details in printer/NOTES.md."
+ },
+ {
   "id": "B21",
   "order": 21,
   "phase": "A5",

@@ -677,3 +677,7 @@ Launcher: vector3/pronterface.command (double-click). Import check OK; GUI not y
 - tools/check_lines.py: M110 N-1, then M105 as lines N0-N7, all ok. N5 sent with a wrong checksum: `Error: checksum mismatch, Last Line:4`, `Resend:5`, `ok`; sent again, ok. M104 S0, M140 S0, M84 ok. **NUMBERED LINES AND RESEND WORK.**
 - Eight M105 straight after start-up all gave B:2: the false bed reading lasts by time (about 3 s), not by count.
 - Pronterface connected (M105 only): the app refused with "Pronterface is using the printer", and connected once Pronterface was closed.
+
+## B14 a restart really turns the heater off (owner beside the printer, pressed every button) — logs link_20261216_123258_657226, _123639_767435
+- 20/20 C. M107, M104 S190 at 12:36:13. Hood lifted at about 12:36:33. STOP with the hood up: port reopened 12:36:39.8, `start` 10.9 s later. M104 S0 sent at 12:36:53 but not answered until the hood closed at 12:38:10.
+- First reading then, 91 s after the restart: 74 C, and falling steadily: 69 at +20 s, 60 at +60 s. Still heating, it would have been near 185 (run of 2026-12-14: 181 C after 87 s). Bed 20 C. **OPENING THE PORT TURNS THE HEATER OFF, even with the hood up.** B14 done.
