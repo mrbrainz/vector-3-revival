@@ -60,7 +60,8 @@ window.BACKLOG = {
   "B28",
   "B29",
   "B30",
-  "B32"
+  "B32",
+  "B34"
  ],
  "activities": [
   {
@@ -145,20 +146,6 @@ window.BACKLOG = {
    "title": "Put what we learned into the filament instructions",
    "description": "The app still says the feed motor is untested. Tell people to cut the end at a slant, straighten it, turn it while pushing until it goes in the whole way, and push gently from outside the lid for the first feeds.",
    "done_when": "The untested warning is gone and the steps match what worked."
-  },
-  {
-   "id": "B34",
-   "order": 34,
-   "phase": "A6",
-   "size": "XS",
-   "status": "Ready",
-   "depends": [],
-   "read": [
-    "printer/NOTES.md"
-   ],
-   "title": "Is the nozzle leaking?",
-   "description": "The owner saw some plastic around the nozzle after the first print. Find out from photos whether it is ooze on the tip, or a leak from the joint with the metal block or from above it. A leak can bury the heater and sensor wires, so settle this before the next print.",
-   "done_when": "It is known to be ooze, or the joint is fixed and a print leaves it clean."
   }
  ]
 };
