@@ -10,7 +10,6 @@ from vector3.filecheck import check_file
 from vector3.gate import Gate, Limits, Refused
 
 ROOT = Path(__file__).resolve().parents[1]
-REAL_PROFILE = ROOT / "printer" / "vector3_prusaslicer_draft.ini"
 CUBE = ROOT / "tests" / "fixtures" / "cube_first_print.gcode"
 
 
@@ -18,7 +17,7 @@ CUBE = ROOT / "tests" / "fixtures" / "cube_first_print.gcode"
 def files(tmp_path, monkeypatch):
     profile = tmp_path / "printer" / "profile.ini"
     profile.parent.mkdir()
-    shutil.copy(REAL_PROFILE, profile)
+    shutil.copy(bed_height.PROFILE, profile)      # conftest.py made it: the usual height
     monkeypatch.setattr(bed_height, "HEIGHT_FILE", tmp_path / "settings" / "measured_height.toml")
     monkeypatch.setattr(bed_height, "PRACTICE", tmp_path / "settings" / "practice")
     monkeypatch.setattr(bed_height, "PROFILE", profile)

@@ -47,6 +47,7 @@ window.BACKLOG = {
   "B12",
   "B13",
   "B14",
+  "B15",
   "B21",
   "B22",
   "B23",
@@ -59,25 +60,6 @@ window.BACKLOG = {
   "B30"
  ],
  "activities": [
-  {
-   "id": "B15",
-   "order": 15,
-   "phase": "A6",
-   "size": "S",
-   "status": "In progress",
-   "depends": [
-    "B10",
-    "B14",
-    "B30"
-   ],
-   "read": [
-    "CONTEXT.md"
-   ],
-   "title": "Tape the bed and redo the paper test",
-   "description": "Cover the bed with masking tape as the manual says (flat strips, no overlaps), then run the guided paper test and save the new height. Re-slice the cube with it.",
-   "done_when": "All four points drag evenly, the new height is saved and the cube file uses it.",
-   "note": "Bed is taped. Two paper tests did not pass: front right was about 1 mm too high, then too low after its knob was turned. Level it with B30, then test again. When re-slicing, lower Z slowly before the first X/Y move in the start code: the published firmware caps every move at Z130, so from Z134.1 the first X/Y move may raise the bed about 4 mm at full Z speed. Import the updated profile into PrusaSlicer first and turn the brim on. Replace tests/fixtures/cube_first_print.gcode with the new cube; its test should then expect no warnings."
-  },
   {
    "id": "B16",
    "order": 16,
@@ -113,7 +95,8 @@ window.BACKLOG = {
    ],
    "title": "Print the 20 mm cube",
    "description": "First real print, about 37 minutes, watched throughout. Measure the cube afterwards.",
-   "done_when": "The cube finishes, heaters go off by themselves, and its measured X, Y and Z sizes are noted."
+   "done_when": "The cube finishes, heaters go off by themselves, and its measured X, Y and Z sizes are noted.",
+   "note": "Print printer/cube_20mm.gcode, not any older cube file. If the first layer does not stick, the nozzle is probably too high: the feel of the paper varied by 0.3-0.4 mm in B15."
   },
   {
    "id": "B18",
@@ -164,6 +147,21 @@ window.BACKLOG = {
    "description": "The manual allows ABS at 240-260 C nozzle and 90-100 C bed; we have only tested to 198 C. Before going hotter: check for nozzle leaks, find out whether the print head has a PTFE liner (it can give off harmful fumes from about 240-250 C), arrange ventilation, and have Stop and the watchdog proven. Then small supervised steps. The published firmware has its own heater watch switched off.",
    "done_when": "Each step up is logged and the owner has decided. If yes, ABS is unlocked in limits.toml.",
    "note": "[after_off] highest = 225 in limits.toml suits PLA only: ABS needs its own number."
+  },
+  {
+   "id": "B31",
+   "order": 31,
+   "phase": "A6",
+   "size": "S",
+   "status": "Backlog",
+   "depends": [],
+   "read": [
+    "vector3/filecheck.py",
+    "vector3/limits.toml"
+   ],
+   "title": "Keep prints off the metal clip",
+   "description": "A metal clip stands above the glass at the front centre of the bed. The file check does not know about it, so a wide part could send the nozzle into it. Have the owner measure how far it reaches, then refuse files that go low over it. Check the two small black clips at the back too.",
+   "done_when": "A file that goes low over a clip is refused, and the cube still passes."
   }
  ]
 };

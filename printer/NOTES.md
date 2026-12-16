@@ -690,3 +690,11 @@ Launcher: vector3/pronterface.command (double-click). Import check OK; GUI not y
 - 16:38: M84, G28 Z, G1 Z110, Z100, Z90 F150 (bed up for knob access). Then the same start commands at 16:43.
 - Front left drags at 134.0. Front right still loose with one sheet at Z-14.10, the closest allowed: now too low. The app asked for 2-5 sheets but the owner did not notice, so how low is unknown. Ended at 16:47: M104 S0, M140 S0, G28 Z, M84 ok.
 - A spirit level is no use here: it compares the bed with the ground, not with the nozzle's path.
+
+## B15 levelling and the paper test that passed (cold, owner pressed every button) — log logs/link_20261216_170337_355624.log
+- Level the corners (M104 S0, M140 S0, M107, G28 Z, G28 X Y, then per corner G1 X.. Y.. F3000, G1 Z-5.40, Z-12.40, Z-12.90, Z-13.40, Z-13.90 F150, and Z-5.40 again): four sessions between 17:04 and 17:55, with G1 Z110, Z100, Z90 F150 in between for knob access.
+- Paper test 17:30-17:39: 133.6, 133.4, 133.7, 133.8 (0.4 apart, not saved). Levelled again; front left, front right and back middle all dragged at 133.9.
+- **Paper test 17:55-18:04 PASSED: height 133.56 mm saved.** Paper dragged at about Z-13.48 front left and front right, Z-13.68 back middle, about Z-13.43 centre. 29/27 C, heaters off throughout, ended with G28 Z, M84.
+- Minutes earlier the same corners were called "drags" at 133.9, so the feel of the paper varies by 0.3-0.4 mm. If the first layer does not stick, the nozzle is probably too high.
+- The profile's first line ran along the front edge (Y2) at 0.3 mm, where the metal clip stands above the glass. It now runs up the left side, X10 from Y15 to Y80. Never printed with the old one.
+- Cube sliced with PrusaSlicer 2.9.8 from its command line: printer/cube_20mm.gcode. File check: no problems.

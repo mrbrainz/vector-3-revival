@@ -33,7 +33,7 @@ Mac desktop app for an Eaglemoss Vector 3 3D printer. Python 3.12, PySide6 (Qt) 
 ## Printer facts
 - `/dev/cu.usbserial-A94RR9HL`, 115200 baud. Opening the port resets the board: send nothing until `PrinterHeight` (about 13 s), or it starts late or not at all. Position is then unknown until `G28`.
 - Hood up: no replies, and commands already sent run when it closes.
-- +Z moves the bed DOWN. `G28 Z` homes at the bottom and sets Z=120; true height is about 134.1 (`G92 Z134.1`), to be re-measured after taping or levelling.
+- +Z moves the bed DOWN. `G28 Z` homes at the bottom and sets Z=120; true height is 133.56 (`G92 Z133.56`), to be re-measured after taping or levelling. A metal clip stands above the glass at the front centre: keep the nozzle at Y15 or more when low.
 - Z sticks at one low spot: move Z at F150. Bed is 135 x 110 mm in the slicer profile.
 - Firmware turns the nozzle fan on at boot (`M107` stops it). The heatsink fan is always on.
 - The first one or two `M105` replies after a reset show `B:2`: ignore them. `EC:1, Hotend` means the nozzle sensor is unplugged.
@@ -51,4 +51,4 @@ Mac desktop app for an Eaglemoss Vector 3 3D printer. Python 3.12, PySide6 (Qt) 
 - Ticket `note`s: 1–3 sentences (what changed, how verified, limits). No narration.
 
 ## Status (max 3 lines; replace, never append)
-- App done; connecting, homing, Stop and the crash guard are proven on the real printer (B14). Bed is taped, but front right is too low. Next: Level the corners, then the paper test again (B15).
+- App done and proven on the real printer (B14). Bed taped and levelled, height 133.56 mm saved, cube sliced as `printer/cube_20mm.gcode` (B15). Next: load filament (B16), then print the cube (B17).

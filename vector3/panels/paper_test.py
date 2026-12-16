@@ -18,7 +18,7 @@ IMPORT = ("PrusaSlicer does not notice the new profile by itself. In PrusaSlicer
 # For each page: the buttons shown, as (words, name of the method it calls).
 BUTTONS = {
     "start": (("Start the paper test", "start"), ("Level the corners", "level"),
-              ("Put the height in the slicer profile", "repair")),
+              ("Update the slicer", "repair")),
     "pencil": (("Yes, it fits", "pencil_fits"), ("No, it does not fit", "pencil_stuck")),
     "paper": (("Loose", "loose"), ("Drags", "drags"), ("Stuck", "stuck")),
     "corner": tuple((name.capitalize(), f"corner_{number}") for number, (name, _, _) in enumerate(CORNERS)),
@@ -349,6 +349,7 @@ class PaperTestPanel(QGroupBox):
         self.leave.setText("Finish levelling" if levelling else "End the test")
         mend = self.buttons["repair"][1]
         mend.setVisible(page == "start" and differs)
+        self.buttons["level"][1].setVisible(page == "start" and not differs)     # no room for both
         mend.setEnabled(not self._doing and not self._worker.in_the_way())
         if page == "review":
             self.buttons["save"][1].setEnabled(not self._moving and run.result.can_save)

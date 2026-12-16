@@ -268,6 +268,25 @@ window.BACKLOG_ARCHIVE = [
   "note": "All checked on the real printer, 2026-12-15 and 16, owner pressing every button: connect, hood-up message, bed to bottom, Stop while heating, homing and with the hood up, crash guard, numbered lines with resend, and the Pronterface refusal. A restart alone cools the nozzle (74 C and falling 91 s later). Found and fixed B28 and B29. Details in printer/NOTES.md."
  },
  {
+  "id": "B15",
+  "order": 15,
+  "phase": "A6",
+  "size": "S",
+  "status": "Done",
+  "depends": [
+   "B10",
+   "B14",
+   "B30"
+  ],
+  "read": [
+   "CONTEXT.md"
+  ],
+  "title": "Tape the bed and redo the paper test",
+  "description": "Cover the bed with masking tape as the manual says (flat strips, no overlaps), then run the guided paper test and save the new height. Re-slice the cube with it.",
+  "done_when": "All four points drag evenly, the new height is saved and the cube file uses it.",
+  "note": "Taped, levelled with B30, and the paper test passed on the real printer: 133.56 mm saved (points 0.25 mm apart). The cube is sliced with it as printer/cube_20mm.gcode, no warnings. The start line was moved off the metal clip at the front. The old cube stays in tests/fixtures as an example of a file with the hidden bed move."
+ },
+ {
   "id": "B21",
   "order": 21,
   "phase": "A5",

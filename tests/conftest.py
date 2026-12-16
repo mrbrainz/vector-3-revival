@@ -1,12 +1,21 @@
 """Shared by all tests: no real ports, ever, and a window on the pretend printer."""
 import os
+import pathlib
 import subprocess
+import tempfile
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import no_real_ports
 import pytest
 from app_helpers import printer, run_until
+
+from vector3 import bed_height
+
+# The tests use the height in limits.toml, whatever the owner last measured.
+_usual = pathlib.Path(tempfile.mkdtemp(prefix="vector3-test-profile-")) / "profile.ini"
+_usual.write_text(bed_height._changed_profile(bed_height.PROFILE, 134.1))
+bed_height.PROFILE = _usual
 
 
 @pytest.fixture(autouse=True)
