@@ -5,7 +5,7 @@ from PySide6.QtCore import QEventLoop
 from PySide6.QtWidgets import QApplication
 
 
-def run_until(check, limit=8):
+def run_until(check, limit=20):
     """Let the window run until check() is true."""
     end = time.monotonic() + limit
     while True:
@@ -41,7 +41,7 @@ def slow_heat(window):
         supervisor.expect_busy(60)
         return supervisor.link.ask("M109 S190", timeout=60)
     done = window.worker.submit(work, doing="Heating the nozzle")
-    run_until(lambda: printer(window).nozzle.target == 190)
+    run_until(lambda: printer(window).nozzle.target == 190 and window.connection._doing)
     return done
 
 

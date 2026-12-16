@@ -9,6 +9,7 @@ passes then is listed as shaky: it did not pass side by side, so look at it.
 import os
 import pathlib
 import re
+import signal
 import subprocess
 import sys
 import time
@@ -17,13 +18,19 @@ from concurrent.futures import ThreadPoolExecutor
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 AT_ONCE = int(os.environ.get("TESTS_AT_ONCE", 24))
 BATCH = 6
+LIMIT = 180         # seconds for one batch. The longest takes about 65
 PYTEST = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider"]
 
 
 def pytest(*arguments):
-    done = subprocess.run([*PYTEST, *arguments], cwd=ROOT, text=True,
-                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-    return done.returncode, done.stdout
+    run = subprocess.Popen([*PYTEST, *arguments], cwd=ROOT, text=True, start_new_session=True,
+                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    try:
+        text = run.communicate(timeout=LIMIT)[0]
+    except subprocess.TimeoutExpired:
+        os.killpg(run.pid, signal.SIGKILL)      # and any copies of the app it started
+        text = run.communicate()[0] + f"\nSTUCK: stopped after {LIMIT} s: {arguments}"
+    return run.returncode, text
 
 
 def main():

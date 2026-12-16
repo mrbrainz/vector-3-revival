@@ -189,7 +189,7 @@ def test_stop_while_the_printer_is_busy(connected, busy):
             supervisor.expect_busy(60)
             supervisor.link.ask("G28", timeout=60)
         connected.worker.submit(home, "Homing")
-        run_until(lambda: "G28" in printer(connected).executed)
+        run_until(lambda: "G28" in printer(connected).executed and connected.connection._doing)
         assert not printer(connected).homed >= {"Z"}
     assert connected.connection._doing and stop_is_ready(connected)
     connected.stop.click()

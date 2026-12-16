@@ -273,7 +273,9 @@ def test_lock_is_released(tmp_path):
 
 # A whole app, as started by hand, that begins a print by itself on a pretend printer.
 PRINTING = """
-import sys, time
+import os, sys, time, traceback
+# If it cannot get as far as printing, end, or the test would wait for ever.
+sys.excepthook = lambda *problem: (traceback.print_exception(*problem), os._exit(1))
 sys.path.insert(0, "tests")
 import no_real_ports
 from app_helpers import printer, run_until
@@ -321,7 +323,7 @@ def test_signal_during_a_print_closes_without_asking(tmp_path, number, state):
     path.write_text(START + BODY * 20 + END)
     copy = start_copy(tmp_path, PRINTING, str(tmp_path), str(path), state)
     try:
-        assert copy.stdout.readline().startswith("printing 190")
+        assert copy.stdout.readline().startswith("printing 190"), copy.stderr.read()
         copy.send_signal(number)
         said, errors = copy.communicate(timeout=40)
         assert copy.returncode == 0, errors
