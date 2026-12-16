@@ -668,3 +668,7 @@ Launcher: vector3/pronterface.command (double-click). Import check OK; GUI not y
 - Connect in silence: `start` after 10.9 s. Then M114, G28 Z; M114 Z:120.00; G90, G1 Z70.00 F150, M114 Z:70.00 after 20 s.
 - 11:46:24 M114, G28 Z. STOP while the bed was moving: port closed 11:46:27.2, reopened 11:46:27.4, `start` 10.9 s later. Owner: bed stopped in about 1 s; the printer beeped and the green light stopped flashing as it came back. 19/19 C throughout. **STOP DURING HOMING WORKS.**
 - M104 S0 was sent 0.5 s after `start` but answered only after 1.6 s: the board is deaf for 2.1 s after `start` while it looks for an SD card. The app gave up after 1 s and never sent M140 S0 (both heaters were already off from the restart). Fixed: the app now waits for `PrinterHeight`, the last start-up line.
+
+## B14 Stop with the hood up, then moving-bed Stop again (cold, owner pressed every button) — logs link_20261216_121437_166562, _121515_961468, _122130_205562
+- Hood lifted: no reply to M105, "Not answering" 2 s later. STOP with the hood up at about 12:15:15: board restarted, `start` after 10.9 s (it starts with the hood up). M104 S0 sent, no reply until the hood closed at 12:16:10, then ok and a beep. **STOP WITH THE HOOD UP WORKS** (the restart does it; M140 S0 is not sent then).
+- Then M114, G28 Z (9.9 s), G90, G1 Z70.00 F150, M114, G28 Z; STOP while moving at 12:21:29. Bed stopped in about 1 s, `start` after 10.9 s, then M104 S0 ok and M140 S0 ok. 20/19 C throughout.
