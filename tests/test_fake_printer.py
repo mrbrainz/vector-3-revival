@@ -30,6 +30,16 @@ def numbered(n, command):
 
 
 # ---- starting up and simple replies ----------------------------------------
+def test_commands_while_starting_hold_it_up():
+    p = FakePrinter()
+    for _ in range(7):
+        p.feed(b"M105\n")
+        p.advance(3.8)
+    assert p.take_output() == b""
+    p.advance(12)
+    assert p.take_output().startswith(b"start")
+
+
 def test_silent_until_start_and_early_commands_are_lost():
     p = FakePrinter()
     p.feed(b"M104 S190\n")

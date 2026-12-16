@@ -57,6 +57,23 @@ window.BACKLOG = {
  ],
  "activities": [
   {
+   "id": "B29",
+   "order": 29,
+   "phase": "A2",
+   "size": "S",
+   "status": "In progress",
+   "depends": [
+    "B23"
+   ],
+   "read": [
+    "vector3/link.py",
+    "vector3/fake_printer.py"
+   ],
+   "title": "Say nothing while the printer starts up",
+   "description": "After Stop during homing the real board did not restart within 25 s, twice. The app was sending M105 every 4 s while it started, which holds it up. Wait for `start` in silence, as the old scripts and the crash guard do.",
+   "done_when": "Nothing is sent before `start`, the pretend printer copies the hold-up, all tests pass, and Stop during homing reconnects on the real printer."
+  },
+  {
    "id": "B14",
    "order": 14,
    "phase": "A6",
@@ -75,7 +92,7 @@ window.BACKLOG = {
    "title": "First real test: connect, bed to bottom, Stop",
    "description": "Owner beside the printer, hood down, bed clear. Test connect, hood-up message and bed to bottom cold, then Stop during a short, approved heat test.",
    "done_when": "Each step is confirmed by the owner and logged, and heaters are seen cooling after Stop.",
-   "note": "2026-12-15: connect, hood-up message, bed to bottom (24 s) and the crash guard restarting the board all worked. Stop at 105 C was confirmed by the printer but gave a false alarm (B28), fixed and repeated: Stop at 52 C peaked at 84 C after 23 s, then cooled to 41 C in under 5 min with no alarm. [after_off] then raised to 60 C and 40 s. No temperatures are answered during homing. Still to do: Also check the real board accepts numbered lines with checksums, using harmless commands such as M105. Time Stop on the real board during homing and with the hood up, and confirm that reopening the port really turns the heaters off. The owner must first allow the real printer: REAL_PRINTER_ALLOWED in vector3/ports.py, and the test in tests/test_ports.py that expects it to be off. Check that the app notices Pronterface holding the port. Confirm that M114 only answers once a move has finished, and reports Z 120 after homing. Also check resend replies, and whether temperatures are answered during long moves."
+   "note": "2026-12-15: connect, hood-up message, bed to bottom (24 s) and the crash guard restarting the board all worked. Stop at 105 C was confirmed by the printer but gave a false alarm (B28), fixed and repeated: Stop at 52 C peaked at 84 C after 23 s, then cooled to 41 C in under 5 min with no alarm. [after_off] then raised to 60 C and 40 s. No temperatures are answered during homing. 2026-12-16, cold: Stop during homing halted the bed in about 1 s, but the board did not come back in two 25 s tries (B29); M114 answers only after a move and gives Z 120 after homing. Still to do: repeat Stop during homing with B29. Also check the real board accepts numbered lines with checksums, using harmless commands such as M105. Time Stop with the hood up, and confirm that reopening the port really turns the heaters off. The owner must first allow the real printer: REAL_PRINTER_ALLOWED in vector3/ports.py, and the test in tests/test_ports.py that expects it to be off. Check that the app notices Pronterface holding the port. Also check resend replies, and whether temperatures are answered during long moves."
   },
   {
    "id": "B15",

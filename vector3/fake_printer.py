@@ -133,6 +133,7 @@ class FakePrinter:
         self._temp_reads = 0
         self._owed = 0.0                # simulated time used but not yet passed
         self._booting = True
+        self._heard = False             # something arrived while starting up
         self._listening = False
         self._program = self._firmware()
 
@@ -191,7 +192,8 @@ class FakePrinter:
         for _ in range(min(BYTES_PER_TICK, len(self._wire))):
             byte = self._wire.popleft()
             if self._booting:
-                continue                # anything sent before `start` is lost [seen]
+                self._heard = True      # anything sent before `start` is lost [seen]
+                continue
             if len(self._rx) >= RX_BUFFER and self._listening and not self.silent:
                 self._read_commands()
             if len(self._rx) >= RX_BUFFER:
@@ -231,7 +233,15 @@ class FakePrinter:
             yield
 
     def _firmware(self):
-        yield from self._pass_time(BOOT_SECONDS)
+        # [seen] Commands sent during the wait hold it up, sometimes for over 25 s.
+        # How it decides is not known, so this is the worst case: it starts again.
+        self._heard = True
+        while self._heard:
+            self._heard = False
+            waited = 0.0
+            while waited < BOOT_SECONDS and not self._heard:
+                yield
+                waited += TICK
         self._booting = False
         self._say("start")
         self._say("SD init fail")

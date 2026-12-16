@@ -3,7 +3,8 @@
 Wraps Printrun's printcore. printcore opens the port and does the reading and
 writing; this adds what the Vector 3 needs on top:
 
-- Waits for the board to restart after connecting, which takes 11-15 s.
+- Waits for the board to restart after connecting, which takes 11-15 s. Sends
+  nothing until then: that would hold the board up.
 - Sends one command at a time and waits for its reply. Left alone, printcore
   sends everything at once when it is not printing.
 - If a reply never comes (usually the hood is up), sends nothing more until it
@@ -107,6 +108,19 @@ class _GatedCore(printcore):
                     self.printing = False
                 return
         super()._send(command, lineno, calcchecksum)
+
+    def _listen_until_online(self):
+        """Wait for `start` in silence.
+
+        printcore would send M105 every 4 s. Anything sent while the board is
+        starting holds it up: 11 to over 25 s, against a steady 11 to 15 s.
+        """
+        while not self.online and self._listen_can_continue():
+            line = self._readline()
+            if line is None:                # unreadable, or the port has gone
+                time.sleep(0.05)
+            elif line.startswith(tuple(self.greetings)):
+                self.online = True
 
 
 @dataclass

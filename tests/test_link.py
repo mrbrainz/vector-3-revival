@@ -39,11 +39,17 @@ def test_connects_and_asks(port, link):
     assert port.connections == 1
 
 
-def test_connecting_only_ever_asks_for_temperatures(port, link):
-    sent = [line.split(None, 2)[2].strip() for line in link.log_path.read_text().splitlines()
-            if line.split()[1] == "sent"]
-    assert set(sent) <= {"M105"}
-    assert set(port.printer.executed) <= {"M105"}
+def test_connecting_sends_nothing(port, link):
+    assert "sent" not in [line.split()[1] for line in link.log_path.read_text().splitlines()]
+    assert port.printer.executed == []
+
+
+def test_nothing_is_sent_while_the_board_starts(tmp_path):
+    """Real speed matters here: printcore asked again every 4 s, which held the board up."""
+    with FakePort(speed=1) as port, \
+            L.PrinterLink(log_dir=tmp_path, start_timeout=14, quiet=0.1) as link:
+        link.connect(port.path)
+        assert link.state == L.READY
 
 
 def test_untrusted_bed_readings_are_hidden(link):

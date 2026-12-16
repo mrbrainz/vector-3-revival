@@ -657,3 +657,9 @@ Launcher: vector3/pronterface.command (double-click). Import check OK; GUI not y
 - Start 19/19 C. M107, M104 S190 at 19:49:39; STOP at 19:50:03 reading 52: M104 S0, M140 S0, M84 all ok. Peak 84 at +23 s; 78 at +60 s; 66 at +120 s; 41 at +270 s. Bed 19 throughout. No alarm. **STOP WORKS, the heater really switches off.**
 - Rise of 32 C was more than the model gave, so the allowance after switching off went from 40 C / 30 s to 60 C / 40 s (owner agreed).
 - App closed cleanly at 20:12: M104 S0, M140 S0, M84 ok. Printer then switched off.
+
+## B14 Stop while the bed is moving, cold (owner pressed every button) — logs link_20261216_105250_716042, _105414_765658, _105440_313109
+- Connect: `start` after 11.5 s. M114, G28 Z ok (2.7 s, already at the bottom). M114 Z:120.00. G90, G1 Z70.00 F150, M114: its reply came 20 s later, once the move had finished, Z:70.00. M105 was answered as normal afterwards.
+- 10:54:09 M114, G28 Z. STOP pressed while the bed was moving. The board was busy, so M104/M140 were not sent; the app closed and reopened the port at 10:54:14. Owner: bed stopped in about 1 s.
+- No `start` after that: two tries of 25 s each. Green light flashing (it does that during G28). App: "Stopped by you. The heaters were not on. The printer is not connected". Owner switched off. Never heated; last reading 18/18 C.
+- Likely cause: printcore sends M105 every 3.8 s until `start`, and that holds the bootloader up. `start` with nothing sent: 10.8 s or 15.0 s on every earlier run. With M105: 22.9, 19.1, 11.5 s, then over 25 s twice, and each time it did come just as an M105 went out. Fixed in B29, not yet proven on the real printer.
