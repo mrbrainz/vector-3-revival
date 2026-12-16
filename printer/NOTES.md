@@ -709,4 +709,4 @@ Launcher: vector3/pronterface.command (double-click). Import check OK; GUI not y
 ## B17 FIRST PRINT: 20 mm cube (owner beside the printer, pressed every button) — same log
 - printer/cube_20mm.gcode, every command in that file, 18:54:12 to 19:33:55. Before it: M110 N-1, M104 S0, M140 S0, G90, M82, G92 E0. After it: M104 S0, M140 S0, M107, M84. At temperature by 18:56:13, first line at 18:57.
 - **FINISHED.** No resends, no errors, the printer never stopped answering. Nozzle about 187-194 C while printing, bed up to 55 C (set to 50). Longest gap between temperatures 7 s, so they are answered during a print. Owner: first layer flat and sticking.
-- Heat was switched on with the nozzle still warm, well over 100 C, and this time it came back in time.
+- Heat was switched on with the nozzle still at 117 C, and it heated straight away, as the B32 sums say it should below about 120 C.
