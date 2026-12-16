@@ -7,7 +7,7 @@ import pytest
 from app_helpers import heat, meddle, printer, run_until
 from test_bed_height import files  # noqa: F401  (temporary copies of everything saved)
 
-from vector3 import bed_height, fake_printer, moves, paper_test, ports
+from vector3 import bed_height, fake_printer, moves, paper_test
 from vector3 import link as L
 from vector3.gate import Limits
 from vector3.paper_test import (BIGGEST_STEP, DRAGS, LOOSE, MOST_SHEETS, PENCIL, POINTS, STUCK, GiveUp,
@@ -384,4 +384,3 @@ def test_profile_that_could_not_be_written_is_offered_again(person, files, for_r
 def test_result_judges_how_even_the_bed_is():
     assert Result((134.1, 134.1, 134.1, 134.4), 134.25, 134.1).can_save
     assert not Result((134.1, 134.1, 134.1, 134.5), 134.3, 134.1).can_save
-    assert ports.REAL_PRINTER_ALLOWED is False

@@ -11,7 +11,7 @@ Mac desktop app for an Eaglemoss Vector 3 3D printer. Python 3.12, PySide6 (Qt) 
 - `vector3/app.py` — the app (`.venv/bin/python -m vector3.app`). `window.py` stacks the widgets in `panels/`; `worker.py` does all printer work off the UI thread.
 - `vector3/style.py` — the whole look (Workshop). Widgets name a role; they never set their own colours or fonts. Red is only for Stop and danger.
 - `vector3/filecheck.py` — checks a print file. `vector3/printjob.py` — prints it. `vector3/paper_test.py` — the paper test steps.
-- `vector3/ports.py` — finds the printer's USB port without opening it. `REAL_PRINTER_ALLOWED` keeps the app off the real printer until B14; only the owner may change it.
+- `vector3/ports.py` — finds the printer's USB port without opening it. `REAL_PRINTER_ALLOWED` is on since B14; only the owner may change it. Tests never open a real port (`tests/no_real_ports.py`).
 - `vector3/moves.py` — careful bed and head moves for panels. `vector3/bed_height.py` — the measured bed height, which replaces `z_bottom` from `limits.toml` once saved.
 - `vector3/fake_printer.py` — pretend printer. Tests: `.venv/bin/python tools/test.py` (side by side, under 2 min; add file names while working, run all before updating main).
 - `printer/` — live notes, checklist, slicer profile and the earlier `v3_*.py` scripts. The scripts talk to the REAL printer and some connect even with `--help`: do not run them casually.
@@ -31,7 +31,7 @@ Mac desktop app for an Eaglemoss Vector 3 3D printer. Python 3.12, PySide6 (Qt) 
 - No firmware flashing or EEPROM writes (`M500`, `M502`). The power switch is the only real emergency stop; the UI must say so.
 
 ## Printer facts
-- `/dev/cu.usbserial-A94RR9HL`, 115200 baud. Opening the port resets the board: wait for `start` (11-15 s). Position is then unknown until `G28`.
+- `/dev/cu.usbserial-A94RR9HL`, 115200 baud. Opening the port resets the board: send nothing until `PrinterHeight` (about 13 s), or it starts late or not at all. Position is then unknown until `G28`.
 - Hood up: no replies, and commands already sent run when it closes.
 - +Z moves the bed DOWN. `G28 Z` homes at the bottom and sets Z=120; true height is about 134.1 (`G92 Z134.1`), to be re-measured after taping or levelling.
 - Z sticks at one low spot: move Z at F150. Bed is 135 x 110 mm in the slicer profile.
@@ -51,4 +51,4 @@ Mac desktop app for an Eaglemoss Vector 3 3D printer. Python 3.12, PySide6 (Qt) 
 - Ticket `note`s: 1–3 sentences (what changed, how verified, limits). No narration.
 
 ## Status (max 3 lines; replace, never append)
-- All app work is done, tested on the pretend printer only. First real use is the supervised test in B14.
+- App done. Connecting, homing, Stop and the crash guard are proven on the real printer (B14). Next: tape the bed and paper test (B15).

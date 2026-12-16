@@ -63,7 +63,7 @@ window.BACKLOG = {
    "order": 15,
    "phase": "A6",
    "size": "S",
-   "status": "Backlog",
+   "status": "Ready",
    "depends": [
     "B10",
     "B14"

@@ -15,8 +15,7 @@ from ..fake_printer import FakePort
 
 LOWEST_REAL = 5         # the printer says 0 when a temperature sensor is unplugged
 LOOK_EVERY = 4000       # ms between looks for the real printer
-NOT_YET = ("Not available yet: a supervised first test (B14), with you beside the printer, "
-           "comes first.")
+SWITCHED_OFF = "The real printer is switched off in this copy of the app."
 
 
 def label(role=""):
@@ -214,4 +213,4 @@ class ConnectionPanel(QGroupBox):
             allowed and found and found.port and not found.used_by and not found.unsure))
         words = self._real_words()
         self.real_detail.setText(words if allowed else
-                                 f"{NOT_YET}\n{words.replace(' Connecting restarts the printer.', '')}")
+                                 f"{SWITCHED_OFF}\n{words.replace(' Connecting restarts the printer.', '')}")

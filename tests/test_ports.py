@@ -82,9 +82,10 @@ def test_lsof_really_spots_another_program(tmp_path):
         other.wait()
 
 
-def test_the_real_printer_is_switched_off_for_now():
-    assert ports.REAL_PRINTER_ALLOWED is False
-    with pytest.raises(CannotConnect, match="B14"):
+def test_the_real_printer_can_be_switched_off(monkeypatch):
+    assert ports.REAL_PRINTER_ALLOWED is True       # the owner's decision, after B14
+    monkeypatch.setattr(ports, "REAL_PRINTER_ALLOWED", False)
+    with pytest.raises(CannotConnect, match="switched off"):
         ports.check_may_connect(PORT, find=lambda: pytest.fail("no need to look"))
 
 
@@ -93,8 +94,7 @@ def test_the_real_printer_is_switched_off_for_now():
     (ports.Found(PORT, used_by="Pronterface"), "Pronterface is using the printer"),
     (ports.Found(PORT, unsure=True), "Could not check"),
 ])
-def test_refusals_once_it_is_allowed(monkeypatch, found, words):
-    monkeypatch.setattr(ports, "REAL_PRINTER_ALLOWED", True)
+def test_refusals(found, words):
     with pytest.raises(CannotConnect, match=words):
         ports.check_may_connect(PORT, find=lambda: found)
     ports.check_may_connect(PORT, find=lambda: ports.Found(PORT))

@@ -8,9 +8,9 @@ from dataclasses import dataclass
 
 from .link import CannotConnect
 
-# The real printer stays out of reach until the supervised first test (B14).
-# Only the owner may change this, and only when standing beside the printer.
-REAL_PRINTER_ALLOWED = False
+# The owner allowed the real printer on 2026-12-16, after the supervised tests
+# (B14). Only the owner may change this. False keeps the app off it completely.
+REAL_PRINTER_ALLOWED = True
 
 PRINTER_SERIAL = "A94RR9HL"     # of the USB chip on the printer's own board
 
@@ -80,8 +80,7 @@ def in_use_message(program):
 def check_may_connect(port, find=look):
     """Raise CannotConnect unless it is fine to open this real port now."""
     if not REAL_PRINTER_ALLOWED:
-        raise CannotConnect("The real printer cannot be used yet. The supervised first test "
-                            "(B14) comes first.")
+        raise CannotConnect("The real printer is switched off in this copy of the app.")
     found = find()
     if found.port != port:
         raise CannotConnect("The printer is not plugged in. Check the USB cable, and that the "

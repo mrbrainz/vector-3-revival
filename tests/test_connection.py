@@ -106,7 +106,7 @@ def test_error_printer_never_starts(window):
     run_until(lambda: heading(window) == "Connected")
 
 
-# ---- the real printer, which must stay out of reach ---------------------------
+# ---- the real printer ---------------------------------------------------------
 def found(window, *args, **kwargs):
     run_until(lambda: not window.connection._looking.is_alive())
     run_until(lambda: True)                     # the first look's own news is in
@@ -114,16 +114,17 @@ def found(window, *args, **kwargs):
     return window.connection.real_detail.text()
 
 
-def test_real_printer_is_shown_but_switched_off(window):
+def test_real_printer_can_be_switched_off(window, monkeypatch):
+    monkeypatch.setattr(ports, "REAL_PRINTER_ALLOWED", False)
     assert "Found." in found(window, PORT)
-    assert "supervised first test (B14)" in window.connection.real_detail.text()
+    assert "switched off in this copy" in window.connection.real_detail.text()
     assert not window.connection.real_button.isEnabled()
     window.connection.real_button.click()
     window.connection.connect_real()            # even if something got past the button
     assert window.worker.link.state == L.DISCONNECTED and not window.connection._doing
     done = window.worker.connect_to(PORT)       # or past the window
     run_until(done.done)
-    assert isinstance(done.exception(), L.CannotConnect) and "B14" in str(done.exception())
+    assert isinstance(done.exception(), L.CannotConnect) and "switched off" in str(done.exception())
 
 
 def test_says_who_has_the_port(window):
@@ -132,11 +133,10 @@ def test_says_who_has_the_port(window):
     assert "Not found" in found(window)
 
 
-def test_button_rules_once_it_is_allowed(window, monkeypatch):
-    """Switches the rule on for a moment, with the connecting itself cut off."""
+def test_button_rules(window, monkeypatch):
+    """With the connecting itself cut off."""
     asked_for = []
     monkeypatch.setattr(window.worker, "connect_to", asked_for.append)
-    monkeypatch.setattr(ports, "REAL_PRINTER_ALLOWED", True)
     button = window.connection.real_button
     for blocked in (dict(), dict(port=PORT, used_by="Pronterface"), dict(port=PORT, unsure=True)):
         found(window, **blocked)
