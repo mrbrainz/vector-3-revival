@@ -37,7 +37,7 @@ Mac desktop app for an Eaglemoss Vector 3 3D printer. Python 3.12, PySide6 (Qt) 
 - Z sticks at one low spot: move Z at F150. Bed is 135 x 110 mm in the slicer profile.
 - Firmware turns the nozzle fan on at boot (`M107` stops it). The heatsink fan is always on.
 - The first one or two `M105` replies after a reset show `B:2`: ignore them. `EC:1, Hotend` means the nozzle sensor is unplugged.
-- Untested so far: feed motor, loading filament, a full print. The SD card fails at boot, so prints go over USB.
+- The SD card fails at boot, so prints go over USB.
 - Every command ever sent to the printer is logged in `printer/NOTES.md`. It is long: grep it. Raw logs, photos and the published firmware (`ref/`) are in `../vector-3/vector3/`.
 
 ## Working lean with tokens
@@ -51,4 +51,4 @@ Mac desktop app for an Eaglemoss Vector 3 3D printer. Python 3.12, PySide6 (Qt) 
 - Ticket `note`s: 1–3 sentences (what changed, how verified, limits). No narration.
 
 ## Status (max 3 lines; replace, never append)
-- App done and proven on the real printer (B14). Bed taped and levelled, height 133.56 mm saved, cube sliced as `printer/cube_20mm.gcode` (B15). Next: load filament (B16), then print the cube (B17).
+- The first cube printed on 2026-12-16 with no faults (`printer/cube_20mm.gcode`). Next: measure it (B17), then tune the slicer profile (B19).

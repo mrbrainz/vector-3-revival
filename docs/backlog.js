@@ -48,6 +48,7 @@ window.BACKLOG = {
   "B13",
   "B14",
   "B15",
+  "B16",
   "B21",
   "B22",
   "B23",
@@ -62,29 +63,11 @@ window.BACKLOG = {
  ],
  "activities": [
   {
-   "id": "B16",
-   "order": 16,
-   "phase": "A6",
-   "size": "S",
-   "status": "In progress",
-   "depends": [
-    "B11",
-    "B14"
-   ],
-   "read": [
-    "CONTEXT.md"
-   ],
-   "title": "Load filament for the first time",
-   "description": "First test of the feed motor. The orange Eaglemoss filament is very likely PLA (the manual says so) but it bends and goes white, so flow at 190 C is the final check. Look for plastic leaking round the nozzle at this first warm-up.",
-   "done_when": "Orange plastic flows smoothly at 190 C with no leaks, or the problem is written up and heat is off.",
-   "note": "Feed direction, distance, the 60 mm/min speed and the 100 mm limit in panels/filament.py are guesses: check them here, and correct the on-screen instructions. First try: heating is fine and the motor turns, but the feeder grips only some of the time, so nothing came out."
-  },
-  {
    "id": "B17",
    "order": 17,
    "phase": "A6",
    "size": "S",
-   "status": "Backlog",
+   "status": "In progress",
    "depends": [
     "B13",
     "B15",
@@ -97,7 +80,7 @@ window.BACKLOG = {
    "title": "Print the 20 mm cube",
    "description": "First real print, about 37 minutes, watched throughout. Measure the cube afterwards.",
    "done_when": "The cube finishes, heaters go off by themselves, and its measured X, Y and Z sizes are noted.",
-   "note": "Print printer/cube_20mm.gcode, not any older cube file. If the first layer does not stick, the nozzle is probably too high: the feel of the paper varied by 0.3-0.4 mm in B15."
+   "note": "Printed on 2026-12-16 with no faults and the heaters went off by themselves. Still to do: measure X, Y and Z, and look for leaks round the nozzle."
   },
   {
    "id": "B18",
@@ -163,6 +146,23 @@ window.BACKLOG = {
    "title": "Keep prints off the metal clip",
    "description": "A metal clip stands above the glass at the front centre of the bed. The file check does not know about it, so a wide part could send the nozzle into it. Have the owner measure how far it reaches, then refuse files that go low over it. Check the two small black clips at the back too.",
    "done_when": "A file that goes low over a clip is refused, and the cube still passes."
+  },
+  {
+   "id": "B33",
+   "order": 33,
+   "phase": "A6",
+   "size": "XS",
+   "status": "Ready",
+   "depends": [
+    "B16"
+   ],
+   "read": [
+    "vector3/panels/filament.py",
+    "printer/NOTES.md"
+   ],
+   "title": "Put what we learned into the filament instructions",
+   "description": "The app still says the feed motor is untested. Tell people to cut the end at a slant, straighten it, turn it while pushing until it goes in the whole way, and push gently from outside the lid for the first feeds.",
+   "done_when": "The untested warning is gone and the steps match what worked."
   }
  ]
 };

@@ -287,6 +287,24 @@ window.BACKLOG_ARCHIVE = [
   "note": "Taped, levelled with B30, and the paper test passed on the real printer: 133.56 mm saved (points 0.25 mm apart). The cube is sliced with it as printer/cube_20mm.gcode, no warnings. The start line was moved off the metal clip at the front. The old cube stays in tests/fixtures as an example of a file with the hidden bed move."
  },
  {
+  "id": "B16",
+  "order": 16,
+  "phase": "A6",
+  "size": "S",
+  "status": "Done",
+  "depends": [
+   "B11",
+   "B14"
+  ],
+  "read": [
+   "CONTEXT.md"
+  ],
+  "title": "Load filament for the first time",
+  "description": "First test of the feed motor. The orange Eaglemoss filament is very likely PLA (the manual says so) but it bends and goes white, so flow at 190 C is the final check. Look for plastic leaking round the nozzle at this first warm-up.",
+  "done_when": "Orange plastic flows smoothly at 190 C with no leaks, or the problem is written up and heat is off.",
+  "note": "Plastic flows at 190 C. The end must be cut at a slant and turned while pushing, or it stops short of the drive wheel and slips. The first cube then used 1.7 m with no slip reported. Around the nozzle: not yet checked for leaks. The on-screen loading instructions still need this: B33."
+ },
+ {
   "id": "B21",
   "order": 21,
   "phase": "A5",

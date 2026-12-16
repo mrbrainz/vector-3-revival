@@ -704,3 +704,9 @@ Launcher: vector3/pronterface.command (double-click). Import check OK; GUI not y
 - M107, M104 S190 at 18:27:17 from 22 C: 186 after 85 s, peak 198, then 186-194. Hood closed throughout.
 - 20 feeds from 18:28:56 to 18:32:47 (each G92 E0, G1 E5 F60, G4 P1, G92 E0), one more at 18:35:34. The feed motor hums and moves the filament in, but only some of the time: it slips. No plastic came out. M104 S0, M140 S0 at 18:35:22.
 - **Reheating from warm:** M104 S190 at 167 C (18:36:08) and 177 C (18:37:09): the reading fell to 158 and 160 and turned only after 35-40 s, so the watchdog stopped both ("not heating up properly"), correctly by its rule. It then rose 15 C, from heat already on its way. The heater is fine. Cause, which fits the published firmware (Kp 2, I max 80): while off, the integral winds down to -80, so above about 160 C there is no power at first, and full power only below about 120 C. The app now waits for under 100 C (B32).
+- Filament pulled out with no tooth marks: it had stopped short of the drive wheel. With the end cut at a slant and turned while pushing, it went in further by hand. 18:50: M107, M104 S190, two feeds, and **orange plastic came out of the nozzle**. M104 S0, M140 S0.
+
+## B17 FIRST PRINT: 20 mm cube (owner beside the printer, pressed every button) — same log
+- printer/cube_20mm.gcode, every command in that file, 18:54:12 to 19:33:55. Before it: M110 N-1, M104 S0, M140 S0, G90, M82, G92 E0. After it: M104 S0, M140 S0, M107, M84. At temperature by 18:56:13, first line at 18:57.
+- **FINISHED.** No resends, no errors, the printer never stopped answering. Nozzle about 187-194 C while printing, bed up to 55 C (set to 50). Longest gap between temperatures 7 s, so they are answered during a print. Owner: first layer flat and sticking.
+- Heat was switched on with the nozzle still warm, well over 100 C, and this time it came back in time.
