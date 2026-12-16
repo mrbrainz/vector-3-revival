@@ -672,3 +672,8 @@ Launcher: vector3/pronterface.command (double-click). Import check OK; GUI not y
 ## B14 Stop with the hood up, then moving-bed Stop again (cold, owner pressed every button) — logs link_20261216_121437_166562, _121515_961468, _122130_205562
 - Hood lifted: no reply to M105, "Not answering" 2 s later. STOP with the hood up at about 12:15:15: board restarted, `start` after 10.9 s (it starts with the hood up). M104 S0 sent, no reply until the hood closed at 12:16:10, then ok and a beep. **STOP WITH THE HOOD UP WORKS** (the restart does it; M140 S0 is not sent then).
 - Then M114, G28 Z (9.9 s), G90, G1 Z70.00 F150, M114, G28 Z; STOP while moving at 12:21:29. Bed stopped in about 1 s, `start` after 10.9 s, then M104 S0 ok and M140 S0 ok. 20/19 C throughout.
+
+## B14 numbered lines and Pronterface (cold, owner beside the printer)
+- tools/check_lines.py: M110 N-1, then M105 as lines N0-N7, all ok. N5 sent with a wrong checksum: `Error: checksum mismatch, Last Line:4`, `Resend:5`, `ok`; sent again, ok. M104 S0, M140 S0, M84 ok. **NUMBERED LINES AND RESEND WORK.**
+- Eight M105 straight after start-up all gave B:2: the false bed reading lasts by time (about 3 s), not by count.
+- Pronterface connected (M105 only): the app refused with "Pronterface is using the printer", and connected once Pronterface was closed.
