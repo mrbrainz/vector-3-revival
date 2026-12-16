@@ -305,6 +305,26 @@ window.BACKLOG_ARCHIVE = [
   "note": "Plastic flows at 190 C. The end must be cut at a slant and turned while pushing, or it stops short of the drive wheel and slips. The first cube then used 1.7 m with no slip reported. Around the nozzle: not yet checked for leaks. The on-screen loading instructions still need this: B33."
  },
  {
+  "id": "B17",
+  "order": 17,
+  "phase": "A6",
+  "size": "S",
+  "status": "Done",
+  "depends": [
+   "B13",
+   "B15",
+   "B16",
+   "B21"
+  ],
+  "read": [
+   "CONTEXT.md"
+  ],
+  "title": "Print the 20 mm cube",
+  "description": "First real print, about 37 minutes, watched throughout. Measure the cube afterwards.",
+  "done_when": "The cube finishes, heaters go off by themselves, and its measured X, Y and Z sizes are noted.",
+  "note": "Printed on 2026-12-16 in 40 minutes with no faults; the heaters went off by themselves. About 20 mm on every side with a ruler. Plastic seen around the nozzle: B34."
+ },
+ {
   "id": "B21",
   "order": 21,
   "phase": "A5",

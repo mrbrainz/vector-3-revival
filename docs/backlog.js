@@ -49,6 +49,7 @@ window.BACKLOG = {
   "B14",
   "B15",
   "B16",
+  "B17",
   "B21",
   "B22",
   "B23",
@@ -62,26 +63,6 @@ window.BACKLOG = {
   "B32"
  ],
  "activities": [
-  {
-   "id": "B17",
-   "order": 17,
-   "phase": "A6",
-   "size": "S",
-   "status": "In progress",
-   "depends": [
-    "B13",
-    "B15",
-    "B16",
-    "B21"
-   ],
-   "read": [
-    "CONTEXT.md"
-   ],
-   "title": "Print the 20 mm cube",
-   "description": "First real print, about 37 minutes, watched throughout. Measure the cube afterwards.",
-   "done_when": "The cube finishes, heaters go off by themselves, and its measured X, Y and Z sizes are noted.",
-   "note": "Printed on 2026-12-16 with no faults and the heaters went off by themselves. Still to do: measure X, Y and Z, and look for leaks round the nozzle."
-  },
   {
    "id": "B18",
    "order": 18,
@@ -121,7 +102,8 @@ window.BACKLOG = {
    "status": "Backlog",
    "depends": [
     "B14",
-    "B17"
+    "B17",
+    "B34"
    ],
    "read": [
     "CONTEXT.md",
@@ -163,6 +145,20 @@ window.BACKLOG = {
    "title": "Put what we learned into the filament instructions",
    "description": "The app still says the feed motor is untested. Tell people to cut the end at a slant, straighten it, turn it while pushing until it goes in the whole way, and push gently from outside the lid for the first feeds.",
    "done_when": "The untested warning is gone and the steps match what worked."
+  },
+  {
+   "id": "B34",
+   "order": 34,
+   "phase": "A6",
+   "size": "XS",
+   "status": "Ready",
+   "depends": [],
+   "read": [
+    "printer/NOTES.md"
+   ],
+   "title": "Is the nozzle leaking?",
+   "description": "The owner saw some plastic around the nozzle after the first print. Find out from photos whether it is ooze on the tip, or a leak from the joint with the metal block or from above it. A leak can bury the heater and sensor wires, so settle this before the next print.",
+   "done_when": "It is known to be ooze, or the joint is fixed and a print leaves it clean."
   }
  ]
 };

@@ -51,4 +51,4 @@ Mac desktop app for an Eaglemoss Vector 3 3D printer. Python 3.12, PySide6 (Qt) 
 - Ticket `note`s: 1–3 sentences (what changed, how verified, limits). No narration.
 
 ## Status (max 3 lines; replace, never append)
-- The first cube printed on 2026-12-16 with no faults (`printer/cube_20mm.gcode`). Next: measure it (B17), then tune the slicer profile (B19).
+- The first cube printed on 2026-12-16 with no faults, about 20 mm on every side (`printer/cube_20mm.gcode`). Next: check the plastic around the nozzle before printing again (B34), then tune the slicer profile (B19).
