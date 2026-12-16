@@ -681,3 +681,12 @@ Launcher: vector3/pronterface.command (double-click). Import check OK; GUI not y
 ## B14 a restart really turns the heater off (owner beside the printer, pressed every button) — logs link_20261216_123258_657226, _123639_767435
 - 20/20 C. M107, M104 S190 at 12:36:13. Hood lifted at about 12:36:33. STOP with the hood up: port reopened 12:36:39.8, `start` 10.9 s later. M104 S0 sent at 12:36:53 but not answered until the hood closed at 12:38:10.
 - First reading then, 91 s after the restart: 74 C, and falling steadily: 69 at +20 s, 60 at +60 s. Still heating, it would have been near 185 (run of 2026-12-14: 181 C after 87 s). Bed 20 C. **OPENING THE PORT TURNS THE HEATER OFF, even with the hood up.** B14 done.
+
+## B15 paper test after taping, first try (cold, owner pressed every button) — log logs/link_20261216_155930_134559.log (both tries)
+- Start: M104 S0, M140 S0, M107, G28 Z, G28 X Y, G90, then at each point G1 X.. Y.. F3000 and G1 Z.. F150 steps, M114 around every move. End: M104 S0, M140 S0, G28 Z, M84. A start at 16:04 was ended early; the full run was 16:11-16:25. 21-25 C throughout.
+- Paper drags: front left 133.9, **front right 132.9**, back middle 133.8, centre 133.9 (after a fresh G28, so no slip). Not saved: front right about 1 mm too high. Cause unknown; the tape is fine and the knob was snug.
+
+## B15 second try, after the owner turned the front right knob
+- 16:38: M84, G28 Z, G1 Z110, Z100, Z90 F150 (bed up for knob access). Then the same start commands at 16:43.
+- Front left drags at 134.0. Front right still loose with one sheet at Z-14.10, the closest allowed: now too low. The app asked for 2-5 sheets but the owner did not notice, so how low is unknown. Ended at 16:47: M104 S0, M140 S0, G28 Z, M84 ok.
+- A spirit level is no use here: it compares the bed with the ground, not with the nozzle's path.

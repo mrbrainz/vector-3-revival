@@ -10,7 +10,7 @@ Mac desktop app for an Eaglemoss Vector 3 3D printer. Python 3.12, PySide6 (Qt) 
 - `vector3/gate.py` — safety gate every command passes, enforced inside `link.py`.
 - `vector3/app.py` — the app (`.venv/bin/python -m vector3.app`). `window.py` stacks the widgets in `panels/`; `worker.py` does all printer work off the UI thread.
 - `vector3/style.py` — the whole look (Workshop). Widgets name a role; they never set their own colours or fonts. Red is only for Stop and danger.
-- `vector3/filecheck.py` — checks a print file. `vector3/printjob.py` — prints it. `vector3/paper_test.py` — the paper test steps.
+- `vector3/filecheck.py` — checks a print file. `vector3/printjob.py` — prints it. `vector3/paper_test.py` — the paper test steps; `vector3/levelling.py` — Level the corners.
 - `vector3/ports.py` — finds the printer's USB port without opening it. `REAL_PRINTER_ALLOWED` is on since B14; only the owner may change it. Tests never open a real port (`tests/no_real_ports.py`).
 - `vector3/moves.py` — careful bed and head moves for panels. `vector3/bed_height.py` — the measured bed height, which replaces `z_bottom` from `limits.toml` once saved.
 - `vector3/fake_printer.py` — pretend printer. Tests: `.venv/bin/python tools/test.py` (side by side, under 2 min; add file names while working, run all before updating main).
@@ -51,4 +51,4 @@ Mac desktop app for an Eaglemoss Vector 3 3D printer. Python 3.12, PySide6 (Qt) 
 - Ticket `note`s: 1–3 sentences (what changed, how verified, limits). No narration.
 
 ## Status (max 3 lines; replace, never append)
-- App done. Connecting, homing, Stop and the crash guard are proven on the real printer (B14). Next: tape the bed and paper test (B15).
+- App done; connecting, homing, Stop and the crash guard are proven on the real printer (B14). Bed is taped, but front right is too low. Next: Level the corners, then the paper test again (B15).

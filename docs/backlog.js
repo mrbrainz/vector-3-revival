@@ -55,7 +55,8 @@ window.BACKLOG = {
   "B26",
   "B27",
   "B28",
-  "B29"
+  "B29",
+  "B30"
  ],
  "activities": [
   {
@@ -63,10 +64,11 @@ window.BACKLOG = {
    "order": 15,
    "phase": "A6",
    "size": "S",
-   "status": "Ready",
+   "status": "In progress",
    "depends": [
     "B10",
-    "B14"
+    "B14",
+    "B30"
    ],
    "read": [
     "CONTEXT.md"
@@ -74,7 +76,7 @@ window.BACKLOG = {
    "title": "Tape the bed and redo the paper test",
    "description": "Cover the bed with masking tape as the manual says (flat strips, no overlaps), then run the guided paper test and save the new height. Re-slice the cube with it.",
    "done_when": "All four points drag evenly, the new height is saved and the cube file uses it.",
-   "note": "When re-slicing, lower Z slowly before the first X/Y move in the start code: the published firmware caps every move at Z130, so from Z134.1 the first X/Y move may raise the bed about 4 mm at full Z speed. Import the updated profile into PrusaSlicer first and turn the brim on. Replace tests/fixtures/cube_first_print.gcode with the new cube; its test should then expect no warnings."
+   "note": "Bed is taped. Two paper tests did not pass: front right was about 1 mm too high, then too low after its knob was turned. Level it with B30, then test again. When re-slicing, lower Z slowly before the first X/Y move in the start code: the published firmware caps every move at Z130, so from Z134.1 the first X/Y move may raise the bed about 4 mm at full Z speed. Import the updated profile into PrusaSlicer first and turn the brim on. Replace tests/fixtures/cube_first_print.gcode with the new cube; its test should then expect no warnings."
   },
   {
    "id": "B16",

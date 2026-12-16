@@ -21,7 +21,7 @@ def feel(clear, sheets):
     return DRAGS if abs(room) <= 0.051 else LOOSE if room > 0 else STUCK
 
 
-@pytest.mark.parametrize("start", [2.0, 2.5, 5.0])
+@pytest.mark.parametrize("start", [1.5, 2.0, 4.5])
 def test_finds_any_height_in_small_steps(start):
     """`true` is where one sheet drags, against where the app expects it (0)."""
     for hundredths in range(-40, 450, 3):
@@ -113,11 +113,16 @@ class Person:
 
 
 @pytest.fixture
-def person(connected, files):  # noqa: F811
+def connected_person(connected, files):  # noqa: F811
     connected.connection.port.speed = 200
     # The panel compares the profile with the gate, so show it the copies.
     run_until(lambda: connected.paper_test.buttons["start"][1].isEnabled())
     return Person(connected)
+
+
+@pytest.fixture
+def person(connected_person):
+    return connected_person
 
 
 @pytest.fixture

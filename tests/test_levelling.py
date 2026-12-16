@@ -1,0 +1,184 @@
+"""Level the corners: whole sessions in the window, on the pretend printer."""
+import re
+
+import pytest
+from app_helpers import printer, run_until
+from test_bed_height import files  # noqa: F401  (temporary copies of everything saved)
+from test_paper_test import Person, connected_person, nothing_saved, safe  # noqa: F401
+
+from vector3 import fake_printer, levelling, moves
+from vector3.gate import Limits
+from vector3.paper_test import BIGGEST_STEP, LOOSE
+
+PERFECT = (-0.1, -0.1, -0.1, -0.1)      # all four drag at the height the levelling uses
+
+
+class Leveller(Person):
+    """Also turns the knobs, which changes the tilt."""
+    turned = 0
+
+    def corner(self, number):
+        self.press(f"corner_{number}")
+        assert self.panel.page == "pencil"
+        presses = 0
+        while self.panel.page != "corner":
+            presses += 1
+            assert presses < 30
+            page, clear = self.panel.page, self.clear()
+            self.lowest[number] = min(self.lowest[number], clear)
+            if page == "pencil":
+                self.press("pencil_fits" if clear + 0.1 >= 7 else "pencil_stuck")
+            elif page == "near":
+                self.press("slides" if clear > 0.05 else "tight")
+            elif page == "high":
+                self.turn(number, 0.3 - clear)
+                self.press("lowered")
+            else:
+                assert page == "turn"
+                if abs(clear) > 0.05:
+                    self.turn(number, -clear)
+                self.press("turned")
+        return presses
+
+    def turn(self, number, lower):
+        self.turned += 1
+        self.tilt = tuple(t + lower * (n == number) for n, t in enumerate(self.tilt))
+
+
+@pytest.fixture
+def person(connected_person):  # noqa: F811
+    return Leveller(connected_person.window, PERFECT)
+
+
+def test_a_good_corner_needs_no_turning(person):
+    person.press("level")
+    assert person.panel.page == "corner"
+    assert person.corner(0) == 5            # pencil, three times paper, and it drags
+    assert person.turned == 0 and person.lowest[0] == pytest.approx(0, abs=0.02)
+
+
+@pytest.mark.parametrize("wrong", [-1.0, 0.8])
+def test_level_then_paper_test_passes(person, files, wrong):  # noqa: F811
+    """The owner's bed on 2026-12-16: front right 1 mm too high, then too low."""
+    person.tilt = (-0.1, wrong, -0.1, -0.1)
+    if wrong < 0:
+        assert not person.run().can_save
+        assert re.search(r"front right, about (0.9|1.0) mm too high", person.panel.text.text())
+        person.press("discard")
+    else:                                   # more than five sheets can fill
+        with pytest.raises(AssertionError, match="Front right: Even 5 sheets.*too low"):
+            person.run()
+        person.settle()
+    person.lowest = [99.0] * 4
+    person.press("level")
+    person.corner(0)
+    person.corner(1)
+    assert person.turned in (1, 2)
+    assert min(person.lowest) >= -BIGGEST_STEP
+    assert "front left, front right" in person.panel.text.text()
+    person.panel.leave.click()
+    person.settle()
+    assert "Levelling finished" in person.panel.text.text()
+    fake = printer(person.window)
+    assert fake.actual["Z"] == fake_printer.BED_BOTTOM and not fake.motors_on
+    assert safe(person.window) and nothing_saved(files)
+    person.answers = 0
+    assert person.run().can_save
+    moved = [c for c in fake.executed if c.startswith("G1 Z")]
+    assert moved and all(c.endswith("F150") for c in moved)
+
+
+def test_a_high_corner_stops_the_bed_until_it_is_lowered(person):
+    person.press("level")
+    person.press("corner_1")
+    person.press("pencil_fits")
+    before = printer(person.window).actual["Z"]
+    person.press("tight")
+    assert person.panel.page == "high" and printer(person.window).actual["Z"] == before
+    person.press("lowered")
+    assert before - printer(person.window).actual["Z"] == pytest.approx(BIGGEST_STEP)
+
+
+def test_random_presses_take_small_steps_and_stop_at_the_height(person):
+    person.press("level")
+    person.press("corner_2")
+    person.press("pencil_fits")
+    fake = printer(person.window)
+    while person.panel.page != "turn":
+        before = fake.actual["Z"]
+        person.press("slides" if person.panel.page == "near" else "lowered")
+        assert before - fake.actual["Z"] <= BIGGEST_STEP + 0.01
+    where = fake.actual["Z"]
+    person.panel._slides()                  # a press that got past the buttons
+    person.settle()
+    assert not person.panel.running and fake.actual["Z"] >= where
+
+
+def test_hood_up_loses_no_answer(person):
+    person.press("level")
+    person.press("corner_0")
+    person.press("pencil_fits")
+    fake, before = printer(person.window), printer(person.window).actual["Z"]
+    fake.hood_up()
+    person.panel.buttons["slides"][1].click()
+    person.settle()
+    assert "hood" in person.panel.status.text() and fake.actual["Z"] == before
+    fake.close_hood()
+    run_until(lambda: person.panel.buttons["slides"][1].isEnabled())
+    person.press("slides")
+    assert before - fake.actual["Z"] == pytest.approx(BIGGEST_STEP)
+
+
+@pytest.mark.parametrize("page", ["corner", "pencil", "near", "turn"])
+def test_stop_and_moving_the_bed_elsewhere(person, files, page):  # noqa: F811
+    person.press("level")
+    for name, until in (("corner_1", "pencil"), ("pencil_fits", "near")):
+        if person.panel.page != page and page != "corner":
+            person.press(name)
+    while page == "turn" and person.panel.page != page:
+        person.press("slides")
+    assert person.panel.page == page
+    person.window.stop.click()
+    run_until(lambda: person.window.halted.isVisible() and not person.window.worker._doing, limit=30)
+    assert not person.panel.running and "levelling was stopped" in person.panel.text.text()
+    assert safe(person.window) and nothing_saved(files)
+
+
+def test_moved_by_something_else_ends_it(person):
+    person.press("level")
+    moves.move_bed(person.window.worker.supervisor, 20)
+    person.press("corner_0")
+    assert "moved by something else" in person.panel.text.text() and not person.panel.running
+
+
+def test_homes_again_after_a_long_wait(person, monkeypatch):
+    person.press("level")
+    fake = printer(person.window)
+    homed = fake.executed.count("G28 Z")
+    person.corner(0)
+    assert fake.executed.count("G28 Z") == homed
+    monkeypatch.setattr(levelling, "MOTORS_LET_GO", -1)
+    person.press("corner_1")
+    assert fake.executed.count("G28 Z") == homed + 1
+
+
+def test_after_a_height_is_saved_it_levels_to_that(person):
+    limits = person.window.worker.limits
+    assert limits.usual_z_bottom == limits.z_bottom == Limits().z_bottom
+    person.press("level")
+    assert person.panel._run._expected == levelling.TAPE
+    person.panel.leave.click()
+    person.settle()
+    limits.z_bottom = 133.9
+    run_until(lambda: person.panel.buttons["level"][1].isEnabled())
+    person.press("level")
+    assert person.panel._run._expected == 0
+
+
+def test_a_new_sheet_is_impossible_to_miss(person):
+    person.tilt = (0.35, 0.35, 0.35, 0.35)
+    person.press("start")
+    while person.panel._run.sheets == 1:
+        person.step()
+    assert person.panel.heading.text() == "Add a sheet: now use 2 sheets together"
+    assert person.panel.buttons[LOOSE][1].text() == "Loose with 2 sheets"

@@ -1,10 +1,12 @@
-"""The guided paper test. The steps themselves are worked out in ../paper_test.py."""
+"""The guided paper test and levelling. The steps are worked out in ../paper_test.py and
+../levelling.py."""
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QGroupBox, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
 from .. import bed_height, ports, style
 from .. import link as L
+from ..levelling import CORNERS, Levelling
 from ..paper_test import (DRAGS, LOOSE, POINTS, STUCK, UNEVEN, GiveUp, PaperTest, save)
 
 COOL = 50           # C: cool enough to have fingers near the nozzle
@@ -15,9 +17,14 @@ IMPORT = ("PrusaSlicer does not notice the new profile by itself. In PrusaSlicer
 
 # For each page: the buttons shown, as (words, name of the method it calls).
 BUTTONS = {
-    "start": (("Start the paper test", "start"), ("Put the height in the slicer profile", "repair")),
+    "start": (("Start the paper test", "start"), ("Level the corners", "level"),
+              ("Put the height in the slicer profile", "repair")),
     "pencil": (("Yes, it fits", "pencil_fits"), ("No, it does not fit", "pencil_stuck")),
     "paper": (("Loose", "loose"), ("Drags", "drags"), ("Stuck", "stuck")),
+    "corner": tuple((name.capitalize(), f"corner_{number}") for number, (name, _, _) in enumerate(CORNERS)),
+    "near": (("Slides freely", "slides"), ("Drags or stuck", "tight")),
+    "high": (("It slides freely now", "lowered"),),
+    "turn": (("It drags now", "turned"),),
     "review": (("Save this height", "save"), ("Do not save", "discard")),
 }
 
@@ -50,7 +57,7 @@ class PaperTestPanel(QGroupBox):
     def __init__(self, worker):
         super().__init__("Paper test")
         self._worker = worker
-        self._run = None                    # the PaperTest going on, if any
+        self._run = None                    # the PaperTest or Levelling going on, if any
         self._claim = None                  # on the printer, for as long as that lasts
         self._practice = False
         self._moving = False                # waiting for a job of ours
@@ -94,9 +101,9 @@ class PaperTestPanel(QGroupBox):
         worker.reading.connect(self._show_reading)
         worker.claimed.connect(self._show)
         worker.state_changed.connect(self._state_changed)
-        worker.stopping.connect(lambda _: self._cut_off("The paper test was stopped. Nothing was saved."))
-        worker.restarted.connect(lambda _: self._cut_off("The printer restarted, so the paper test "
-                                                         "ended. Nothing was saved."))
+        worker.stopping.connect(lambda _: self._cut_off(f"{self._name} was stopped.{self._unsaved}"))
+        worker.restarted.connect(lambda _: self._cut_off("The printer restarted. "
+                                                         f"{self._name} has ended.{self._unsaved}"))
         worker.stopped.connect(lambda _: self._show())
         self._show()
 
@@ -117,16 +124,30 @@ class PaperTestPanel(QGroupBox):
         button.clicked.connect(lambda: pressed())
         return button
 
+    @property
+    def _name(self):
+        return self._run.name if self._run else PaperTest.name
+
+    @property
+    def _unsaved(self):
+        return "" if isinstance(self._run, Levelling) else " Nothing was saved."
+
     def _start(self):
+        self._begin(PaperTest)
+
+    def _level(self):
+        self._begin(Levelling)
+
+    def _begin(self, kind):
         if self._run is not None:
             return
-        self._claim = self._worker.claim("The paper test")
+        self._claim = self._worker.claim(kind.name)
         if self._claim is None:
             return
-        self._run = run = PaperTest()
+        self._run = run = kind()
         self._practice = not ports.is_real(self._worker.supervisor.port)
         self._note = ""
-        self._submit(run.begin, "Getting ready for the paper test")
+        self._submit(run.begin, f"Getting ready for {kind.name.lower()}")
 
     def _pencil_fits(self):
         self._answer(lambda run, printer: run.pencil(printer, True))
@@ -143,6 +164,26 @@ class PaperTestPanel(QGroupBox):
     def _stuck(self):
         self._answer(lambda run, printer: run.paper(printer, STUCK))
 
+    def _corner_0(self):
+        self._answer(lambda run, printer: run.corner(printer, 0))
+
+    def _corner_1(self):
+        self._answer(lambda run, printer: run.corner(printer, 1))
+
+    def _corner_2(self):
+        self._answer(lambda run, printer: run.corner(printer, 2))
+
+    def _slides(self):
+        self._answer(lambda run, printer: run.near(printer, True))
+
+    _lowered = _slides
+
+    def _tight(self):
+        self._answer(lambda run, printer: run.near(printer, False))
+
+    def _turned(self):
+        self._answer(lambda run, printer: run.drags(printer))
+
     def _answer(self, work):
         if self._run is None or self._moving:
             return                          # one press, one move
@@ -151,7 +192,12 @@ class PaperTestPanel(QGroupBox):
 
     def _leave(self):
         self._put_away()
-        self._over("The paper test was ended early. Nothing was saved.")
+        if isinstance(self._run, Levelling):
+            done = " and ".join(CORNERS[number][0] for number in self._run.done)
+            self._over(f"Levelling finished. Done: {done}. Now start the paper test." if done
+                       else "The levelling was ended early.")
+        else:
+            self._over("The paper test was ended early. Nothing was saved.")
 
     def _put_away(self):
         """The last work of a test. Before _over(), which lets the printer go after it."""
@@ -207,7 +253,7 @@ class PaperTestPanel(QGroupBox):
             return                          # the test was ended while this was going on
         self._moving = False
         if future.cancelled():
-            self._over("The paper test ended. Nothing was saved.")
+            self._over(f"{self._name} ended.{self._unsaved}")
         elif future.exception():
             problem = future.exception()
             if isinstance(problem, GiveUp):
@@ -215,7 +261,7 @@ class PaperTestPanel(QGroupBox):
             if self._saving:
                 self._over(f"The height may not have been saved in full: {problem}")
             else:
-                self._over(f"{problem}\n\nThe paper test ended. Nothing was saved.")
+                self._over(f"{problem}\n\n{self._name} ended.{self._unsaved}")
         elif isinstance(future.result(), str):
             self._over(future.result())
         else:
@@ -250,8 +296,7 @@ class PaperTestPanel(QGroupBox):
     def _state_changed(self, state):
         if state in (L.DISCONNECTED, L.STARTING):
             self._reading = None
-            self._cut_off("The printer was disconnected, so the paper test ended. "
-                          "Nothing was saved.")
+            self._cut_off(f"The printer was disconnected. {self._name} has ended.{self._unsaved}")
         self._show()
 
     # ---- showing ---------------------------------------------------------
@@ -270,31 +315,45 @@ class PaperTestPanel(QGroupBox):
             ready = ready and not status
         elif not self._moving and (link.state == L.NOT_ANSWERING or self._hood):
             status = "The printer is not answering. Close the hood fully, then press your answer."
-        if page in ("pencil", "paper"):
-            self.heading.setText(f"Point {run.point + 1} of {len(POINTS)}: {POINTS[run.point][0]}")
+        levelling = isinstance(run, Levelling)
+        at_point = page in ("pencil", "paper", "near", "high", "turn")
+        if at_point:
             self.map.point = run.point
+            name = POINTS[run.point][0]
+            if page == "paper" and run.sheets > 1 and not self._moving:
+                self.heading.setText(f"Add a sheet: now use {run.sheets} sheets together")
+            else:
+                self.heading.setText(f"Levelling: {name}" if levelling else
+                                     f"Point {run.point + 1} of {len(POINTS)}: {name}")
+        elif page == "corner":
+            self.heading.setText("Which corner?")
         elif page == "wait":
             self.heading.setText("Getting ready")
         elif page == "review":
             self.heading.setText(f"New bed height: {run.result.height:.2f} mm" if run.result.can_save
                                  else "The four points do not agree")
-        moving = self._moving and page in ("pencil", "paper")
+        moving = self._moving and (at_point or page == "corner")
         self.text.setText("The bed is moving. Keep the hood closed and your hands clear." if moving
                           else getattr(self, f"_{page}_text")())
         self.status.setText(status)
         self.status.setVisible(bool(status))
-        self.map.setVisible(page in ("pencil", "paper"))
+        self.map.setVisible(at_point)
         self.map.update()
         for name, (on_page, button) in self.buttons.items():
             button.setVisible(on_page == page)
             button.setEnabled(ready)
+        sheets = run.sheets if page == "paper" else 1
+        for word in ("loose", "drags", "stuck"):        # so a new sheet cannot be missed
+            self.buttons[word][1].setText(word.capitalize() if sheets == 1
+                                          else f"{word.capitalize()} with {sheets} sheets")
+        self.leave.setText("Finish levelling" if levelling else "End the test")
         mend = self.buttons["repair"][1]
         mend.setVisible(page == "start" and differs)
         mend.setEnabled(not self._doing and not self._worker.in_the_way())
         if page == "review":
             self.buttons["save"][1].setEnabled(not self._moving and run.result.can_save)
             self.buttons["discard"][1].setEnabled(not self._moving)
-        self.leave.setVisible(page in ("wait", "pencil", "paper"))
+        self.leave.setVisible(page not in ("start", "review"))
         if page == "start" and differs:
             self.text.setText(f"The slicer profile has a different bed height ({profile:.2f} mm) from "
                               f"the one this app uses ({height:.2f} mm). Put them right before "
@@ -318,11 +377,12 @@ class PaperTestPanel(QGroupBox):
         if self._note:
             return self._note
         return (f"The app remembers the bed height as {self._worker.limits.z_bottom:.2f} mm. Measure it "
-                "again after taping or levelling the bed. There are about ten small checks at each "
+                "again after taping or levelling the bed. There are about six small checks at each "
                 "of four points.\n\n"
                 "You need an ordinary pencil and five sheets of ordinary printer paper, all the "
                 "same. Clear the bed, wipe any plastic off the nozzle while it is cold, close the "
-                "hood and stay beside the printer.")
+                "hood and stay beside the printer.\n\n"
+                "If the points do not agree, use Level the corners, then do the test again.")
 
     def _wait_text(self):
         return ("The bed goes to the bottom first, then comes up near the nozzle. This takes a "
@@ -337,13 +397,42 @@ class PaperTestPanel(QGroupBox):
     def _paper_text(self):
         sheets = self._run.sheets
         what = "a sheet of paper" if sheets == 1 else f"{sheets} sheets of paper together"
-        more = "" if sheets == 1 else ("The bed is as close as the app lets it come, so now extra "
-                                       "sheets fill the gap. ")
+        more = "" if sheets == 1 else ("The bed stays where it is now. Put one more sheet on top of "
+                                       f"the last, so {sheets} in all.\n\n")
         return (f"{more}Lift the hood, slide {what} under the nozzle and move it about. Then take "
                 "the paper out, close the hood and answer.\n\n"
-                "Loose: it slides freely. The bed comes up a little, or you add a sheet.\n"
+                "Loose: it slides freely. "
+                f"{'The bed comes up a little, or you add a sheet.' if sheets == 1 else 'You add one more.'}\n"
                 "Drags: you feel the nozzle rub, but it still moves.\n"
                 "Stuck: it will not move, or will not go in. The bed goes down a little.")
+
+    def _corner_text(self):
+        done = self._run.done
+        if not done:
+            return ("Start with a corner you think is right. Its paper should drag without turning the "
+                    "knob. If it is far out, the bed may have slipped on the way up: finish "
+                    "levelling and start again.\n\nThen do the corner that is wrong.")
+        names = ", ".join(CORNERS[number][0] for number in done)
+        return (f"Done so far: {names}.\n\nTurning one knob moves the other corners a little, so check "
+                "them again after a big change. When they all drag, finish levelling.")
+
+    def _near_text(self):
+        return ("Lift the hood and slide one sheet of paper under the nozzle. Then take it out, "
+                "close the hood and answer.\n\nIf it slides freely, the bed comes up a little.")
+
+    def _high_text(self):
+        return ("This corner is too high. Lift the hood and tighten the knob under it, which pulls the "
+                "corner down, until the paper slides freely.\n\nThen take the paper out, close the "
+                "hood and answer. The bed comes up a little.")
+
+    def _turn_text(self):
+        return ("The bed stays still now. Lift the hood, put one sheet under the nozzle and move it "
+                "about while you turn the knob under this corner, a little at a time.\n\n"
+                "Loose: loosen the knob, which lets the corner up.\n"
+                "Stuck: tighten the knob, which pulls the corner down.\n\n"
+                "Stop when the nozzle just rubs the paper. Take the paper out, close the hood and "
+                "answer. Never leave a knob slack: if it goes slack before the paper drags, finish "
+                "levelling instead.")
 
     def _review_text(self):
         result = self._run.result
@@ -355,9 +444,11 @@ class PaperTestPanel(QGroupBox):
                 f"\n\nThe new height is halfway between the highest and the lowest. It is {said} "
                 f"({result.before:.2f} mm).")
         if not result.can_save:
+            odd, lower = result.odd_one
             return ("\n".join(lines) + f"\n\nThe points differ by {result.uneven:.2f} mm, which is too much to save. "
-                    "Either the bed is not level, or it slipped on the way up. Level it with its "
-                    "knobs if needed, then do the test again.")
+                    f"The odd one out is {POINTS[odd][0]}, about {abs(lower):.1f} mm too "
+                    f"{'low' if lower > 0 else 'high'}. Either the bed is not level, or it slipped on "
+                    "the way up. Use Level the corners, then do the test again.")
         if result.uneven > UNEVEN:
             text += (f" The points differ by {result.uneven:.2f} mm: levelling the bed first would "
                      "give better prints.")

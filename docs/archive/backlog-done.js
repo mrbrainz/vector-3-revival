@@ -444,5 +444,24 @@ window.BACKLOG_ARCHIVE = [
   "description": "After Stop during homing the real board did not restart within 25 s, twice. The app was sending M105 every 4 s while it started, which holds it up. Wait for `start` in silence, as the old scripts and the crash guard do.",
   "done_when": "Nothing is sent before `start`, the pretend printer copies the hold-up, all tests pass, and Stop during homing reconnects on the real printer.",
   "note": "The app waits for `start` in silence, then for the last start-up line, because the board is deaf for 2 s in between. On the real printer, Stop during homing halted the bed in about 1 s and the board was back 10.9 s later. Full suite 607 passed; the second wait is only tested on the pretend printer."
+ },
+ {
+  "id": "B30",
+  "order": 30,
+  "phase": "A6",
+  "size": "S",
+  "status": "Done",
+  "depends": [
+   "B10"
+  ],
+  "read": [
+   "vector3/levelling.py",
+   "vector3/paper_test.py",
+   "vector3/panels/paper_test.py"
+  ],
+  "title": "Level the corners in the app",
+  "description": "The first real paper tests showed one corner out, with no way to fix it but turning a knob blind and repeating the whole test. Hold the bed still at one corner while its knob is turned. Make \"add a sheet\" impossible to miss, and ask fewer questions while the bed is far from the nozzle.",
+  "done_when": "On the pretend printer a bed with one corner 1 mm out can be levelled and then passes the paper test.",
+  "note": "Added vector3/levelling.py and \"Level the corners\" beside the paper test; a new sheet now changes the heading and buttons, a failed test names the corner, and a point takes about six answers, not nine. Tested on the pretend printer only; first real use is in B15."
  }
 ];
