@@ -13,7 +13,7 @@ A simple Mac app for an old Eaglemoss Vector 3 3D printer. It will open in its o
 ```bash
 python3.12 -m venv .venv
 .venv/bin/pip install -r requirements.txt
-.venv/bin/python -m pytest -q
+.venv/bin/python tools/test.py
 ```
 
 To open the app, double-click `Open Vector 3.command`. It also does the setup above if needed. Or type:

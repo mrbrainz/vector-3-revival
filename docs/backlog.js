@@ -71,7 +71,8 @@ window.BACKLOG = {
    ],
    "title": "Say nothing while the printer starts up",
    "description": "After Stop during homing the real board did not restart within 25 s, twice. The app was sending M105 every 4 s while it started, which holds it up. Wait for `start` in silence, as the old scripts and the crash guard do.",
-   "done_when": "Nothing is sent before `start`, the pretend printer copies the hold-up, all tests pass, and Stop during homing reconnects on the real printer."
+   "done_when": "Nothing is sent before `start`, the pretend printer copies the hold-up, all tests pass, and Stop during homing reconnects on the real printer.",
+   "note": "The app waits for `start` in silence; the pretend printer now copies the hold-up. Full suite 607 passed. Still to prove on the real printer, then close."
   },
   {
    "id": "B14",
