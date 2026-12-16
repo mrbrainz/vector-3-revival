@@ -23,7 +23,7 @@ SETTINGS = Path(os.environ.get("VECTOR3_SETTINGS")
                 or Path.home() / "Library" / "Application Support" / "Vector 3")
 HEIGHT_FILE = SETTINGS / "measured_height.toml"
 PRACTICE = SETTINGS / "practice"        # results from the pretend printer, used by nothing
-PROFILE = Path(__file__).resolve().parents[1] / "printer" / "vector3_prusaslicer_draft.ini"
+PROFILE = Path(__file__).resolve().parents[1] / "printer" / "vector3_prusaslicer.ini"
 
 # How far a measurement may be from z_bottom in limits.toml. Too high a number
 # would let the bed be pushed into the nozzle, so there is little room upwards.

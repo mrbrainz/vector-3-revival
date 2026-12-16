@@ -698,3 +698,4 @@ Launcher: vector3/pronterface.command (double-click). Import check OK; GUI not y
 - Minutes earlier the same corners were called "drags" at 133.9, so the feel of the paper varies by 0.3-0.4 mm. If the first layer does not stick, the nozzle is probably too high.
 - The profile's first line ran along the front edge (Y2) at 0.3 mm, where the metal clip stands above the glass. It now runs up the left side, X10 from Y15 to Y80. Never printed with the old one.
 - Cube sliced with PrusaSlicer 2.9.8 from its command line: printer/cube_20mm.gcode. File check: no problems.
+- The slicer profile is now vector3_prusaslicer.ini (was vector3_prusaslicer_draft.ini).

@@ -14,7 +14,7 @@ Start with the nozzle at 190 °C and the bed at 50 °C. The most allowed for PLA
    - [ ] Flat bottom, with no overhangs or supports (search "calibration cube" or "test print").
    - [ ] PLA filament. The orange Eaglemoss filament is very likely PLA (the printer manual says the spool is PLA). If it does not flow easily at 190 °C, stop. Do not raise the temperature.
 3. Slice it in PrusaSlicer:
-   - [ ] Choose the Vector 3 profile (`vector3_prusaslicer_draft.ini`) and open the STL.
+   - [ ] Choose the Vector 3 profile (`vector3_prusaslicer.ini`) and open the STL.
    - [ ] Click **Slice**, then **Export G-code**. Save it somewhere easy to find.
    - [ ] Check the time estimate in the preview. Start with prints under an hour.
 

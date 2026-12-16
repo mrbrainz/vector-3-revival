@@ -126,7 +126,7 @@ window.BACKLOG = {
     "CONTEXT.md"
    ],
    "title": "Finish the PrusaSlicer profile",
-   "description": "Use what the cube taught us: final height, brim setting, speeds and fan. Drop \"draft\" from the name.",
+   "description": "Use what the cube taught us: final height, brim setting, speeds and fan.",
    "done_when": "A fresh import slices the cube and passes the file check with no warnings."
   },
   {

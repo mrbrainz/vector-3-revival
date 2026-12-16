@@ -217,7 +217,7 @@ window.BACKLOG_ARCHIVE = [
   ],
   "read": [
    "CONTEXT.md",
-   "printer/vector3_prusaslicer_draft.ini"
+   "printer/vector3_prusaslicer.ini"
   ],
   "title": "Check a print file before printing",
   "description": "Read the G-code and show temperatures, size, time and filament. Refuse anything over the limits, off the bed or with unknown commands. Warn on an outdated G92 height, the old F350 start move, a missing 5 mm clear-off at the end, or no brim.",
@@ -297,7 +297,7 @@ window.BACKLOG_ARCHIVE = [
   ],
   "read": [
    "CONTEXT.md",
-   "printer/vector3_prusaslicer_draft.ini",
+   "printer/vector3_prusaslicer.ini",
    "vector3/filecheck.py"
   ],
   "title": "Slow the hidden bed move in the start code",
