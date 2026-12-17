@@ -13,7 +13,7 @@ import pytest
 
 from vector3 import link as L
 from vector3 import printjob as P
-from vector3.fake_printer import FakePort, FakePrinter
+from vector3.fake_printer import BED_BOTTOM, FakePort, FakePrinter
 from vector3.gate import FIRMWARE_Z_CAP, Gate, Refused, clean
 from vector3.link import PrinterLink
 from vector3.safety import Supervisor
@@ -253,7 +253,8 @@ def test_the_whole_cube_prints_after_a_cable_drop_with_damaged_lines(tmp_path):
             assert second.wait(1).kind == P.FINISHED
             assert len(re.findall("Resend:", boss.link.log_path.read_text())) >= min(50, damaged - 1)
 
-            expected = [*P.PRELUDE, *wanted(CUBE), "M104 S0", "M140 S0", "M107", "M84"]
+            expected = [*P.PRELUDE, *wanted(CUBE), "M104 S0", "M140 S0", "G28 Z",
+                        "M107", "M84"]
             ran = carried_out(printer)
             assert ran[:len(expected)] == expected
             # Afterwards only the watchdog, having the heat-off confirmed.
@@ -279,7 +280,7 @@ def test_nothing_moves_over_the_bed_or_feeds_until_it_is_hot(tmp_path, port, bos
     assert port.printer.cold_extrudes == 0
     phases = list(dict.fromkeys(news.phase for news in running.news))
     assert phases == [P.GETTING_READY, P.HOMING, P.WARMING["bed"], P.WARMING["nozzle"],
-                      P.PRINTING, P.FINISHING]
+                      P.RAISING, P.PRINTING, P.FINISHING]
 
 
 def test_what_is_sent_is_what_was_checked_even_if_the_file_changes(tmp_path, port, boss):
@@ -301,7 +302,7 @@ def test_what_was_left_set_before_does_not_matter(tmp_path, port, boss):
 def test_a_file_that_ends_without_tidying_up(tmp_path, port, boss):
     assert Running(boss, job_from(tmp_path, START + BODY)).wait().kind == P.FINISHED
     assert is_off(port) and not port.printer.motors_on
-    assert abs(port.printer.actual["Z"] - 14.4) < 0.1       # 4.1 more than Z130 says, then 10
+    assert port.printer.actual["Z"] == BED_BOTTOM
 
 
 # ---- damaged lines ----------------------------------------------------------
@@ -408,17 +409,12 @@ def test_cancel(tmp_path, port, boss, place):
     port.printer.bed.temp, port.printer.nozzle.temp = 35, 120
     running = Running(boss, job_from(tmp_path))
     place(port, running)
-    height = port.printer.actual["Z"]
     running.run.cancel()
     ending = running.wait()
     printer = port.printer
     assert ending.kind == P.CANCELLED and ending.heaters_off and is_off(port)
     assert not printer.motors_on and printer.bed_crash_mm == 0
-    assert printer.actual["Z"] >= (9 if place is at_descent else height)
-    if place in (at_printing, at_finishing):
-        assert printer.actual["Z"] >= height + 4.9
-    if place in (at_printing, at_descent):
-        assert "lowered" in ending.detail and "not moved" not in ending.detail
+    assert printer.actual["Z"] == BED_BOTTOM and "lowered to the bottom" in ending.detail
     after = [plain(line) for line in printer.executed]
     after = after[len(after) - after[::-1].index("M104 S0") - 1:]
     assert not [c for c in after if c.startswith("G1 X")]

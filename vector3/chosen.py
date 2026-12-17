@@ -12,8 +12,19 @@ import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
-SETTINGS = Path(os.environ.get("VECTOR3_SETTINGS")
-                or Path.home() / "Library" / "Application Support" / "Vector 3")
+
+
+def _settings():
+    """The person's own folder. A second copy of the project, made with "git worktree" to
+    work on the app, never gets it: a trial there once overwrote a measured bed height."""
+    if os.environ.get("VECTOR3_SETTINGS"):
+        return Path(os.environ["VECTOR3_SETTINGS"])
+    if (Path(__file__).resolve().parents[1] / ".git").is_file():
+        return Path(tempfile.gettempdir()) / "vector3-trial-settings"
+    return Path.home() / "Library" / "Application Support" / "Vector 3"
+
+
+SETTINGS = _settings()
 PRINTER_FILE = SETTINGS / "printer.toml"
 
 

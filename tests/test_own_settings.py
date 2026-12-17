@@ -2,7 +2,9 @@
 import hashlib
 import os
 import re
+import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -275,3 +277,18 @@ def test_every_printer_has_its_own_file_name():
     assert len(set(names)) == len(names)
     assert all(re.fullmatch(r"[a-z0-9-]{8,49}", name) for name in names)
     assert ports.Device("/dev/cu.other", "a/b", 1, 2, "x").key == made[0].key     # in another socket
+
+
+def test_a_development_copy_never_gets_the_persons_own_folder(tmp_path):
+    """Run as a script would be, without the tests' own settings folder."""
+    shutil.copytree(ROOT / "vector3", tmp_path / "vector3", ignore=shutil.ignore_patterns("__pycache__"))
+    env = {name: value for name, value in os.environ.items() if name != "VECTOR3_SETTINGS"}
+
+    def folder():
+        return subprocess.run([sys.executable, "-c", "from vector3 import chosen; print(chosen.SETTINGS)"],
+                              cwd=tmp_path, env=env, capture_output=True, text=True, check=True).stdout.strip()
+    (tmp_path / ".git").mkdir()
+    assert folder().endswith("Library/Application Support/Vector 3")
+    (tmp_path / ".git").rmdir()
+    (tmp_path / ".git").write_text("gitdir: elsewhere")
+    assert "Application Support" not in folder()

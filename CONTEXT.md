@@ -12,6 +12,7 @@ Mac desktop app for an Eaglemoss Vector 3 3D printer. Python 3.12, PySide6 (Qt) 
 - `vector3/style.py` — the whole look (Workshop). Widgets name a role; they never set their own colours or fonts. Red is only for Stop and danger.
 - `vector3/filecheck.py` — checks a print file. `vector3/printjob.py` — prints it. `vector3/paper_test.py` — the paper test steps; `vector3/levelling.py` — Level the corners.
 - `vector3/ports.py` — finds USB devices without opening one; the owner chooses their printer once (`chosen.py` keeps it, and the settings folder). `gate.py` refuses heat and movement until the printer answers like a known Vector 3. `REAL_PRINTER_ALLOWED` is on since B14; only the owner may change it. Tests never open a real port (`tests/no_real_ports.py`).
+- `vector3/early_raise.py` — brings the bed up while the printer heats. `vector3/cooling.py` — when the part can come off; `vector3/notify.py` — Mac notifications.
 - `vector3/stop_test.py` — the Stop test, and `proof.py` its record: no heat or print on a real printer until it passed there. `panels/setup.py` — first-time setup.
 - `vector3/moves.py` — careful bed and head moves for panels. `vector3/bed_height.py` — the measured bed height, one per printer, kept in the settings folder with the finished slicer profile. `vector3/file_height.py` — puts the current height in each print as it is sent.
 - `vector3/fake_printer.py` — pretend printer. Tests: `.venv/bin/python tools/test.py` (side by side, under 2 min; add file names while working, run all before updating main).
@@ -26,6 +27,7 @@ Mac desktop app for an Eaglemoss Vector 3 3D printer. Python 3.12, PySide6 (Qt) 
 - Keep this file short: rules and current state only. History belongs in ticket `note`s and git log, not here.
 
 ## Printer safety (mains power and heaters; overrides ticket text)
+- Any script run outside `tools/test.py` must set `VECTOR3_SETTINGS` to a temporary folder first: without it, it can overwrite the owner's chosen printer and bed height (this happened on 2026-12-17).
 - Develop against the fake printer. Never heat, move or change state on the real printer until the owner has seen the exact commands and confirmed they are beside it.
 - Limits live in `vector3/limits.toml`: PLA 210/60 C (start at 190/50), ABS 260/100 C but locked until B20. Cut heat at 15 C over the nozzle target or 10 C over the bed target. Only the owner can change or unlock them.
 - Never leave a heater on. Every exit path, including errors, sends `M104 S0` and `M140 S0`.
@@ -52,4 +54,4 @@ Mac desktop app for an Eaglemoss Vector 3 3D printer. Python 3.12, PySide6 (Qt) 
 - Ticket `note`s: 1–3 sentences (what changed, how verified, limits). No narration.
 
 ## Status (max 3 lines; replace, never append)
-- Cube and two Benchies printed with no faults; the tuned profile and 133.36 mm are proven. In the new version the owner must first choose their printer and do the Stop test. Waiting for the owner at the printer: B18 (Z jump), B20 (hotter), B31 (measure the clips).
+- Cube and two Benchies printed with no faults; the tuned profile and 133.36 mm are proven. In the new version the owner must first choose their printer and do the Stop test. Waiting for the owner at the printer: B46 and B47 (new bed moves, one real print), B18 (Z jump), B20 (hotter), B31 (measure the clips).

@@ -76,7 +76,10 @@ window.BACKLOG = {
   "B40",
   "B41",
   "B42",
-  "B49"
+  "B44",
+  "B48",
+  "B49",
+  "B50"
  ],
  "activities": [
   {
@@ -154,25 +157,6 @@ window.BACKLOG = {
    "note": "First look on 2026-12-17: commit addresses are already GitHub's private ones; the USB serial number or user name is in CONTEXT.md, ports.py, two tests, and the notes, checklist and scripts in printer/. If the history holds anything private, the owner decides between rewriting it and starting the public repo fresh. Also decide what to do with printer/cube_20mm.gcode, which holds this owner's old height, and fix the diary's pointer to commit 54c11ae if the history is not kept. REAL_PRINTER_ALLOWED: suggested to become only an off switch, as choosing the printer, the firmware check and the Stop test now guard it; the owner decides."
   },
   {
-   "id": "B44",
-   "order": 44,
-   "phase": "A4",
-   "size": "S",
-   "status": "Backlog",
-   "depends": [
-    "B35"
-   ],
-   "read": [
-    "vector3/paper_test.py",
-    "vector3/panels/paper_test.py",
-    "tests/test_paper_test.py"
-   ],
-   "title": "Measure one point again in the paper test",
-   "description": "If the four points disagree, the whole paper test has to be started again. On the review screen, offer to measure one point again, with the odd one out suggested first. Home all axes before it, then use the same pencil check and steps as now. The new reading replaces the old one, and the height and agreement are worked out again. The limits on how far points may differ stay as they are.",
-   "done_when": "On the pretend printer, one bad point can be measured again and the height then saved. If the points still disagree, it cannot be saved. Stop, a raised hood and ending early work as in the full test.",
-   "note": "Idea from the original Eaglemoss software, which lets you revisit any point."
-  },
-  {
    "id": "B45",
    "order": 45,
    "phase": "A4",
@@ -197,7 +181,7 @@ window.BACKLOG = {
    "order": 46,
    "phase": "A5",
    "size": "S",
-   "status": "Backlog",
+   "status": "In progress",
    "depends": [],
    "read": [
     "printer/vector3_prusaslicer.ini",
@@ -208,14 +192,14 @@ window.BACKLOG = {
    "title": "Raise the bed while the nozzle heats",
    "description": "The nozzle reaches full heat with the bed at the bottom, then waits about 54 seconds while the bed climbs, and can ooze. Home first, raise the bed at F150 to about 15 mm from the nozzle while both heat, then make only the short final approach at F150 once hot. The printer lets its motors go after about 6 minutes without a move: if heating takes that long, home again before going on. While the bed climbs, say \"Raising the bed\" and about how long it takes, not \"Getting ready\".",
    "done_when": "On the pretend printer, the long climb happens while heating, a slow heat-up homes again, and the file check passes the new start. After the owner has seen the commands, a real print starts with a whole prime line and at most about 10 seconds between full heat and priming.",
-   "note": "Measured in the logs of four prints on 2026-12-16 and 17. Oozing as the cause of the broken prime line is likely, not proven. A profile change must be imported into PrusaSlicer and files sliced again."
+   "note": "Built in the app (early_raise.py), so no new profile or slicing is needed; only files that start exactly like the profile are changed. Passes on the pretend printer. Left: the owner sees the commands, and one real print shows a whole prime line."
   },
   {
    "id": "B47",
    "order": 47,
    "phase": "A5",
    "size": "S",
-   "status": "Backlog",
+   "status": "In progress",
    "depends": [],
    "read": [
     "vector3/printjob.py",
@@ -226,43 +210,7 @@ window.BACKLOG = {
    "title": "Lower the bed fully when a print ends",
    "description": "The app should lower the bed 10 mm more at the end, but never does after a finished print: the M84 in the slicer end code lets the motors go, so the app no longer knows where the bed is and skips the move. The bed stays 5 mm below the top of the part. Send it to the bottom instead, after a finished or cancelled print, with the heaters already off. Keep the first 5 mm drop before the head moves away. After a fault or Stop, still move nothing.",
    "done_when": "On the pretend printer, finished and cancelled prints end with the heaters off, the bed at the bottom and the motors off, and Stop and faults move nothing. The owner has seen the commands and one real print has ended this way.",
-   "note": "Seen in the logs of four prints on 2026-12-16 and 17: no bed move was sent after the file ended. Prefer a fix in the app, so that files already sliced work too."
-  },
-  {
-   "id": "B48",
-   "order": 48,
-   "phase": "A4",
-   "size": "S",
-   "status": "Backlog",
-   "depends": [],
-   "read": [
-    "vector3/panels/printing.py",
-    "vector3/window.py",
-    "vector3/printjob.py"
-   ],
-   "title": "Say when the part can come off",
-   "description": "After a print the app says to wait until the bed has cooled, but not when that is. Show the bed temperature against 30 C, then say the part can come off. Send a Mac notification then, and when a print finishes or fails. If the printer is disconnected or the bed reading is missing, say that the app cannot tell: never call it cool without a reading.",
-   "done_when": "On the pretend printer, the countdown and each notification appear once at the right time, also with the window in the background, and losing the printer never shows the bed as cool.",
-   "note": "In the one print logged for long enough (2026-12-17), the bed took 33 minutes to reach 30 C."
-  },
-  {
-   "id": "B50",
-   "order": 50,
-   "phase": "A8",
-   "size": "S",
-   "status": "Backlog",
-   "depends": [
-    "B40",
-    "B49"
-   ],
-   "read": [
-    "vector3/levelling.py",
-    "vector3/paper_test.py",
-    "vector3/panels/setup.py"
-   ],
-   "title": "Level an unmeasured printer correctly",
-   "description": "First-time setup levels the bed before the paper test, so a new owner levels to a guessed height and could be told to turn every knob by the same large amount. Measure roughly first, or level the corners to each other. Also, a height outside 129.1-135.1 is refused only at Save, after all four points: say so early, in plain words.",
-   "done_when": "On pretend printers with true heights of 129.1 and 134.1, setup never asks for the same large turn on every knob, and an impossible height is explained at the first point."
+   "note": "Built in printjob.py: heaters off, G28 Z, motors off; skipped if the part is within 3 mm of full height. Passes on the pretend printer. Left: the owner sees the commands, and one real print ends this way."
   }
  ]
 };

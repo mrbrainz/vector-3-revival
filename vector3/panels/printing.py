@@ -1,18 +1,19 @@
 """Choosing a print file, checking it, printing it and cancelling it."""
 import os
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import (QCheckBox, QFileDialog, QGroupBox, QHBoxLayout, QLabel,
                                QProgressBar, QPushButton, QVBoxLayout, QWidget)
 
 from .. import link as L
-from .. import bed_height, printjob, proof, style
+from .. import bed_height, cooling, notify, printjob, proof, style
 from ..safety import too_warm
 
 LID = ("Keep the Mac's lid open and its charger plugged in until the print has ended. The app keeps "
        "the Mac awake, but closing the lid still puts it to sleep: the print stops and the "
        "heaters may stay on.")
 CHECKING = "Checking the file"
+WAIT = "Wait until the bed has cooled down before you take the part off."   # said better below
 
 
 def label(role=""):
@@ -35,6 +36,11 @@ def time_left(seconds):
     return f"About {words} left"
 
 
+def raising_left(seconds):
+    return (f"It comes up slowly, so that it does not stick. About {max(1, round((seconds or 0) / 10))}0 "
+            "seconds to go.")
+
+
 class PrintingPanel(QGroupBox):
     _progressed = Signal(object)
     _checked = Signal(object, object)   # the Future, and the file's age when it was read
@@ -54,6 +60,9 @@ class PrintingPanel(QGroupBox):
         self._ending = None
         self._doing = ""
         self._nozzle = None             # the last reading
+        self._under_way = False         # the print got as far as the printer
+        self._laid = False              # there is plastic on the bed
+        self._cooling = None            # of the last print, from its start
 
         self.choose = QPushButton("Choose a print file...")
         self.choose.clicked.connect(self._ask_for_file)
@@ -113,14 +122,17 @@ class PrintingPanel(QGroupBox):
 
         self.ended = label("subheading")
         self.ended_detail = label()
+        self.cool = label("subheading")     # can the part come off?
+        self.cool_detail = label()
         whole = QVBoxLayout(self)
-        whole.addWidget(self.ended)
-        whole.addWidget(self.ended_detail)
+        for widget in (self.ended, self.ended_detail, self.cool, self.cool_detail):
+            whole.addWidget(widget)
         whole.addLayout(top)
         whole.addWidget(self.before)
         whole.addWidget(self.during)
         whole.addWidget(self.lid)
 
+        self._progressed.connect(self._note_progress)
         self._progressed.connect(self._show_progress)
         self._checked.connect(self._show_check)
         self._finished.connect(self._show_ending)
@@ -131,6 +143,8 @@ class PrintingPanel(QGroupBox):
         worker.claimed.connect(self._claim_changed)
         for news in (worker.state_changed, worker.restarted):
             news.connect(self._refresh)
+        self._clock = QTimer(self, interval=1000)       # notices when readings stop coming
+        self._clock.timeout.connect(self._show_cooling)
         self._asking(False)
         self._refresh()
 
@@ -216,6 +230,9 @@ class PrintingPanel(QGroupBox):
         if claim is None:
             return
         self._ending = None
+        self._under_way = self._laid = False
+        self._clock.stop()
+        self._cooling = cooling.Cooling(self._job.name, self._worker.supervisor.port)
         run = self._run = printjob.PrintRun(
             self._worker.supervisor, self._job, self.accept.isChecked(),
             on_progress=lambda progress: self._send(self._progressed, progress), clock=self.clock)
@@ -243,6 +260,10 @@ class PrintingPanel(QGroupBox):
             self.detail.setText("The printer finishes the move it is making first, which can take "
                                 "up to a minute. STOP, at the bottom, is quicker.")
 
+    def _note_progress(self, progress):
+        self._under_way = True
+        self._laid = self._laid or progress.phase == printjob.PRINTING
+
     def _show_progress(self, progress):
         if self._run is None or not self.cancel.isEnabled() and self.phase.text() == "Cancelling...":
             return
@@ -255,13 +276,16 @@ class PrintingPanel(QGroupBox):
                     f"Printing goes on when the {progress.part} reaches {progress.target:g} °C.")
             left += f" {time_left(progress.seconds_left).replace(' left', '')} of printing to go."
         elif progress.phase != printjob.PRINTING:
-            left = {printjob.HOMING: "The head and the bed move to their end positions."}.get(
-                progress.phase, "")
+            left = {printjob.HOMING: "The head and the bed move to their end positions.",
+                    printjob.RAISING: raising_left(progress.raising)}.get(progress.phase, "")
         elif left:
             left += ". This is an estimate and gets better as the print goes on."
         self.detail.setText(left)
 
     def _show_reading(self, reading):
+        if self._cooling and self._same_printer():
+            self._cooling.read(reading, self._now())
+        self._show_cooling()
         before, self._nozzle = self._nozzle, reading.nozzle
         if too_warm(before) != too_warm(self._nozzle):
             self._refresh()
@@ -283,8 +307,67 @@ class PrintingPanel(QGroupBox):
                                            str(future.exception()), True)
         else:
             self._ending = future.result()
+        if self._laid:
+            self._cooling.begin()
+            self._clock.start()
+        else:
+            self._cooling = None        # there is no part to take off
         self._heat_news(self._worker.supervisor.last_stop)
+        self._notify_ending(future)
         self.print_ended.emit()
+
+    def _notify_ending(self, future):
+        """Not for what the person has just done, unless the heat may still be on."""
+        ending, name = self._ending, notify.plain(self._job.name)
+        if not self._under_way:
+            return
+        if ending.kind == printjob.FINISHED:
+            notify.tell(ending.heading, f"{name}. It is still hot: keep the hood down for now.")
+        elif self._worker.supervisor.danger or not ending.heaters_off:
+            notify.tell("The print has failed", f"{name}. The heaters may still be on. Switch the "
+                        "printer off at its power switch now.")
+        elif future.exception() or ending.kind == printjob.FAILED and not self._worker.closing:
+            notify.tell("The print has failed", f"{name}. Vector 3 says what happened.")
+
+    # ---- cooling down ----------------------------------------------------
+    def _now(self):
+        return (self.clock or cooling.clock)()
+
+    def _same_printer(self):
+        return self._worker.supervisor.port == self._cooling.port
+
+    def _no_reading(self):
+        """Why the printer cannot say how hot it is, or ""."""
+        worker = self._worker
+        if worker.supervisor.danger:
+            return "The heaters may still be on. See the red message."
+        if worker.link.state == L.NOT_ANSWERING:
+            return cooling.HOOD_UP
+        if worker.link.state != L.READY:
+            return "The printer is not connected."
+        return ""
+
+    def _show_cooling(self, *_):
+        """Can the part come off? Says so once as a Mac notification too."""
+        if self._cooling and not self.running:
+            busy = self._worker.in_the_way()
+            if not self._same_printer() or busy and self._cooling.announced:
+                self._cooling = None    # another printer, or the part is off and work goes on
+        heat = None
+        if self._cooling and not self.running:
+            heat = self._cooling.say(self._now(), self._no_reading(), busy)
+            self.cool.setText(heat.heading)
+            about = "" if self._ending else f"About the last print, {notify.plain(self._cooling.name)}. "
+            self.cool_detail.setText(about + heat.detail)
+            if heat.kind == cooling.COOL and not self._cooling.announced:
+                self._cooling.announced = True
+                notify.tell(heat.heading, f"{notify.plain(self._cooling.name)}. The bed is at "
+                            f"{self._cooling.bed.degrees} °C and the nozzle at "
+                            f"{self._cooling.nozzle.degrees} °C.")
+        else:
+            self._clock.stop()
+        for widget in (self.cool, self.cool_detail):
+            widget.setVisible(heat is not None)
 
     def _heat_news(self, stopped):
         """The heaters may be reached only after the print has ended."""
@@ -351,12 +434,16 @@ class PrintingPanel(QGroupBox):
         why_not = self._why_not()
         self.print.setEnabled(not why_not)
         self.why_not.setText(why_not)
+        self._show_cooling()
         ending = self._ending if not running else None
         self.ended.setVisible(ending is not None)
         self.ended_detail.setVisible(ending is not None)
         if ending:
             self.ended.setText(ending.heading)
-            self.ended_detail.setText(ending.detail)
+            detail = ending.detail
+            if self._cooling:
+                detail = detail.replace(WAIT, "").strip()
+            self.ended_detail.setText(detail)
 
     @staticmethod
     def _send(signal, *values):

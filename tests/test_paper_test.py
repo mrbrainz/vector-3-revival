@@ -145,6 +145,11 @@ def safe(window):
     return fake.nozzle.target == 0 and fake.bed.target == 0 and fake.bed_crash_mm == 0
 
 
+def safe_heat(window):
+    fake = printer(window)
+    return fake.nozzle.target == 0 and fake.bed.target == 0
+
+
 def test_full_run_saves_a_height_everywhere(person, files, for_real):  # noqa: F811
     window, fake = person.window, printer(person.window)
     result = person.run()
@@ -408,17 +413,25 @@ def test_first_move_stays_clear_of_a_nozzle_much_closer_than_the_guess(person, f
     while person.panel.page == "pencil":
         person.step()
     assert fake.bed_crash_mm == 0               # still at least one sheet away
+    if bottom < 129:                            # said at the first point, not after all four
+        with pytest.raises(AssertionError, match=rf"Front left: The bed height comes out at {bottom - 0.1:.0f}"
+                                                 r"[\d.]+ mm. The app can only use 129.1 to 135.1 mm"):
+            person.until("review")
+        person.settle()
+        assert person.lowest[1:] == [99.0] * 3 and fake.bed_crash_mm <= BIGGEST_STEP
+        assert nothing_saved(files) and safe_heat(person.window) and fake.actual["Z"] == bottom
+        return
     person.until("review")
     result = person.panel._run.result
     # A small step that went too far makes the pretend bed slip by as much.
     assert result.heights == pytest.approx([bottom] * 4, abs=0.11)
     assert fake.bed_crash_mm <= BIGGEST_STEP    # one small step, with somebody feeling the paper
-    person.press("save")
-    if bottom == 129.1 and result.height >= 129.1:
+    assert result.can_save == (result.height >= 129.1)
+    if result.can_save:
+        person.press("save")
         assert Limits().z_bottom == result.height and Limits().measured
     else:
-        assert "too far from what the app expects" in person.panel.text.text()
-        assert not bed_height.height_file().exists()
+        assert "can only use 129.1 to 135.1 mm" in person.panel.text.text()
 
 
 def test_only_the_first_point_comes_up_in_stages(person):
@@ -450,3 +463,165 @@ def test_nothing_else_may_come_close_during_the_test(person):
     with pytest.raises(moves.Refused, match="paper test first"):
         moves.move_bed(person.window.worker.supervisor, 1)
     assert fake.actual["Z"] == before
+
+
+# ---- one point again (B44) ---------------------------------------------------
+BAD = (0.0, -0.8, 0.0, 0.0)         # something lay under the nozzle at the front right
+
+
+def to_bad_review(person):
+    """All four points, with the second one wrong. Then everything feels as it should."""
+    person.tilt = BAD
+    result = person.run()
+    assert not result.can_save and result.oddest_first[0] == 1
+    assert person.panel.buttons["again_0"][1].text() == "Front right (the odd one out)"
+    person.tilt, person.answers = (0, 0, 0, 0), 0
+    return result
+
+
+@pytest.fixture(params=["measured", "never measured"])
+def either(request, files, window):  # noqa: F811
+    """The pretend printer, with a height already or without one."""
+    if request.param == "measured":
+        bed_height.save(134.1, 134.1)
+    window.connection.button.click()
+    window.connection.port.speed = 200
+    run_until(lambda: window.paper_test.buttons["start"][1].isEnabled())
+    return Person(window)
+
+
+def test_one_bad_point_is_measured_again_and_the_height_saved(either, files, for_real,  # noqa: F811
+                                                              monkeypatch):
+    person, fake, measured = either, printer(either.window), either.window.worker.limits.measured
+    old = to_bad_review(person)
+    real, sideways = moves.move_head, []
+    monkeypatch.setattr(moves, "move_head",
+                        lambda p, x, y: (sideways.append((fake.actual["Z"], x, y)), real(p, x, y)))
+    since = len(fake.executed)
+    person.press("again_0")
+    ran = [c for c in fake.executed[since:] if c != "M105"]
+    assert [c for c in ran if c.startswith("G28")] == ["G28 Z", "G28 X Y"]
+    assert sideways == [(fake_printer.BED_BOTTOM, *POINTS[1][1:])]      # with the bed at the bottom
+    panel, run = person.panel, person.panel._run
+    assert panel.page == "pencil" and panel.heading.text() == "Measuring again: front right"
+    assert fake.actual["Z"] > (8 if measured else 20)
+    assert run.result is None and not panel.buttons["save"][1].isVisible()
+    panel._save()                                                       # a press that got past that
+    looks = 0
+    while panel.page == "pencil":
+        looks += 1
+        person.step()
+    assert looks == (1 if measured else 3)
+    person.until("review")
+    new = run.result
+    assert new.can_save and new.heights[1] == pytest.approx(134.0, abs=0.06)
+    assert new.heights[0] == old.heights[0] and new.heights[2:] == old.heights[2:]
+    assert new.height == pytest.approx((max(new.heights) + min(new.heights)) / 2, abs=0.006)
+    assert fake.actual["Z"] == fake_printer.BED_BOTTOM and not fake.motors_on
+    assert safe(person.window) and min(person.lowest) > -BIGGEST_STEP
+    person.press("save")
+    assert Limits().z_bottom == bed_height.in_profile() == new.height
+
+
+def test_still_not_agreeing_cannot_be_saved(person, files):  # noqa: F811
+    to_bad_review(person)
+    person.tilt = BAD
+    person.press("again_0")
+    person.until("review")
+    assert not person.panel._run.result.can_save and not person.panel.buttons["save"][1].isEnabled()
+    person.tilt = (0, 0, 0, 0)
+    person.press("again_3")                     # another point, which was right: no help
+    person.until("review")
+    assert not person.panel._run.result.can_save and nothing_saved(files)
+    person.press("again_0")                     # and as often as wanted
+    person.until("review")
+    assert person.panel._run.result.can_save and nothing_saved(files)
+
+
+@pytest.mark.parametrize("how", ["stop", "leave", "cable", "moved", "heat", "stuck"])
+@pytest.mark.parametrize("step", ["pencil", "paper"])
+def test_half_a_measurement_leaves_nothing_to_save(person, files, how, step):  # noqa: F811
+    to_bad_review(person)
+    window, panel, run = person.window, person.panel, person.panel._run
+    fake = printer(window)
+    person.press("again_0")
+    person.until(step)
+    if how == "stop":
+        window.stop.click()
+        run_until(lambda: window.halted.isVisible() and not window.worker._doing, limit=30)
+    elif how == "leave":
+        panel.leave.click()
+        person.settle()
+        assert fake.actual["Z"] == fake_printer.BED_BOTTOM and not fake.motors_on
+    elif how == "cable":
+        window.connection.port.unplug()
+        run_until(lambda: not panel.running)
+    else:
+        if how == "moved":
+            moves.move_bed(window.worker.supervisor, 20)
+        elif how == "heat":
+            meddle(window, "M104 S190")
+        while panel.running:
+            person.press("pencil_stuck" if panel.page == "pencil" else "stuck")
+        assert safe_heat(window)
+    assert not panel.running and panel.page == "start" and run.result is None
+    assert "Nothing was saved" in panel.text.text()
+    assert nothing_saved(files) and not panel.buttons["save"][1].isVisible()
+
+
+def test_stop_and_closing_while_the_bed_comes_up_again(person, files, for_real):  # noqa: F811
+    to_bad_review(person)
+    window, run = person.window, person.panel._run
+    homed = printer(window).executed.count("G28 Z")
+    window.connection.port.speed = 5
+    person.panel.buttons["again_0"][1].click()
+    run_until(lambda: printer(window).executed.count("G28 Z") > homed)
+    assert not person.panel.buttons["save"][1].isEnabled() and run.result is None
+    window.stop.click()
+    window.connection.port.speed = 200
+    run_until(lambda: window.halted.isVisible() and not window.worker._doing, limit=30)
+    assert not person.panel.running and run.result is None
+    assert safe(window) and nothing_saved(files)
+
+
+def test_hood_up_on_the_review_screen_keeps_the_result(person):
+    old = to_bad_review(person)
+    fake = printer(person.window)
+    fake.hood_up()
+    person.panel.buttons["again_0"][1].click()
+    person.settle()
+    assert person.panel.page == "review" and person.panel._run.result is old
+    assert "hood" in person.panel.status.text() and not fake.motors_on
+    fake.close_hood()
+    run_until(lambda: person.panel.buttons["again_0"][1].isEnabled())
+    person.press("again_0")
+    fake.hood_up()                              # and in the middle of the measurement
+    person.panel.buttons["pencil_fits"][1].click()
+    before = fake.actual["Z"]
+    person.settle()
+    assert person.panel.page == "pencil" and fake.actual["Z"] == before
+    fake.close_hood()
+    run_until(lambda: person.panel.buttons["pencil_fits"][1].isEnabled())
+    person.until("review")
+    assert person.panel._run.result.can_save
+
+
+def test_pressing_twice_measures_once(person):
+    to_bad_review(person)
+    run = person.panel._run
+    jobs = [person.panel._claim.submit(lambda p: run.again(p, 1)) for _ in range(2)]
+    run_until(lambda: all(job.done() for job in jobs))
+    assert jobs[0].result() is True and isinstance(jobs[1].exception(), paper_test.Interrupted)
+
+
+def test_the_review_fits_in_a_narrow_window(person):
+    to_bad_review(person)
+    window = person.window
+    window.resize(1, 1)
+    run_until(lambda: window.width() < 660)
+    for page in ("review", "pencil"):
+        assert person.panel.page == page
+        assert person.panel.minimumSizeHint().width() <= person.panel.width()
+        assert window._scroll.horizontalScrollBar().maximum() == 0
+        if page == "review":
+            person.press("again_0")

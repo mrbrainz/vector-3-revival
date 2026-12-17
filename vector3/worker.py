@@ -129,6 +129,11 @@ class PrinterWorker(QObject):
         return self._doing
 
     @property
+    def closing(self):
+        """The app is closing, because somebody asked it to."""
+        return self._closing
+
+    @property
     def retrying(self):
         """The heaters may be on, and the supervisor keeps trying to reach them."""
         return self._open and self.supervisor.danger

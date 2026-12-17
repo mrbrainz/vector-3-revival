@@ -30,6 +30,15 @@ def new_settings():
     shutil.rmtree(bed_height.SETTINGS, ignore_errors=True)
 
 
+@pytest.fixture(autouse=True)
+def told(monkeypatch):
+    """The Mac notifications, as (title, message). None is ever really sent."""
+    from vector3 import notify
+    messages = []
+    monkeypatch.setattr(notify, "tell", lambda *words: messages.append(words))
+    return messages
+
+
 @pytest.fixture
 def window(tmp_path):
     from PySide6.QtWidgets import QApplication

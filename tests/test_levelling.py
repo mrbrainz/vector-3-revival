@@ -17,6 +17,10 @@ class Leveller(Person):
     """Also turns the knobs, which changes the tilt."""
     turned = 0
 
+    def __init__(self, *args):
+        super().__init__(*args)
+        self.turns = []
+
     def corner(self, number):
         self.press(f"corner_{number}")
         assert self.panel.page == "pencil"
@@ -28,6 +32,8 @@ class Leveller(Person):
             self.lowest[number] = min(self.lowest[number], clear)
             if page == "pencil":
                 self.press("pencil_fits" if clear + 0.1 >= 7 else "pencil_stuck")
+            elif page == "paper":           # the first corner of a printer never measured
+                self.press("loose" if clear > 0.05 else "drags" if clear > -0.051 else "stuck")
             elif page == "near":
                 self.press("slides" if clear > 0.05 else "tight")
             elif page == "high":
@@ -42,6 +48,7 @@ class Leveller(Person):
 
     def turn(self, number, lower):
         self.turned += 1
+        self.turns.append(lower)
         self.tilt = tuple(t + lower * (n == number) for n, t in enumerate(self.tilt))
 
 
@@ -53,8 +60,9 @@ def person(connected_person):  # noqa: F811
 def test_a_good_corner_needs_no_turning(person):
     person.press("level")
     assert person.panel.page == "corner"
-    assert person.corner(0) == 7            # three times a pencil and paper, and it drags
-    assert person.turned == 0 and person.lowest[0] == pytest.approx(0, abs=0.02)
+    person.corner(0)
+    assert person.corner(1) == 7            # three times a pencil and paper, and it drags
+    assert person.turned == 0 and person.lowest[:2] == pytest.approx([0, 0], abs=0.06)
 
 
 @pytest.mark.parametrize("wrong", [-1.0, 0.8])
@@ -90,6 +98,7 @@ def test_level_then_paper_test_passes(person, files, wrong):  # noqa: F811
 
 def test_a_high_corner_stops_the_bed_until_it_is_lowered(person):
     person.press("level")
+    person.corner(0)
     person.press("corner_1")
     person.pencil_fits()
     before = printer(person.window).actual["Z"]
@@ -101,6 +110,7 @@ def test_a_high_corner_stops_the_bed_until_it_is_lowered(person):
 
 def test_random_presses_take_small_steps_and_stop_at_the_height(person):
     person.press("level")
+    person.corner(0)
     person.press("corner_2")
     person.pencil_fits()
     fake = printer(person.window)
@@ -116,6 +126,7 @@ def test_random_presses_take_small_steps_and_stop_at_the_height(person):
 
 def test_hood_up_loses_no_answer(person):
     person.press("level")
+    person.corner(1)
     person.press("corner_0")
     person.pencil_fits()
     fake, before = printer(person.window), printer(person.window).actual["Z"]
@@ -129,12 +140,15 @@ def test_hood_up_loses_no_answer(person):
     assert before - fake.actual["Z"] == pytest.approx(BIGGEST_STEP)
 
 
-@pytest.mark.parametrize("page", ["corner", "pencil", "near", "turn"])
+@pytest.mark.parametrize("page", ["corner", "pencil", "paper", "near", "turn"])
 def test_stop_and_moving_the_bed_elsewhere(person, files, page):  # noqa: F811
     person.press("level")
-    for name, until in (("corner_1", "pencil"), ("pencil_fits", "near")):
-        if person.panel.page != page and page != "corner":
-            person.pencil_fits() if until == "near" else person.press(name)
+    if page in ("near", "turn"):
+        person.corner(0)
+    if page != "corner":
+        person.press("corner_1")
+    if page not in ("corner", "pencil"):
+        person.pencil_fits()
     while page == "turn" and person.panel.page != page:
         person.press("slides")
     assert person.panel.page == page
@@ -184,11 +198,11 @@ def test_a_new_sheet_is_impossible_to_miss(person):
     assert person.panel.buttons[LOOSE][1].text() == "Loose with 2 sheets"
 
 
-@pytest.mark.parametrize("bottom", [129.1, 125.0, 120.0])
+@pytest.mark.parametrize("bottom", [129.1, 131.0, 134.1])
 def test_never_measured_and_much_closer_than_the_guess(person, monkeypatch, bottom):
     """No corner may be reached, or passed on the way to the next one, before somebody looked.
     The missing height is in the tilt, because turning a knob changes it corner by corner."""
-    person.tilt = (bottom - 134.1,) * 4
+    person.tilt = (bottom - 134.0,) * 4         # the paper drags at exactly `bottom`
     fake, real, room = printer(person.window), moves.move_head, []
 
     def move_head(supervisor, x, y):
@@ -202,11 +216,14 @@ def test_never_measured_and_much_closer_than_the_guess(person, monkeypatch, bott
         assert person.panel.page == "pencil" and person.clear() > 5         # nobody has looked yet
         while person.panel.page == "pencil":
             person.press("pencil_fits" if person.clear() + 0.1 >= 7 else "pencil_stuck")
-        assert person.panel.page == "near" and person.clear() >= -0.1       # not touching
+        assert person.panel.page == ("paper" if number == 0 else "near")
+        assert person.clear() >= -0.1                                       # not touching
         while person.panel.page != "corner":
             slides = person.clear() > 0.05
             person.lowest[number] = min(person.lowest[number], person.clear())
-            if person.panel.page == "near":
+            if person.panel.page == "paper":
+                person.press("loose" if slides else "drags" if person.clear() > -0.051 else "stuck")
+            elif person.panel.page == "near":
                 person.press("slides" if slides else "tight")
             elif person.panel.page == "high":
                 person.turn(number, 0.3 - person.clear())
@@ -216,6 +233,52 @@ def test_never_measured_and_much_closer_than_the_guess(person, monkeypatch, bott
                 person.press("turned")
     assert len(room) == 6 and min(room) > 5
     assert min(person.lowest) >= -BIGGEST_STEP
+    assert person.turned == 0 or max(map(abs, person.turns)) < 0.2      # they were level already
+
+
+@pytest.mark.parametrize("bottom", [129.1, 134.1])
+def test_corners_are_matched_to_the_first_one(person, bottom):
+    """Only the corners that differ are turned, by as much as they differ."""
+    guess = bottom - 134.0
+    person.tilt = (guess, guess - 0.7, guess + 0.4, guess)
+    person.press("level")
+    assert "Its knob stays as it is" in person.panel.text.text()
+    for number in range(3):
+        person.corner(number)
+    assert person.tilt[:3] == pytest.approx([guess] * 3, abs=0.11) and person.tilt[0] == guess
+    person.answers = 0
+    person.panel.leave.click()
+    person.settle()
+    assert person.run().agrees
+
+
+@pytest.mark.parametrize("bottom", [125.0, 120.0])
+def test_an_impossible_height_is_explained_at_the_first_corner(person, files, bottom):  # noqa: F811
+    person.tilt = (bottom - 134.1,) * 4
+    person.press("level")
+    person.press("corner_2")
+    while person.panel.running:
+        assert person.panel.page in ("pencil", "paper")
+        person.step()
+    assert "can only use 129.1 to 135.1 mm" in person.panel.text.text()
+    assert "Do not turn the knobs" in person.panel.text.text()
+    assert person.turned == 0 and nothing_saved(files) and safe(person.window)
+
+
+def test_a_bed_out_of_reach_has_to_come_up(person):
+    person.tilt = (0.8, 0.8, 0.8, 0.8)
+    person.press("level")
+    person.press("corner_0")
+    while person.panel.page != "turn":
+        person.step()
+        assert person.panel.page == "turn" or person.panel._run.sheets == 1
+    assert "has to come up" in person.panel.text.text()
+    assert printer(person.window).actual["Z"] == pytest.approx(0, abs=0.01)
+    person.turn(0, -person.clear())
+    person.press("turned")
+    person.press("corner_1")
+    person.pencil_fits()
+    assert person.panel.page == "near"
 
 
 def test_a_measured_printer_goes_as_before(files, window):  # noqa: F811

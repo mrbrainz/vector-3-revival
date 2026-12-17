@@ -169,7 +169,8 @@ def test_from_nothing_to_ready_on_the_pretend_printer(fast):
         level.press(f"corner_{corner}")
         while window.paper_test.page != "corner":
             page = window.paper_test.page
-            level.press({"pencil": "pencil_fits", "near": "slides", "turn": "turned"}[page])
+            level.press({"pencil": "pencil_fits", "paper": "drags", "near": "slides",
+                         "turn": "turned"}[page] if page != "paper" or level.clear() < 0.05 else "loose")
     window.paper_test.leave.click()
     assert panel.step() == S.PAPER
     settled(window)

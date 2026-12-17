@@ -94,7 +94,7 @@ class PointSearch:
         if self.gap <= self.floor + 0.001:
             if self.sheets == MOST_SHEETS:
                 raise GiveUp(f"Even {MOST_SHEETS} sheets are loose at the closest the app may bring "
-                             "the bed. The bed has been lowered a lot, or it slipped on the way up. "
+                             "the bed. The bed is very low, or it slipped on the way up. "
                              "This corner is too low. Put it right with Level the corners, then "
                              "start again.")
             self.sheets += 1
@@ -122,21 +122,46 @@ class Result:
     heights: tuple          # the true bed height by each point, in the order of POINTS
     height: float           # halfway between the highest and the lowest
     before: float           # the height used until now
+    unusable: str = ""      # why this height can never be saved, if it cannot
 
     @property
     def uneven(self):
         return max(self.heights) - min(self.heights)
 
     @property
+    def oddest_first(self):
+        """The numbers of the points, starting with the one furthest from the rest."""
+        middle = statistics.median(self.heights)
+        return sorted(range(len(self.heights)), key=lambda n: -abs(self.heights[n] - middle))
+
+    @property
     def odd_one(self):
         """The point furthest from the rest, as (its number, mm lower than they are)."""
-        middle = statistics.median(self.heights)
-        number = max(range(len(self.heights)), key=lambda n: abs(self.heights[n] - middle))
-        return number, self.heights[number] - middle
+        number = self.oddest_first[0]
+        return number, self.heights[number] - statistics.median(self.heights)
+
+    @property
+    def agrees(self):
+        return self.uneven <= MOST_UNEVEN + 0.001
 
     @property
     def can_save(self):
-        return self.uneven <= MOST_UNEVEN + 0.001
+        return self.agrees and not self.unusable
+
+
+def why_not_height(height, usual):
+    """Why the app would refuse this height, for the person who is measuring, or ""."""
+    try:
+        bed_height.check(height, usual)
+    except bed_height.HeightProblem:
+        lowest, highest = usual - bed_height.MOST_BELOW, usual + bed_height.MOST_ABOVE
+        return (f"The bed height comes out at {height:.2f} mm. The app can only use {lowest:.1f} to "
+                f"{highest:.1f} mm, so it cannot go on with this one.\n\nDo not turn the knobs to make "
+                "up for it. Check that nothing is stuck to the nozzle or lying on the bed, and that the "
+                "bed can go all the way down. Then start again. If the number stays the same, this "
+                "printer is built differently from the ones the app knows, and the app cannot print "
+                "on it.")
+    return ""
 
 
 class BedRun:
@@ -159,6 +184,11 @@ class BedRun:
         self.guessing = False       # _expected is worth little: the height was never measured
         self._looks = 0
         self._place = None
+        self.search = None
+
+    @property
+    def sheets(self):
+        return self.search.sheets if self.search else 1
 
     def _prepare(self, printer):
         for command in ("M104 S0", "M140 S0", "M107"):      # cold, and no fan to blow the paper
@@ -187,6 +217,29 @@ class BedRun:
         self._remember(printer)
         return True
 
+    def paper(self, printer, word):
+        self._undisturbed(printer, "paper")
+        if not self._answers(printer):
+            return False
+        now = moves.gap(printer)
+        try:
+            self.search.answer(word)
+        except GiveUp as problem:
+            raise GiveUp(f"{POINTS[self.point][0].capitalize()}: {problem}") from None
+        to = self.search.gap
+        if self.search.found is not None:
+            self._paper_drags(printer)
+        elif to < now - 0.001:
+            if now - to > BIGGEST_STEP + 0.001:
+                raise GiveUp("The app worked out too big a step, so it stopped.")
+            self._step_to(printer, to)
+        elif to > now + 0.001:
+            # Go past and come back up, so slack in the screw is always on the same side.
+            moves.move_bed(printer, to + 1)
+            self._step_to(printer, to)
+        self._remember(printer)
+        return True
+
     @staticmethod
     def leave(printer):
         """Everything off and the bed out of the way. Fine at any moment."""
@@ -196,6 +249,24 @@ class BedRun:
         printer.link.ask("M84")
 
     # ---- inside ----------------------------------------------------------
+    def _paper_drags(self, printer):
+        """The search is over: `search.found` is where one sheet drags at this point."""
+        raise NotImplementedError
+
+    def _search_from(self, printer, gap):
+        self.search = PointSearch(gap, self._expected, printer.gate.limits.z_floor)
+        self._step_to(printer, gap)
+        self.asking = "paper"
+
+    def _first_height(self, limits):
+        """The bed height at the first point. Said now if it could never be used, and not
+        after all the other points."""
+        height = round(limits.z_bottom - self.search.found, 2)
+        problem = why_not_height(height, limits.usual_z_bottom)
+        if problem:
+            raise GiveUp(f"{POINTS[self.point][0].capitalize()}: {problem}")
+        return height
+
     def _home(self, printer):
         moves.home(printer, "Z")                # the bed first, out of the head's way
         moves.home(printer, "X Y")
@@ -216,6 +287,7 @@ class BedRun:
 
     def _go_to_point(self, printer):
         _, x, y = POINTS[self.point]
+        self.search = None
         look = self._look(printer.gate.limits)
         if moves.gap(printer) < look:
             moves.move_bed(printer, look)
@@ -238,30 +310,33 @@ class BedRun:
             return False
         return True
 
-    def _undisturbed(self, printer, asking):
-        state = printer.gate.state
-        if state.heating:
+    def _cold(self, printer):
+        if printer.gate.state.heating:
             for command in ("M104 S0", "M140 S0"):      # there may be paper under the nozzle
                 printer.link.ask(command)
             raise Interrupted("A heater was turned on, so the app turned it off again and ended "
                               f"{self.name[0].lower()}{self.name[1:]}.")
+
+    def _undisturbed(self, printer, asking):
+        self._cold(printer)
+        state = printer.gate.state
         if self.asking != asking or not state.homed >= set("XYZ") or state.position != self._place:
             raise Interrupted("The bed or the head was moved by something else, so "
                               f"{self.name[0].lower()}{self.name[1:]} has ended.")
 
 
 class PaperTest(BedRun):
-    """One run of the test. It asks "pencil" and "paper", then leaves its `result`."""
+    """One run of the test. It asks "pencil" and "paper", then leaves its `result`.
+
+    again() then measures one point once more. There is no result while that goes on, so
+    if it ends early there is nothing left to save, just as in the middle of the test.
+    """
     name = "The paper test"
 
     def __init__(self):
         super().__init__()
-        self.search = None
+        self.repeating = False          # only this point is measured, and then it is done
         self._heights = []
-
-    @property
-    def sheets(self):
-        return self.search.sheets if self.search else 1
 
     def begin(self, printer):
         if not self._answers(printer):
@@ -272,50 +347,43 @@ class PaperTest(BedRun):
         self._go_to_point(printer)
         return True
 
-    def paper(self, printer, word):
-        self._undisturbed(printer, "paper")
+    def again(self, printer, number):
+        """Measure this point once more, in the same way and from the beginning."""
+        if self.result is None:
+            raise Interrupted("There is no finished paper test to measure a point of again.")
+        self._cold(printer)
         if not self._answers(printer):
             return False
-        now = moves.gap(printer)
-        try:
-            self.search.answer(word)
-        except GiveUp as problem:
-            raise GiveUp(f"{POINTS[self.point][0].capitalize()}: {problem}") from None
-        to = self.search.gap
-        if self.search.found is not None:
-            self._next_point(printer)
-        elif to < now - 0.001:
-            if now - to > BIGGEST_STEP + 0.001:
-                raise GiveUp("The app worked out too big a step, so it stopped.")
-            self._step_to(printer, to)
-        elif to > now + 0.001:
-            # Go past and come back up, so slack in the screw is always on the same side.
-            moves.move_bed(printer, to + 1)
-            self._step_to(printer, to)
-        self._remember(printer)
+        limits = printer.gate.limits
+        self.result, self.repeating, self.point = None, True, number
+        others = self._heights[:number] + self._heights[number + 1:]
+        self._expected = max(round(limits.z_bottom - statistics.median(others), 2), limits.z_floor)
+        self.guessing = not limits.measured     # this point may be far from the others
+        self._prepare(printer)
+        self._go_to_point(printer)
         return True
 
     def _pencil_fits(self, printer, gap):
-        self.search = PointSearch(gap, self._expected, printer.gate.limits.z_floor)
-        self._step_to(printer, gap)
-        self.asking = "paper"
+        self._search_from(printer, gap)
 
-    def _go_to_point(self, printer):
-        self.search = None
-        super()._go_to_point(printer)
-
-    def _next_point(self, printer):
+    def _paper_drags(self, printer):
         limits = printer.gate.limits
-        self._heights.append(round(limits.z_bottom - self.search.found, 2))
+        if not self._heights:
+            self._heights.append(self._first_height(limits))
+        elif self.repeating:
+            self._heights[self.point] = round(limits.z_bottom - self.search.found, 2)
+        else:
+            self._heights.append(round(limits.z_bottom - self.search.found, 2))
         self._expected = max(self.search.found, limits.z_floor)
         self.guessing = False           # the paper has just shown where the nozzle is
-        self.point += 1
-        if self.point == len(POINTS):
+        if self.repeating or self.point == len(POINTS) - 1:
             self.asking = ""
             self.leave(printer)
             middle = round((max(self._heights) + min(self._heights)) / 2, 2)
-            self.result = Result(tuple(self._heights), middle, limits.z_bottom)
+            self.result = Result(tuple(self._heights), middle, limits.z_bottom,
+                                 why_not_height(middle, limits.usual_z_bottom))
             return
+        self.point += 1
         if self.point == len(POINTS) - 1:
             self._home(printer)
         self._go_to_point(printer)
@@ -342,7 +410,7 @@ def save(printer, result, practice):
     if printer.gate.stopped:
         raise Refused("Stopped, so nothing was saved.")
     if not result.can_save:
-        raise GiveUp("The four points are too far apart to save a height.")
+        raise GiveUp(result.unusable or "The four points are too far apart to save a height.")
     limits = printer.gate.limits
     if practice:
         bed_height.save_practice(result.height, limits.usual_z_bottom)

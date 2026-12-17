@@ -729,6 +729,42 @@ window.BACKLOG_ARCHIVE = [
   "note": "docs/guide.md is the general guide. The diary and old checklist are marked as one printer's history. The v3_*.py scripts are removed; git has them at 54c11ae."
  },
  {
+  "id": "B44",
+  "order": 44,
+  "phase": "A4",
+  "size": "S",
+  "status": "Done",
+  "depends": [
+   "B35"
+  ],
+  "read": [
+   "vector3/paper_test.py",
+   "vector3/panels/paper_test.py",
+   "tests/test_paper_test.py"
+  ],
+  "title": "Measure one point again in the paper test",
+  "description": "If the four points disagree, the whole paper test has to be started again. On the review screen, offer to measure one point again, with the odd one out suggested first. Home all axes before it, then use the same pencil check and steps as now. The new reading replaces the old one, and the height and agreement are worked out again. The limits on how far points may differ stay as they are.",
+  "done_when": "On the pretend printer, one bad point can be measured again and the height then saved. If the points still disagree, it cannot be saved. Stop, a raised hood and ending early work as in the full test.",
+  "note": "Built: the review screen offers each point again, the odd one out first, and nothing is left to save unless the point is fully measured. Tested on the pretend printer only."
+ },
+ {
+  "id": "B48",
+  "order": 48,
+  "phase": "A4",
+  "size": "S",
+  "status": "Done",
+  "depends": [],
+  "read": [
+   "vector3/panels/printing.py",
+   "vector3/window.py",
+   "vector3/printjob.py"
+  ],
+  "title": "Say when the part can come off",
+  "description": "After a print the app says to wait until the bed has cooled, but not when that is. Show the bed temperature against 30 C, then say the part can come off. Send a Mac notification then, and when a print finishes or fails. If the printer is disconnected or the bed reading is missing, say that the app cannot tell: never call it cool without a reading.",
+  "done_when": "On the pretend printer, the countdown and each notification appear once at the right time, also with the window in the background, and losing the printer never shows the bed as cool.",
+  "note": "Built in cooling.py and notify.py, and replayed over three real print logs without a false \"cool\". No real Mac notification has been sent yet; macOS may show them as from Script Editor."
+ },
+ {
   "id": "B49",
   "order": 49,
   "phase": "A8",
@@ -746,5 +782,25 @@ window.BACKLOG_ARCHIVE = [
   "description": "An unmeasured printer starts from 134.1 mm in limits.toml, which came from one printer. If its real gap is smaller, the manual buttons could bring the bed closer to the nozzle than the app thinks. Stop well short until the paper test is done; the paper test itself must still work.",
   "done_when": "On an unmeasured printer the manual buttons cannot bring the bed near the nozzle, and a measured one works as before.",
   "note": "Until a printer is measured the gate keeps the bed 20 mm away by the guess (new z_unmeasured in limits.toml, agreed by the owner). The paper test and levelling also came up too far in their first move; they now rise in stages while a pencil fits. Pretend printer only."
+ },
+ {
+  "id": "B50",
+  "order": 50,
+  "phase": "A8",
+  "size": "S",
+  "status": "Done",
+  "depends": [
+   "B40",
+   "B49"
+  ],
+  "read": [
+   "vector3/levelling.py",
+   "vector3/paper_test.py",
+   "vector3/panels/setup.py"
+  ],
+  "title": "Level an unmeasured printer correctly",
+  "description": "First-time setup levels the bed before the paper test, so a new owner levels to a guessed height and could be told to turn every knob by the same large amount. Measure roughly first, or level the corners to each other. Also, a height outside 129.1-135.1 is refused only at Save, after all four points: say so early, in plain words.",
+  "done_when": "On pretend printers with true heights of 129.1 and 134.1, setup never asks for the same large turn on every knob, and an impossible height is explained at the first point.",
+  "note": "Built: on an unmeasured printer the first corner is not turned, and the others are matched to it. A height outside 129.1-135.1 is explained at the first point. Tested on the pretend printer only."
  }
 ];

@@ -5,13 +5,15 @@
     ending = run.run()                      # blocks until the print has ended
     run.cancel()                            # from another thread
 
-Only what was checked is sent: the file is never read again. Two things differ
-from the file. The current bed height is put in as it is read, before the check
-(file_height.py). And the commands that heat AND wait (M109, M190) are sent as
+Only what was checked is sent: the file is never read again. Three things differ
+from the file. As it is read, before the check, the current bed height is put in
+(file_height.py) and the bed's long way up is moved to while the printer heats
+(early_raise.py). And the commands that heat AND wait (M109, M190) are sent as
 plain "heat" (M104, M140), and the waiting is done here. The printer listens to nothing
 while it waits by itself, so neither the watchdog nor Stop could reach it.
 
-Every way out of run() turns the heaters off. There is no pause: the nozzle
+Every way out of run() turns the heaters off. After a finished or cancelled print the
+bed then goes to the bottom. After Stop or a fault nothing moves. There is no pause: the nozzle
 would sit hot on the part, with nobody needing to come back.
 """
 import copy
@@ -19,12 +21,14 @@ import os
 import threading
 import time
 from dataclasses import dataclass, replace
+from itertools import takewhile
 from typing import NamedTuple
 
 from . import bed_height, ports, proof
+from .early_raise import EarlyRaise, raise_early
 from .file_height import FileHeight, use_current
 from .filecheck import FileCheck, Finding, check_lines
-from .gate import FIRMWARE_Z_CAP, Gate, Limits, Refused, State, clean
+from .gate import Gate, Limits, Refused, State, clean
 from .link import READY, LinkError, PrinterFault
 
 LONGEST = 80            # the printer reads 95 characters, line number and checksum included
@@ -42,11 +46,14 @@ AHEAD = 5.0             # seconds of movement the printer may have in hand
 ANSWER = 20.0           # seconds to wait for a reply: longer than the watchdog does
 NEARLY = 2              # C below the target that will do...
 NEARLY_FOR = 30.0       # ...if it stays that close for this many seconds
-LOWER = 10.0            # mm to lower the bed at the end
-LOWER_SPEED = 150       # gets past the sticky spot
+# Seconds without a move after which the printer is homed again. It may let its motors go
+# after about 360, and then nobody knows where the bed is.
+MOTORS_HOLD = 300.0
+BACKS_OFF = 3.0         # mm: homing ends by raising the bed 2 mm from its switch and back
 
 GETTING_READY = "Getting ready"
 HOMING = "Finding the start position"
+RAISING = "Raising the bed"
 WARMING = {BED: "Warming up the bed", NOZZLE: "Warming up the nozzle"}
 PRINTING = "Printing"
 FINISHING = "Finishing off"
@@ -60,12 +67,13 @@ START_AGAIN = ("This print cannot be continued. Let everything cool, take the pl
 # ---- the job ----------------------------------------------------------------
 class Step(NamedTuple):
     """One command to send, or one temperature to wait for."""
-    line: int               # in the file
+    line: int               # in the lines that were checked
     command: str            # "" when waiting
     seconds: float = 0.0    # how long the printer takes over it
     feeds: bool = False
     waits: str = OTHER      # "nozzle" or "bed"
     target: float = 0.0
+    raises: bool = False    # brings the bed up towards the nozzle
 
 
 @dataclass(frozen=True)
@@ -75,6 +83,7 @@ class Job:
     check: FileCheck
     steps: tuple = ()       # empty unless the file passed the check
     height: FileHeight = FileHeight()       # what was done about the bed height
+    early: EarlyRaise | None = None         # the bed comes up while the printer heats
     # What the check went by, and what must still be so when the print starts:
     z_bottom: float | None = None           # the safety gate's bed height
     saved: float | None = None              # the measured one; None if there is none
@@ -104,14 +113,19 @@ def load(path, material, limits=None):
         saved = _saved_height(limits)
     except Refused as problem:
         return Job(name, material, FileCheck(refusals=(Finding(str(problem)),)))
-    # From here on there are only these lines: they are checked, and they are sent.
     lines, height = use_current(lines, saved, limits.usual_z_bottom)
+    lines, early = (lines, None) if height.left_alone else raise_early(lines)
+    # From here on there are only these lines: they are checked, and they are sent.
     check = check_lines(lines, material, limits)
     unsendable = _unsendable(lines)
     if unsendable:
         check = replace(check, refusals=check.refusals + unsendable)
+    if early:               # the person sees the file's own line numbers
+        refusals, warnings = (tuple(replace(f, line=early.in_file(f.line)) for f in found)
+                              for found in (check.refusals, check.warnings))
+        check = replace(check, refusals=refusals, warnings=warnings)
     return Job(name, material, check, _steps(lines, material, limits) if check.ok else (),
-               height, limits.z_bottom, saved)
+               height, early, limits.z_bottom, saved)
 
 
 def _saved_height(limits):
@@ -167,7 +181,8 @@ def _steps(lines, material, limits):
                     steps.insert(places[part], Step(number, "", waits=part,
                                                     target=_target(after, part)))
                 cold.clear()
-            steps.append(Step(number, command, _move_seconds(before, after, speed), feeds))
+            steps.append(Step(number, command, _move_seconds(before, after, speed), feeds,
+                              raises=after.position[2] < before.position[2] - 1))
             continue
         part, plain = WAIT_FOR.get(name, (OTHER, name))
         steps.append(Step(number, " ".join([plain, *words]), _other_seconds(name, words)))
@@ -212,6 +227,7 @@ class Progress:
     seconds_left: float | None = None   # of printing, not counting warming up
     part: str = OTHER                   # what is being waited for...
     target: float = 0.0                 # ...and how hot it must get
+    raising: float | None = None        # seconds until the bed is up, while it comes up
 
 
 @dataclass(frozen=True)
@@ -244,9 +260,13 @@ class PrintRun:
         self._total = sum(step.seconds for step in job.steps) or 1.0
         self._began = None          # when the first plastic was laid down
         self._waited = 0.0          # time spent waiting for heat since then
+        self._moved = False         # the printer has been told to move
+        self._last_moved = 0.0      # when the last move sent should be over
+        self._bed_waits = False     # the bed is up, and waits for the heat
+        self._raised_at = 0.0       # when the bed should be up
 
     def cancel(self):
-        """Ends the print tidily: heaters off, bed lowered, motors off."""
+        """Ends the print tidily: heaters off, bed to the bottom, motors off."""
         self._cancel.set()
 
     def run(self):
@@ -274,9 +294,8 @@ class PrintRun:
         if not cancelled:
             return Ending(FINISHED, "The print is finished", "The heaters are off. Wait until the "
                           "bed has cooled down before you take the part off.", True)
-        bed = ("The heaters are off and the bed has been lowered." if lowered else
-               "The heaters are off. The bed was not moved: it was already out of the way, or "
-               "the printer did not know where it was.")
+        bed = ("The heaters are off and the bed has been lowered to the bottom." if lowered else
+               "The heaters are off. The bed was not moved.")
         return Ending(CANCELLED, "The print was cancelled", f"{bed} {START_AGAIN}", True)
 
     def _may_start(self):
@@ -316,11 +335,39 @@ class PrintRun:
             elif self._began is not None:
                 phase = PRINTING
             else:
-                phase = HOMING if step.command.startswith("G28") else GETTING_READY
+                phase = self._getting_ready(self.job.steps, at)
             self._tell(phase)
             self._send(step.command, step.seconds)
             self._done += step.seconds
+            if self.job.early:
+                self._bed_waits = step.line == self.job.early.last or (
+                    self._bed_waits and not _moves(step.command))
             self._read_if_due()
+
+    def _getting_ready(self, steps, at):
+        """The phase for a step before the first plastic."""
+        if steps[at].command.startswith("G28"):
+            return HOMING
+        if not steps[at].raises:
+            return GETTING_READY
+        left = sum(step.seconds for step in takewhile(lambda step: step.raises, steps[at:]))
+        self._raised_at = self.clock() + self._moving_for() + left
+        return RAISING
+
+    def _home_again_if_due(self):
+        """Before the printer lets its motors go: home, and bring the bed up again."""
+        if not self._bed_waits or self.clock() - self._last_moved < MOTORS_HOLD:
+            return
+        early, before = self.job.early, self.link.gate.state
+        steps = [step for step in self.job.steps if early.first <= step.line <= early.last]
+        for at, step in enumerate(steps):
+            self._let_moves_catch_up()
+            self._tell(self._getting_ready(steps, at))
+            self._send(step.command, step.seconds)
+            self._read_if_due()
+        # The rest of the file was checked from that very place.
+        if self.link.gate.state != before:
+            raise LinkError("The bed did not come back to the same place.")
 
     def _send(self, command, seconds=0.0):
         now = self.clock()
@@ -328,9 +375,12 @@ class PrintRun:
         busy = self._still_until - now
         if busy > 2:                # the printer may be too busy to answer for a while
             self.supervisor.expect_busy(busy + self._silence)
+        self._moved = self._moved or _moves(command)
         self.link.print_line(command, timeout=busy + ANSWER)
         if command.startswith(("G28", "G4")):
             self._still_until = self.clock()        # confirmed only when it is over
+        if _moves(command):
+            self._last_moved = self._still_until
 
     def _moving_for(self):
         return max(0.0, self._still_until - self.clock())
@@ -365,6 +415,7 @@ class PrintRun:
         most = self.supervisor.gate.limits.watchdog["unused_minutes"] * 60 * 0.9
         while True:
             self._check_cancel()
+            self._home_again_if_due()
             self._tell(WARMING[step.waits], step.waits, step.target)
             degrees = getattr(self._read(), step.waits)     # None: cannot be trusted yet
             now = self.clock()
@@ -384,22 +435,32 @@ class PrintRun:
 
     # ---- ending -----------------------------------------------------------
     def _shut_down(self):
-        """Heat off first, then the bed down, then the motors. True if the bed moved."""
+        """Heat off first, then the bed to the bottom, then the motors. True if it is there.
+
+        The file usually lets the motors go, so nobody knows exactly where the bed is. Homing
+        needs no known place: it only takes the bed DOWN, away from the nozzle, until its
+        switch. The head stays where it is.
+        """
         self._send("M104 S0")
         self._send("M140 S0")
-        state, limits = self.link.gate.state, self.link.gate.limits
-        lowered = False
-        if "Z" in state.homed:          # otherwise nobody knows where the bed is
-            height = state.position[2]
-            room = min(LOWER, FIRMWARE_Z_CAP - height,
-                       limits.z_bottom - height - state.offset[2])
-            if room > 0.1:
-                self._send("G90")
-                self._send(f"G1 Z{height + room:.2f} F{LOWER_SPEED}", room / LOWER_SPEED * 60)
-                lowered = True
+        lowered = self._may_lower()
+        if lowered and not self._at_bottom():
+            self._send("G28 Z", _other_seconds("G28", ["Z"]))
         self._send("M107")
         self._send("M84")
         return lowered
+
+    def _may_lower(self):
+        """Not if this print moved nothing. Nor if the part is so tall that it could touch
+        the nozzle even at the bottom, as homing ends by coming up a little."""
+        if self._began is None:
+            return self._moved
+        return self.job.check.summary.size[2] <= self.link.gate.limits.z_bottom - BACKS_OFF
+
+    def _at_bottom(self):
+        state = self.link.gate.state
+        return ("Z" in state.homed
+                and state.position[2] + state.offset[2] >= self.link.gate.limits.z_bottom - 0.1)
 
     def _broken(self, problem):
         """Anything but a tidy ending. Make sure the heat is off, and say what happened."""
@@ -444,7 +505,9 @@ class PrintRun:
         share = min(1.0, done / self._total)
         # 100 % is kept for the end, when the heaters are off as well.
         percent = min(99, int(share * 100))
-        self.on_progress(Progress(phase, percent, self._seconds_left(done, share), part, target))
+        raising = max(0.0, self._raised_at - self.clock()) if phase == RAISING else None
+        self.on_progress(Progress(phase, percent, self._seconds_left(done, share), part, target,
+                                  raising))
 
     def _seconds_left(self, done, share):
         """The slicer's estimate at first, and more and more the real pace so far."""
@@ -459,6 +522,10 @@ class PrintRun:
         if done > 0:
             pace = (1 - trust) * pace + trust * spent / done
         return (self._total - done) * pace
+
+
+def _moves(command):
+    return command.startswith(("G0", "G1", "G28"))
 
 
 def _plain_words(problem):
