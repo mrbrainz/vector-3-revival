@@ -13,7 +13,7 @@ class MaterialPanel(QGroupBox):
         for material in worker.limits.materials.values():
             text = f"{material.name}: nozzle up to {material.nozzle:g} °C, bed up to {material.bed:g} °C"
             if not material.unlocked:
-                text = f"{material.name}: locked until the printer has been tested that hot"
+                text = f"{material.name}: locked, as this app has not been tested that hot"
             button = QRadioButton(text)
             button.clicked.connect(lambda _=False, name=material.name: worker.choose_material(name))
             self._group.addButton(button)

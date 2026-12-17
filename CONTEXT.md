@@ -11,10 +11,11 @@ Mac desktop app for an Eaglemoss Vector 3 3D printer. Python 3.12, PySide6 (Qt) 
 - `vector3/app.py` — the app (`.venv/bin/python -m vector3.app`). `window.py` stacks the widgets in `panels/`; `worker.py` does all printer work off the UI thread.
 - `vector3/style.py` — the whole look (Workshop). Widgets name a role; they never set their own colours or fonts. Red is only for Stop and danger.
 - `vector3/filecheck.py` — checks a print file. `vector3/printjob.py` — prints it. `vector3/paper_test.py` — the paper test steps; `vector3/levelling.py` — Level the corners.
-- `vector3/ports.py` — finds the printer's USB port without opening it. `REAL_PRINTER_ALLOWED` is on since B14; only the owner may change it. Tests never open a real port (`tests/no_real_ports.py`).
-- `vector3/moves.py` — careful bed and head moves for panels. `vector3/bed_height.py` — the measured bed height, which replaces `z_bottom` from `limits.toml` once saved.
+- `vector3/ports.py` — finds USB devices without opening one; the owner chooses their printer once (`chosen.py` keeps it, and the settings folder). `gate.py` refuses heat and movement until the printer answers like a known Vector 3. `REAL_PRINTER_ALLOWED` is on since B14; only the owner may change it. Tests never open a real port (`tests/no_real_ports.py`).
+- `vector3/stop_test.py` — the Stop test, and `proof.py` its record: no heat or print on a real printer until it passed there. `panels/setup.py` — first-time setup.
+- `vector3/moves.py` — careful bed and head moves for panels. `vector3/bed_height.py` — the measured bed height, one per printer, kept in the settings folder with the finished slicer profile. `vector3/file_height.py` — puts the current height in each print as it is sent.
 - `vector3/fake_printer.py` — pretend printer. Tests: `.venv/bin/python tools/test.py` (side by side, under 2 min; add file names while working, run all before updating main).
-- `printer/` — live notes, checklist, slicer profile and the earlier `v3_*.py` scripts. The scripts talk to the REAL printer and some connect even with `--help`: do not run them casually.
+- `printer/` — slicer profile TEMPLATE (no height in it; never import it), and one printer's diary (`NOTES.md`) and old checklist. `docs/guide.md` is the guide for any owner.
 
 ## Rules
 - Every to-do lives in `docs/backlog.js`, nowhere else (not in code comments or this file). New work = new ticket.
@@ -51,4 +52,4 @@ Mac desktop app for an Eaglemoss Vector 3 3D printer. Python 3.12, PySide6 (Qt) 
 - Ticket `note`s: 1–3 sentences (what changed, how verified, limits). No narration.
 
 ## Status (max 3 lines; replace, never append)
-- The first cube printed on 2026-12-16 with no faults, about 20 mm on every side (`printer/cube_20mm.gcode`). No leak at the nozzle (B34). A Benchy printed too; nozzle then set 0.2 mm higher and the profile tuned. Next: print it again to prove both (B19).
+- Cube and two Benchies printed with no faults; the tuned profile and 133.36 mm are proven. In the new version the owner must first choose their printer and do the Stop test. Waiting for the owner at the printer: B18 (Z jump), B20 (hotter), B31 (measure the clips).

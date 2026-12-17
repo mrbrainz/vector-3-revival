@@ -1,0 +1,535 @@
+"""First-time setup: what to do on a new printer, in order.
+
+The Stop test is done here (../stop_test.py says what it does and proves). The other steps
+are done in the areas that are there for them anyway; this only points at them and
+keeps track. Everything that is done is remembered, so the person can stop at any
+point and go on another day. A Stop test that is left is the exception: it starts again.
+"""
+from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtWidgets import (QCheckBox, QGridLayout, QGroupBox, QHBoxLayout, QLabel,
+                               QPushButton, QVBoxLayout, QWidget)
+
+from .. import bed_height, ports, proof, style
+from .. import link as L
+from .. import stop_test as T
+from ..worker import in_plain_words
+
+TITLE = "First-time setup"
+BEFORE, CONNECT, STOP, LEVEL, PAPER, PROFILE, FILAMENT = (
+    "before", "connect", "stop", "level", "paper", "profile", "filament")
+NAMES = {BEFORE: "Before you start", CONNECT: "Choose and connect your printer",
+         STOP: "The Stop test", LEVEL: "Tape and level the bed", PAPER: "The paper test",
+         PROFILE: "Give PrusaSlicer the profile", FILAMENT: "Load filament"}
+READY = "ready"
+
+BE_READY = """All of this must be true:
+
+- You are beside the printer, and you stay there.
+- You can reach the printer's own power switch without moving. It is the only real emergency stop: no \
+button in an app can replace it.
+- The bed is empty.
+- There is no loose filament: none hanging from the nozzle, none on the bed.
+- The hood is fully down. The printer ignores everything while it is up."""
+NEVER_YET = "Nothing heats or moves until you press a button that says so."
+INTRO = f"""This proves that STOP and the crash guard work on your own printer. The crash guard is a small \
+program that turns the heat off if this app dies. Until the test has passed, the app will not heat this \
+printer or print on it.
+
+It takes {T.MINUTES}. Most of that is waiting for the nozzle to cool. You press STOP twice, \
+the red button at the bottom of this window:
+1. While the bed moves down, cold.
+2. While the nozzle is warming up. The heat is cut at about {T.WARM} °C, and what is left in the metal \
+can take it to about 85 °C.
+Then the app proves the crash guard by itself, with one more short heat.
+
+Keep the hood closed, and do not touch the nozzle. If anything looks, sounds or smells wrong, use the \
+printer's power switch."""
+PAGES = {       # what to say, and the one button that goes on, if any
+    "raise_bed": ("Getting the bed ready", "The bed goes to the bottom, then comes up a little. This "
+                  "takes up to a minute. Keep your hands clear.", ""),
+    "lower?": ("Your first STOP", "When you press the button below, the bed starts to go down. It beeps "
+               "first. As soon as you see the bed MOVE, press the red STOP button at the bottom of this "
+               "window. You have about 8 seconds.", "Move the bed down"),
+    "lower": ("Press STOP now", "Press the red STOP button as soon as the bed moves. Watch the bed. "
+              "Afterwards the printer restarts, which takes about 15 seconds.", ""),
+    "check_bed?": ("Did the bed stop?", "Only you can see this. Was the bed moving down, and did it stop "
+                   "within about a second of you pressing STOP?", "Yes, it stopped"),
+    "check_bed": ("Asking the printer", "The app checks that the bed is not at the bottom.", ""),
+    "heat?": ("Your second STOP, with a little heat", "When you press the button below, the bed and then "
+              f"the nozzle warm up. At about {T.WARM} °C, after about a minute, this area says PRESS STOP NOW. "
+              f"You then have {T.PRESS_SECONDS} seconds. If you miss it, the app turns the heat off "
+              "by itself and the test starts again.", "Start the short heat test"),
+    "heat": ("Warming up", "Keep the hood closed and have the red STOP button ready. Wait for the words "
+             "PRESS STOP NOW.", ""),
+    "press": ("PRESS STOP NOW", "Press the red STOP button at the bottom of this window.", ""),
+    "cooling": ("The heat is off. Is it cooling?", "The reading usually goes on rising for about 25 seconds, "
+                "up to about 85 °C. That is normal. Then it must fall. The app watches this for a minute or "
+                "two. The bed only has to stay level. If the nozzle goes on rising for longer, use the "
+                "power switch.", ""),
+    "guard?": ("The crash guard", "The app now warms the nozzle up a little once more. Then it lets go of "
+               "the printer without turning the heat off, as if it had crashed. The crash guard must "
+               "notice that and turn the heat off. The app looks again about a minute later.\n\n"
+               "Stay beside the printer. You have nothing to press. The Mac may show a message that the "
+               f"app lost control of the printer: that is part of the test.\n\n{T.WHAT_IT_PROVES}",
+               "Start the crash guard test"),
+    "guard": ("Warming up once more", "Keep the hood closed. You have nothing to press.", ""),
+    "silent": ("The crash guard has the printer", "The app is keeping quiet, as if it had crashed. The "
+               "guard restarts the printer, which turns the heat off. The app looks at the nozzle again in "
+               "about a minute. STOP still works, but the guard goes first.", ""),
+    "guard cooling": ("The crash guard did it", "The nozzle is cooler than it could be with the heat on. "
+                      "Now the app watches it cool a little more.", ""),
+}
+ELSEWHERE = {
+    CONNECT: ("Use the Printer area above. Plug the USB cable in, switch the printer on and say once which "
+              "device is your printer. Then connect. The printer restarts, which takes about 15 "
+              "seconds.\n\nTo practise first, start the pretend printer instead. Nothing you do with it "
+              "counts for a real one.", (("Show me", "go:connection"),)),
+    LEVEL: ("Cover the bed with masking tape, then make it level. The guide says how to lay the tape. Level "
+            "the corners is in the Paper test area. Do all three corners, then come back here.",
+            (("Go to Level the corners", "go:paper_test"), ("It is already level", "mark:" + proof.LEVELLED))),
+    PAPER: ("This finds how far the bed is from your nozzle. It is different on every printer, and the app "
+            "will not print on yours without it. Take your time: it is about 25 small checks.",
+            (("Go to the paper test", "go:paper_test"),)),
+    PROFILE: ("PrusaSlicer turns a model into a print file. It needs the settings for this printer, with "
+              "your bed height in them. The app has made that file. The guide From model to print says how "
+              "to import it, in step 2.",
+              (("Open the guide", "guide"), ("I have imported it", "mark:" + proof.PROFILE))),
+    FILAMENT: ("Choose PLA in the Material area, then use Load filament in the Filament area. It takes you "
+               "through it, and heats the nozzle to 190 °C.",
+               (("Go to Load filament", "go:filament"), ("It is already loaded", "mark:" + proof.FILAMENT))),
+}
+PRACTICE_PROFILE = ("On a real printer the app now makes a file with your settings for PrusaSlicer, and you "
+                    "import it. The guide From model to print says how, in step 2. In practice there is "
+                    "nothing to import.")
+DONE = ("Your printer is set up. The guide From model to print takes you from a model to your first "
+        "print.")
+PRACTISED = ("You have practised the whole setup. Nothing of it counts for a real printer: there, start "
+             "again from the top. You can go on to practise a print.")
+
+
+def words(role=""):
+    made = style.role(QLabel(), role)
+    made.setWordWrap(True)
+    made.setTextFormat(Qt.TextFormat.PlainText)
+    return made
+
+
+class SetupPanel(QGroupBox):
+    go_to = Signal(str)             # the name of another area
+    guide_wanted = Signal()
+    carry_on_wanted = Signal()
+    _ended = Signal(object, str, object)        # (test, step, its future)
+    _news = Signal(object, str)
+
+    def __init__(self, worker):
+        super().__init__(TITLE)
+        self._worker = worker
+        self.test = None                # the Stop test going on
+        self.page = ""                  # of that test: a key of PAGES
+        self._claim = None
+        self._running = ""              # the step of it that the printer is doing
+        self._ready_said = False        # everything in BE_READY, said since the app opened
+        self._note = ""                 # how the last Stop test ended
+        self._reading = None
+        self._doing = ""
+        self._open = None               # None: open until everything is done
+
+        self.about = words()
+        self.toggle = self._button(lambda: self.open(not self.is_open))
+        top = QHBoxLayout()
+        top.addWidget(self.about, 1)
+        top.addWidget(self.toggle, 0, Qt.AlignmentFlag.AlignTop)
+        self.rows = {}
+        self.list = QWidget()
+        grid = QGridLayout(self.list)
+        grid.setContentsMargins(0, 0, 0, 0)
+        grid.setVerticalSpacing(2)
+        grid.setColumnStretch(1, 1)
+        for row, (step, name) in enumerate(NAMES.items()):
+            state, title = words("strong"), words()
+            state.setMinimumWidth(46)
+            title.setText(f"{row + 1}. {name}")
+            grid.addWidget(state, row, 0)
+            grid.addWidget(title, row, 1)
+            self.rows[step] = state, title
+
+        self.heading = words("subheading")
+        self.note = words("strong")
+        self.text = words()
+        self.reading = words("strong")
+        self.check = QCheckBox("All of this is true, and I will stay beside the printer.")
+        self.status = words("strong")
+        self.commands = words()
+        self.commands.setText(T.COMMANDS)
+        self.commands.hide()
+        self.main = style.role(self._button(lambda: self._press(0)), "main")
+        self.other = self._button(lambda: self._press(1))
+        self.show_commands = self._button(self._show_commands)
+        self.leave = self._button(self.end_test)
+        self.leave.setText("End the test")
+        row = QHBoxLayout()
+        for button in (self.main, self.other, self.show_commands):
+            row.addWidget(button)
+        row.addStretch(1)
+        row.addWidget(self.leave)
+        layout = QVBoxLayout(self)
+        layout.addLayout(top)
+        for widget in (self.list, self.heading, self.note, self.text, self.reading, self.check,
+                       self.status):
+            layout.addWidget(widget)
+        layout.addLayout(row)
+        layout.addWidget(self.commands)
+
+        # News can come in bursts, and each look reads a few small files.
+        self._soon = QTimer(self, singleShot=True, interval=30)
+        self._soon.timeout.connect(self._refresh)
+        self.check.toggled.connect(self._refresh)
+        # Queued, so that nothing here runs inside the worker's own locks.
+        self._ended.connect(self._step_ended, Qt.ConnectionType.QueuedConnection)
+        self._news.connect(self._told, Qt.ConnectionType.QueuedConnection)
+        worker.reading.connect(self._show_reading)
+        worker.busy_changed.connect(self._show_busy)
+        worker.state_changed.connect(self._state_changed)
+        worker.stopping.connect(lambda _: self._interrupted("STOP was pressed, or the app stopped it."))
+        worker.restarted.connect(lambda _: self._interrupted("The printer restarted by itself."))
+        for news in (worker.claimed, worker.stopped):
+            news.connect(self._refresh_soon)
+        self._refresh()
+
+    def _button(self, pressed):
+        button = QPushButton()
+        button.setAutoDefault(False)
+        button.clicked.connect(lambda: pressed())
+        return button
+
+    # ---- how far it is ---------------------------------------------------
+    @property
+    def practice(self):
+        worker = self._worker
+        if self.test is not None:
+            return self.test.practice
+        return worker.link.state != L.DISCONNECTED and not ports.is_real(worker.supervisor.port)
+
+    def done(self):
+        """The steps that are done, for the printer that is connected or chosen."""
+        practice = self.practice
+        tested = proof.practised() if practice else proof.passed(bed_height.printer_key())
+        done = {name for name, mark in ((LEVEL, proof.LEVELLED), (PROFILE, proof.PROFILE),
+                                        (FILAMENT, proof.FILAMENT)) if mark in proof.marks(practice)}
+        if tested:
+            done.add(STOP)
+        if proof.measured(practice):
+            done.add(PAPER)
+        link = self._worker.link
+        connected = link.state in (L.READY, L.NOT_ANSWERING) and not link.gate.unknown
+        if connected or done >= {STOP, LEVEL, PAPER, PROFILE, FILAMENT}:
+            done.add(CONNECT)
+        if tested or self._ready_said:
+            done.add(BEFORE)
+        return done
+
+    def step(self, done=None):
+        done = self.done() if done is None else done
+        return next((step for step in NAMES if step not in done), READY)
+
+    @property
+    def is_open(self):
+        return self.test is not None or (self._open if self._open is not None else self.step() != READY)
+
+    def open(self, wanted=True):
+        self._open = wanted
+        self._refresh()
+
+    def levelled(self):
+        self._mark(proof.LEVELLED)
+
+    def filament_loaded(self):
+        self._mark(proof.FILAMENT)
+
+    def _mark(self, name):
+        self._note = ""
+        try:
+            proof.mark(name, self.practice)
+        except OSError as problem:
+            self._note = f"This could not be saved ({problem})."
+        self._refresh()
+
+    # ---- buttons ---------------------------------------------------------
+    def _press(self, which):
+        step = self.step()
+        if self.test is not None:
+            if which:
+                self._it_did_not_stop()
+            else:
+                self._next()
+        elif step == STOP and not which or step == READY and which:
+            self.start_test()
+        elif step == BEFORE:
+            self._ready_said = self.check.isChecked()
+        else:
+            what = "guide" if step == READY else ELSEWHERE[step][1][which][1]
+            if what == "guide":
+                self.guide_wanted.emit()
+            elif what.startswith("mark:"):
+                self._mark(what[5:])
+            else:
+                self.go_to.emit(what[3:])
+        self._refresh()
+
+    def _show_commands(self):
+        self.commands.setVisible(self.commands.isHidden())
+        self._refresh()
+
+    # ---- the Stop test ---------------------------------------------------
+    def start_test(self):
+        """Also again on a printer that has passed. The earlier pass ends here."""
+        if self.test is not None or self._why_no_test() or not self.check.isChecked():
+            return
+        worker = self._worker
+        test = T.StopTest(worker.supervisor)
+        test.tell = lambda what: self._emit(self._news, test, what)
+        self._claim = worker.claim("The Stop test")
+        if self._claim is None:
+            return
+        try:
+            proof.forget(test.printer, test.practice)
+        except OSError as problem:
+            self._claim.release()
+            self._note = f"The test could not start ({problem})."
+            return
+        self.test, self._note, self._ready_said = test, "", True
+        self.commands.hide()
+        self._run("raise_bed")
+
+    def _next(self):
+        """The button that goes on from a page ending in "?"."""
+        if self._running or not self.page.endswith("?") or self._why_wait():
+            return
+        step = self.page[:-1]
+        if self._worker.link.gate.stopped:          # they have seen why: it was their own STOP
+            self.carry_on_wanted.emit()
+        if step != "lower":                         # that one still has the printer
+            claim = None if self._worker.link.gate.stopped else self._worker.claim("The Stop test")
+            if claim is None:
+                return                              # why not is in the message at the top
+            self._claim = claim
+            if step == "heat":
+                self._claim.submit(self._use_pla, "Changing material")
+        self._run(step)
+
+    def _use_pla(self, printer):
+        """The test stays far below these limits, but the gate wants a material."""
+        if printer.gate.material is None:
+            printer.gate.choose_material("PLA")
+            self._worker._tell_material()
+
+    def _run(self, step):
+        test = self.test
+        self.page = self._running = step
+        names = {"raise_bed": "Getting the bed ready", "lower": "Moving the bed down",
+                 "check_bed": "Checking the bed", "heat": "The short heat test",
+                 "guard": "The crash guard test"}
+        self._claim.submit(getattr(test, step), names[step]).add_done_callback(
+            lambda future: self._emit(self._ended, test, step, future))
+        self._refresh()
+
+    @staticmethod
+    def _emit(signal, *values):
+        try:
+            signal.emit(*values)
+        except RuntimeError:
+            pass                            # the window is already gone
+
+    def _told(self, test, what):
+        if test is self.test and self._running:
+            self.page = "guard cooling" if what == "cooling" and self._running == "guard" else what
+            self._refresh()
+
+    def _step_ended(self, test, step, future):
+        if test is not self.test:
+            return
+        self._running = ""
+        if future.cancelled():
+            self._over("The app stopped it.")
+        elif future.exception():
+            self._over(in_plain_words(future.exception()))
+        elif step == "guard":
+            try:
+                test.finish()
+            except (T.NotProven, proof.NotProven, OSError) as problem:
+                self._over(str(problem))
+            else:
+                self._over("")
+        else:
+            self.page = {"raise_bed": "lower?", "lower": "check_bed?", "check_bed": "heat?",
+                         "heat": "guard?"}[step]
+            if step != "raise_bed":
+                self._claim.release()       # nothing is going on while the person reads
+        self._refresh()
+
+    def _it_did_not_stop(self):
+        self._over("You said that the bed did not stop. Do not use this printer until you know why: do "
+                   "the test again, and if it happens again, do not heat or print with it.")
+
+    def end_test(self):
+        if self.test is None:
+            return
+        self.test.cancel()
+        if not self._running:               # else the step ends itself, with the heat off
+            self._over("You ended the test.")
+        self._refresh()
+
+    def _interrupted(self, why):
+        """Between the steps. During one, the step itself finds out, and says why."""
+        if self.test is not None and not self._running:
+            self._over(why)
+
+    def _over(self, why):
+        self.test.cancel()
+        self.test = None
+        self._claim.release()
+        self.page = self._running = ""
+        self.check.setChecked(False)
+        self._note = (f"The Stop test did not pass. {why}\n\nIt does not count, and starts again from the "
+                      "beginning when you are ready." if why else
+                      "The Stop test has passed. STOP and the crash guard work on this printer.")
+        self._refresh()
+
+    # ---- news from the worker --------------------------------------------
+    def _show_reading(self, reading):
+        bed = reading.bed if reading.bed is not None else self._reading and self._reading[1]
+        self._reading = reading.nozzle, bed
+        self._refresh_soon()
+
+    def _show_busy(self, doing):
+        self._doing = doing
+        self._refresh_soon()
+
+    def _state_changed(self, state):
+        if state in (L.DISCONNECTED, L.STARTING):
+            self._reading = None
+            self._interrupted("The printer was disconnected.")
+        self._refresh()
+
+    # ---- showing ---------------------------------------------------------
+    def _why_no_test(self):
+        worker, link = self._worker, self._worker.link
+        if link.state in (L.DISCONNECTED, L.STARTING):
+            return "Connect to the printer first."
+        if link.state != L.READY:
+            return "The printer is not answering. Is the hood fully down?"
+        if link.gate.unknown:
+            return link.gate.unknown
+        if worker.in_the_way():
+            return worker.in_the_way()
+        if link.gate.stopped:
+            return "Press Carry on at the top of the window first."
+        if self._doing:
+            return "Wait until the printer has finished what it is doing."
+        if link.gate.state.heating:
+            return "Turn the heat off first."
+        return ""
+
+    def _why_wait(self):
+        """Why the next step of the test cannot start yet."""
+        link = self._worker.link
+        if link.state != L.READY or link.gate.unknown:
+            return "Wait until the printer answers again. Is the hood fully down?"
+        if self.page in ("heat?", "guard?"):
+            for at, part in enumerate(("nozzle", "bed")):
+                degrees, below = self._reading and self._reading[at], T.START_BELOW[part]
+                if degrees is None or degrees < 5:
+                    return "Waiting for a temperature reading."
+                if degrees >= below:
+                    return (f"Wait until the {part} is under {below} °C. It is at {degrees} °C. Cooling can "
+                            "take about 4 minutes.")
+        return ""
+
+    def _refresh_soon(self, *_):
+        if not self._soon.isActive():
+            self._soon.start()
+
+    def _refresh(self, *_):
+        done = self.done()
+        step, opened = self.step(done), self.is_open
+        practice, ready = self.practice, step == READY
+        self.about.setText(
+            "Practice on the pretend printer. Nothing here counts for a real one." if practice else
+            "Your printer is set up." if ready else
+            "Seven steps to your first print. You can stop after any of them and go on another day.")
+        self.toggle.setText("Hide the steps" if opened else "Show the steps")
+        self.toggle.setVisible(self.test is None)
+        self.list.setVisible(opened)
+        for name, (state, title) in self.rows.items():
+            now = name == step or self.test is not None and name == STOP
+            state.setText("Now" if now else "Done" if name in done else "Later")
+            style.role(title, "strong" if now else "")
+            title.style().polish(title)
+        page = self.page if self.test is not None else step
+        heading, text, buttons, status = self._body(page, practice)
+        self.heading.setText(heading)
+        self.text.setText(text)
+        self.note.setText(self._note)
+        self.note.setVisible(opened and bool(self._note) and self.test is None)
+        self.heading.setVisible(opened)
+        self.text.setVisible(opened)
+        checking = opened and self.test is None and step in (BEFORE, STOP, READY)
+        self.check.setVisible(checking and not (step == READY and not self._can_repeat()))
+        self.status.setText(status)
+        self.status.setVisible(opened and bool(status))
+        for at, button in enumerate((self.main, self.other)):
+            button.setVisible(opened and at < len(buttons))
+            if at < len(buttons):
+                words, allowed = buttons[at]
+                button.setText(words)
+                button.setEnabled(allowed)
+        hot = self.page in ("heat", "press", "cooling", "guard", "guard cooling", "guard?")
+        self.reading.setVisible(self.test is not None and hot and self._reading is not None)
+        if self._reading:
+            nozzle, bed = self._reading
+            self.reading.setText(f"Nozzle {nozzle} °C     Bed {'--' if bed is None else bed} °C")
+        telling = opened and self.test is None and step in (STOP, READY)
+        self.show_commands.setVisible(telling)
+        self.show_commands.setText("Hide the commands" if not self.commands.isHidden()
+                                   else "Show every command it sends")
+        if not telling:
+            self.commands.hide()
+        self.leave.setVisible(self.test is not None)
+        self.leave.setEnabled(self.test is not None and not self.test._cancel.is_set())
+
+    def _can_repeat(self):
+        return self._worker.link.state == L.READY
+
+    def _body(self, page, practice):
+        """(heading, text, [(button, whether it can be pressed)], status)"""
+        if self.test is not None:
+            heading, text, button = PAGES[page]
+            if self.test._cancel.is_set():
+                return "Ending the test", "The app makes sure that the heat is off.", [], ""
+            if not button:
+                return heading, text, [], ""
+            why = self._why_wait()
+            buttons = [(button, not why)]
+            if page == "check_bed?":
+                buttons.append(("No, or I am not sure", True))
+            return heading, text, buttons, why
+        sure = self.check.isChecked()
+        if page == BEFORE:
+            return NAMES[page], f"{BE_READY}\n\n{NEVER_YET}", [("Next", sure)], ""
+        if page == STOP:
+            why = self._why_no_test()
+            return NAMES[page], f"{INTRO}\n\n{BE_READY}", [("Start the Stop test", sure and not why)], why
+        if page == READY:
+            again = [("Do the Stop test again", sure and not self._why_no_test())] if self._can_repeat() else []
+            text = PRACTISED if practice else DONE
+            if again:
+                text += ("\n\nDo the Stop test again after a repair, or if you doubt it. The printer is then "
+                         f"locked until it passes.\n\n{BE_READY}")
+            return "Ready to print", text, [("Open the guide", True), *again], ""
+        text, buttons = ELSEWHERE[page]
+        if page == PROFILE and practice:
+            text, buttons = PRACTICE_PROFILE, (buttons[0], ("Done", buttons[1][1]))
+        return NAMES[page], text, [(name, True) for name, _ in buttons], ""
+
+
+PANEL, ORDER = SetupPanel, 5

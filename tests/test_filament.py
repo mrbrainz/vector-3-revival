@@ -75,6 +75,18 @@ def test_load_from_start_to_finish(connected):
     assert panel.step == panel.CHOOSE and panel.load.isEnabled()
 
 
+def test_says_how_to_get_the_filament_in(connected):
+    panel = connected.filament
+    run_until(panel.load.isEnabled)
+    panel.load.click()
+    for word in ("slant", "straighten", "turning"):
+        assert word in panel.words.text()
+    panel.back.click()
+    hot(connected)
+    assert "from outside the lid" in panel.note.text()
+    assert "not been tried" not in panel.note.text()
+
+
 def test_unload_from_start_to_finish(connected):
     panel = hot(connected, loading=False)
     feed(connected)

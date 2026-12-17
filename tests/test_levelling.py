@@ -6,7 +6,7 @@ from app_helpers import printer, run_until
 from test_bed_height import files  # noqa: F401  (temporary copies of everything saved)
 from test_paper_test import Person, connected_person, nothing_saved, safe  # noqa: F401
 
-from vector3 import fake_printer, levelling, moves
+from vector3 import bed_height, fake_printer, levelling, moves
 from vector3.gate import Limits
 from vector3.paper_test import BIGGEST_STEP, LOOSE
 
@@ -53,7 +53,7 @@ def person(connected_person):  # noqa: F811
 def test_a_good_corner_needs_no_turning(person):
     person.press("level")
     assert person.panel.page == "corner"
-    assert person.corner(0) == 5            # pencil, three times paper, and it drags
+    assert person.corner(0) == 7            # three times a pencil and paper, and it drags
     assert person.turned == 0 and person.lowest[0] == pytest.approx(0, abs=0.02)
 
 
@@ -91,7 +91,7 @@ def test_level_then_paper_test_passes(person, files, wrong):  # noqa: F811
 def test_a_high_corner_stops_the_bed_until_it_is_lowered(person):
     person.press("level")
     person.press("corner_1")
-    person.press("pencil_fits")
+    person.pencil_fits()
     before = printer(person.window).actual["Z"]
     person.press("tight")
     assert person.panel.page == "high" and printer(person.window).actual["Z"] == before
@@ -102,7 +102,7 @@ def test_a_high_corner_stops_the_bed_until_it_is_lowered(person):
 def test_random_presses_take_small_steps_and_stop_at_the_height(person):
     person.press("level")
     person.press("corner_2")
-    person.press("pencil_fits")
+    person.pencil_fits()
     fake = printer(person.window)
     while person.panel.page != "turn":
         before = fake.actual["Z"]
@@ -117,7 +117,7 @@ def test_random_presses_take_small_steps_and_stop_at_the_height(person):
 def test_hood_up_loses_no_answer(person):
     person.press("level")
     person.press("corner_0")
-    person.press("pencil_fits")
+    person.pencil_fits()
     fake, before = printer(person.window), printer(person.window).actual["Z"]
     fake.hood_up()
     person.panel.buttons["slides"][1].click()
@@ -134,7 +134,7 @@ def test_stop_and_moving_the_bed_elsewhere(person, files, page):  # noqa: F811
     person.press("level")
     for name, until in (("corner_1", "pencil"), ("pencil_fits", "near")):
         if person.panel.page != page and page != "corner":
-            person.press(name)
+            person.pencil_fits() if until == "near" else person.press(name)
     while page == "turn" and person.panel.page != page:
         person.press("slides")
     assert person.panel.page == page
@@ -182,3 +182,50 @@ def test_a_new_sheet_is_impossible_to_miss(person):
         person.step()
     assert person.panel.heading.text() == "Add a sheet: now use 2 sheets together"
     assert person.panel.buttons[LOOSE][1].text() == "Loose with 2 sheets"
+
+
+@pytest.mark.parametrize("bottom", [129.1, 125.0, 120.0])
+def test_never_measured_and_much_closer_than_the_guess(person, monkeypatch, bottom):
+    """No corner may be reached, or passed on the way to the next one, before somebody looked.
+    The missing height is in the tilt, because turning a knob changes it corner by corner."""
+    person.tilt = (bottom - 134.1,) * 4
+    fake, real, room = printer(person.window), moves.move_head, []
+
+    def move_head(supervisor, x, y):
+        room.append(fake.actual["Z"] + min(person.tilt))
+        real(supervisor, x, y)
+        room.append(fake.actual["Z"] + min(person.tilt))
+    monkeypatch.setattr(moves, "move_head", move_head)
+    person.press("level")
+    for number in range(3):
+        person.press(f"corner_{number}")
+        assert person.panel.page == "pencil" and person.clear() > 5         # nobody has looked yet
+        while person.panel.page == "pencil":
+            person.press("pencil_fits" if person.clear() + 0.1 >= 7 else "pencil_stuck")
+        assert person.panel.page == "near" and person.clear() >= -0.1       # not touching
+        while person.panel.page != "corner":
+            slides = person.clear() > 0.05
+            person.lowest[number] = min(person.lowest[number], person.clear())
+            if person.panel.page == "near":
+                person.press("slides" if slides else "tight")
+            elif person.panel.page == "high":
+                person.turn(number, 0.3 - person.clear())
+                person.press("lowered")
+            else:
+                person.turn(number, -person.clear())
+                person.press("turned")
+    assert len(room) == 6 and min(room) > 5
+    assert min(person.lowest) >= -BIGGEST_STEP
+
+
+def test_a_measured_printer_goes_as_before(files, window):  # noqa: F811
+    bed_height.save(134.0, 134.1)
+    window.connection.button.click()
+    window.connection.port.speed = 200
+    run_until(lambda: window.paper_test.buttons["level"][1].isEnabled())
+    person, up = Leveller(window, PERFECT), 0.1         # the pretend bed is 0.1 lower than that
+    person.press("level")
+    person.press("corner_0")
+    assert printer(window).actual["Z"] == pytest.approx(8.5 + up)
+    person.press("pencil_fits")
+    assert person.panel.page == "near" and printer(window).actual["Z"] == pytest.approx(1.5 + up)

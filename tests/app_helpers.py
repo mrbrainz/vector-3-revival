@@ -4,6 +4,8 @@ import time
 from PySide6.QtCore import QEventLoop
 from PySide6.QtWidgets import QApplication
 
+from vector3 import proof
+
 
 def run_until(check, limit=20):
     """Let the window run until check() is true."""
@@ -25,6 +27,22 @@ def heat(window, *commands):
         done = window.worker.ask(command)
         run_until(done.done)
         done.result()
+
+
+def prove(key):
+    """As if the Stop test had passed on this printer."""
+    proof.save(key, dict.fromkeys(proof.FACTS, True), {}, practice=False)
+
+
+def at_real_speed(port, stop, speed):
+    """Press STOP while the bed moves as slowly as the real one. Sped up, it would be at
+    the bottom before Stop had given up waiting for an answer."""
+    port.speed, before = 1, port.connections
+    stop()
+    end = time.monotonic() + 3
+    while port.connections == before and time.monotonic() < end:
+        time.sleep(0.005)
+    port.speed = speed
 
 
 def meddle(window, *commands):

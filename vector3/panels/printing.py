@@ -6,7 +6,7 @@ from PySide6.QtWidgets import (QCheckBox, QFileDialog, QGroupBox, QHBoxLayout, Q
                                QProgressBar, QPushButton, QVBoxLayout, QWidget)
 
 from .. import link as L
-from .. import printjob, style
+from .. import bed_height, printjob, proof, style
 from ..safety import too_warm
 
 LID = ("Keep the Mac's lid open and its charger plugged in until the print has ended. The app keeps "
@@ -40,6 +40,7 @@ class PrintingPanel(QGroupBox):
     _checked = Signal(object, object)   # the Future, and the file's age when it was read
     _finished = Signal(object)          # the Future of a print
     print_ended = Signal()              # however it ended, once the window shows it
+    guide_wanted = Signal()
 
     clock = None            # tests make time run faster
 
@@ -60,7 +61,11 @@ class PrintingPanel(QGroupBox):
         top = QHBoxLayout()
         top.addWidget(self.choose)
         top.addWidget(self.file, 1)
+        self.how = QPushButton("How to make one")
+        self.how.clicked.connect(self.guide_wanted)
+        top.addWidget(self.how)
 
+        self.height = label("strong")     # the bed height that will be used
         self.findings = label()
         self.accept = QCheckBox("I have read the warnings and want to print it anyway")
         self.clear_bed = QCheckBox("The bed is empty and the hood is down")
@@ -75,7 +80,7 @@ class PrintingPanel(QGroupBox):
         self.before = QWidget()
         layout = QVBoxLayout(self.before)
         layout.setContentsMargins(0, 0, 0, 0)
-        for widget in (self.findings, self.accept, self.clear_bed):
+        for widget in (self.height, self.findings, self.accept, self.clear_bed):
             layout.addWidget(widget)
         layout.addLayout(go)
         for box in (self.accept, self.clear_bed):
@@ -164,9 +169,17 @@ class PrintingPanel(QGroupBox):
         """What the check depended on: the file, and the bed height at the time."""
         try:
             found = os.stat(path)
-            return found.st_mtime_ns, found.st_size, found.st_ino, self._worker.limits.z_bottom
+            return found.st_mtime_ns, found.st_size, found.st_ino, self._heights()
         except OSError:
             return None
+
+    def _heights(self):
+        """The bed height the gate goes by, and the saved one."""
+        limits = self._worker.limits
+        try:
+            return limits.z_bottom, bed_height.saved(limits.usual_z_bottom)
+        except (OSError, ValueError) as problem:
+            return limits.z_bottom, str(problem)        # the check refuses it, and says why
 
     def _show_check(self, future, source):
         path, stamp = source
@@ -284,6 +297,9 @@ class PrintingPanel(QGroupBox):
     # ---- showing it ------------------------------------------------------
     def _show_doing(self, doing):
         self._doing = doing
+        if (not doing and self._job and self._stamp and not self.running
+                and self._stamp[-1] != self._heights()):
+            self.load(self._path)       # a new bed height was saved: never show the old one
         self._refresh()
 
     def _why_not(self):
@@ -305,6 +321,9 @@ class PrintingPanel(QGroupBox):
             return "The heaters may still be on. See the red message."
         if worker.link.state != L.READY:
             return "Connect the printer first."
+        locked = proof.why_not_print(worker.supervisor.port, worker.limits)
+        if locked:
+            return locked
         if worker.link.gate.stopped:
             return "The printer is stopped. Press Carry on first."
         if self._doing:
@@ -322,6 +341,8 @@ class PrintingPanel(QGroupBox):
         self.choose.setEnabled(not running and not self._doing
                                and not self._worker.in_the_way())
         self.file.setText(os.path.basename(self._path) if self._path else "")
+        self.height.setVisible(bool(job and job.height.text))
+        self.height.setText(job.height.text if job else "")
         self.findings.setVisible(job is not None)
         self.findings.setText(job.check.text() if job else "")
         self.accept.setVisible(bool(job and job.check.ok and job.check.warnings))

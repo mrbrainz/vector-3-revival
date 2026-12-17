@@ -1,8 +1,8 @@
 """A pretend Vector 3, for testing without the real printer.
 
 Each behaviour below is marked with where it comes from:
-  [seen]   recorded from the real printer (printer/NOTES.md and the old logs)
-  [source] read in the published V3 firmware. The real board reports a
+  [seen]   recorded from one real printer (its diary is printer/NOTES.md)
+  [source] read in the published V3 firmware. That printer reports a
            different version string, so treat these as likely, not certain.
   [guess]  a reasonable assumption, never checked
 
@@ -102,6 +102,8 @@ class FakePrinter:
         self.hood_down = True
         self.silent = False             # board hung: no replies, nothing runs
         self.corrupt_next = False       # damage the next numbered line
+        self.about = M115               # change these two to pretend to be something else
+        self.height = "PrinterHeight: 120.00"
         # Where things really are, whatever the firmware believes.
         # Z is the true gap between nozzle and bed.
         self.actual = dict(X=40.0, Y=30.0, Z=60.0)
@@ -247,7 +249,7 @@ class FakePrinter:
         self._say("start")
         yield from self._pass_time(SD_SECONDS)
         self._say("SD init fail")
-        self._say("PrinterHeight: 120.00")
+        self._say(self.height)
         while True:
             # [seen] Hood up: ignored until it closes, then the lot is run.
             self._listening = self.hood_down and len(self._queue) < 3
@@ -379,7 +381,7 @@ class FakePrinter:
             elif m == 114:
                 self._say("".join(f"{a}:{self.position[a]:.2f}" for a in "XYZE"))
             elif m == 115:
-                self._say(M115)
+                self._say(self.about)
             elif m == 119:
                 self._say("x_min:%s y_min:%s z_max:%s " % (
                     "H" if self.actual["X"] <= 0 else "L",

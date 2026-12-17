@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (QCheckBox, QGroupBox, QLabel, QPushButton, QScrol
                                QVBoxLayout)
 
 from .. import link as L
-from .. import style
+from .. import proof, style
 from ..gate import Refused
 from ..safety import too_warm
 from ..worker import in_plain_words
@@ -23,21 +23,27 @@ COLDEST_FEED = 180      # measured just before each feed, not just asked for
 FEED_MM = 5
 FEED_SPEED = 60         # mm a minute: slow, so each feed takes about 5 seconds
 MOST_FEEDS = 20         # 100 mm. A guess: the real distance is not measured yet
-HEATING_SECONDS = 240   # the real nozzle took about 90
+HEATING_SECONDS = 240   # one real nozzle took about 90
 WAIT_SECONDS = 180      # hot, with nobody pressing anything
 OFF_SECONDS = 15        # for the printer to confirm the heat is off
 STALE_SECONDS = 3       # a click older than this no longer counts
 
-UNTESTED = ("The feed motor has not been tried on the real printer yet, so the direction and "
-            "distance are not proven. If the filament goes the wrong way, or does not move, "
-            "press \"Stop and turn the heat off\".")
+SLIPPING = ("If the feeder hums but the filament does not go in, push it in gently from outside the "
+            "lid during the first few feeds. Keep the hood closed. If it goes the wrong way or "
+            "still does not move, press \"Stop and turn the heat off\".")
+NOT_PULLING = ("If the filament goes the wrong way, or does not move, press \"Stop and turn the "
+               "heat off\".")
 BEFORE = {
     True: """Do this while the nozzle is cold:
 1. Lift the hood. Make sure there is a clear gap of a few centimetres under the nozzle, \
 with nothing in it.
-2. Push the filament through the guide in the lid until about 50 mm shows on the inside.
-3. Push the end into the feeder on the print head until it stops.
-4. Close the hood fully, and keep it closed until the heat is off.""",
+2. Cut the end of the filament at a slant, and straighten the last few centimetres with your \
+fingers.
+3. Push the filament through the guide in the lid until about 50 mm shows on the inside.
+4. Push the end into the feeder on the print head, turning the filament as you push. It can \
+stop early, before it reaches the wheel that drives it: keep turning and pushing gently until it \
+goes in the whole way.
+5. Close the hood fully, and keep it closed until the heat is off.""",
     False: """Do this while the nozzle is cold:
 1. Lift the hood. Make sure there is a clear gap of a few centimetres under the nozzle, \
 with nothing in it.
@@ -53,8 +59,9 @@ FINISHED = {
 }
 POOR = {
     True: "The heat is off. Do not try a hotter nozzle: it will not fix this. "
-          f"{COOL_FIRST}. Then check that the filament is pushed fully into the feeder, is not "
-          "bent or worn, and can turn freely on its reel. PLA should flow easily at 190 °C. If "
+          f"{COOL_FIRST}. Then take the filament out, cut the end at a slant again and push it "
+          "fully into the feeder, turning it as you push. Check that it is not bent or worn, and "
+          "can turn freely on its reel. PLA should flow easily at 190 °C. If "
           "it still does not, the filament may not be PLA, or the nozzle may be blocked.",
     False: "The heat is off. Do not try a hotter nozzle, and do not pull hard. "
            f"{COOL_FIRST}. Then check that nothing is holding the filament.",
@@ -68,13 +75,14 @@ class Run:
         self.loading = loading
         self.over = False
         self.feeds = 0
+        self.good = False               # the person saw that it worked
         self.name = "Loading" if loading else "Unloading"
 
 
 def heat_work(run):
     def work(printer):
         if not run.over:
-            # The printer starts with the nozzle fan on, which held it at 182 C.
+            # The printer starts with the nozzle fan on, which held one at 182 C.
             printer.link.ask("M107")
         if not run.over:
             printer.link.ask(f"M104 S{HEAT_TO}")
@@ -107,6 +115,7 @@ def feed_work(run):
 
 class FilamentPanel(QGroupBox):
     _finished = Signal(str, object, object)     # step, Run, Future
+    loaded = Signal()                   # plastic came out smoothly, and the heat is off
 
     CHOOSE, PREPARE, HEATING, READY, FEEDING, ASK, COOLING, ENDED = (
         "choose", "prepare", "heating", "ready", "feeding", "ask", "cooling", "ended")
@@ -195,6 +204,7 @@ class FilamentPanel(QGroupBox):
 
     def _good(self):
         if self.step == self.ASK:
+            self.run.good = True
             self._leave(f"{self.run.name} finished", FINISHED[self.run.loading])
 
     def _poor(self):
@@ -231,6 +241,8 @@ class FilamentPanel(QGroupBox):
                 self._stop_instead("The printer did not confirm that the heat is off.")
             else:
                 self._go(self.ENDED)
+                if run.good and run.loading:
+                    self.loaded.emit()
         elif problem:
             self._leave(f"{run.name} stopped",
                         f"{in_plain_words(problem)} The heat is off. {COOL_FIRST}.")
@@ -358,6 +370,9 @@ class FilamentPanel(QGroupBox):
             return "Press Carry on at the top of the window first."
         if self._worker.in_the_way():
             return self._worker.in_the_way()
+        locked = proof.why_not_heat(self._worker.supervisor.port, self._worker.limits)
+        if locked:
+            return locked
         if self._material != PLASTIC:
             return f"Choose {PLASTIC} under Material first. Only {PLASTIC} can be loaded for now."
         if self._busy:
@@ -387,11 +402,11 @@ class FilamentPanel(QGroupBox):
             shown = [self.load, self.unload]
         elif step == self.PREPARE:
             heading = "Before loading" if loading else "Before unloading"
-            words, note = BEFORE[loading], f"{UNTESTED}\n\n{why_not}".strip()
+            words, note = BEFORE[loading], why_not
             shown = [self.heat, self.back]
         elif step == self.HEATING:
             heading = f"Heating the nozzle to {HEAT_TO} °C"
-            words = "This takes about a minute and a half. Keep the hood closed."
+            words = "This usually takes about a minute and a half. Keep the hood closed."
             if nozzle is None and self.words.text().startswith(words):
                 words = self.words.text()       # keep showing the last reading
             elif nozzle is not None:
@@ -403,12 +418,12 @@ class FilamentPanel(QGroupBox):
                      "closed and watch the nozzle." if loading else
                      f"Press the button to pull back about {FEED_MM} mm of filament. Keep the "
                      "hood closed.")
-            note = UNTESTED
+            note = SLIPPING if loading else NOT_PULLING
             shown = [self.feed, self.leave]
         elif step == self.FEEDING:
             heading = "Pushing filament in" if loading else "Pulling filament back"
             words = f"About {FEED_MM} mm, slowly. This takes a few seconds."
-            note = UNTESTED
+            note = SLIPPING if loading else NOT_PULLING
             # The same buttons, greyed out, so that they do not jump about.
             shown = ([self.good, self.feed, self.poor, self.leave] if self.run.feeds else
                      [self.feed, self.leave])
@@ -420,7 +435,7 @@ class FilamentPanel(QGroupBox):
             words += f" Asked to move so far: {self.run.feeds * FEED_MM} mm."
             if left <= 0:
                 words += " That is the most the app will do in one go."
-            note = UNTESTED
+            note = SLIPPING if loading else NOT_PULLING
             shown = [self.good, self.feed, self.poor, self.leave]
         elif step == self.COOLING:
             heading = "Turning the heat off"

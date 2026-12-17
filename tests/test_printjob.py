@@ -6,6 +6,7 @@ import subprocess
 import sys
 import threading
 import time
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -477,7 +478,7 @@ def test_the_gate_refuses_a_line(tmp_path, port, boss):
     job = job_from(tmp_path)
     steps = list(job.steps)
     steps.insert(60, P.Step(60, "M104 S250"))       # as if the check had missed it
-    running = Running(boss, P.Job(job.name, "PLA", job.check, tuple(steps)))
+    running = Running(boss, replace(job, steps=tuple(steps)))
     fails(running, port, "too hot for PLA")
     assert "M104 S250" not in map(plain, port.printer.executed)
 
@@ -505,7 +506,7 @@ def test_the_cable_comes_out(tmp_path, port, boss, place):
     wait_for(lambda: boss.last_stop.heaters_off)
     assert is_off(port)
     time.sleep(0.3)
-    assert set(map(plain, port.printer.executed[ran:])) <= {"M105", "M104 S0", "M140 S0", "M84"}
+    assert set(map(plain, port.printer.executed[ran:])) <= {"M105", "M115", "M104 S0", "M140 S0", "M84"}
 
 
 @pytest.mark.parametrize("place", [at_bed, at_printing])

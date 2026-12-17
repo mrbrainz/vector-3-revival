@@ -1,0 +1,160 @@
+# Vector 3 owner's guide
+
+A short guide to the Eaglemoss Vector 3 for someone new to 3D printing. Yours may differ from what is written here, so each important fact is marked with how well it is known:
+
+- **[Manual]** the printer's own user guide says so. Page numbers are for the full UK manual.
+- **[Firmware]** read in the published Vector 3 firmware (the program inside the printer). Printers may hold a different version, so likely but not certain.
+- **[One printer]** seen on a single printer. A good clue, not a promise.
+- **[Other owners]** from a wire list or settings that other owners published.
+- **[Our advice]** a precaution or a limit chosen by this project.
+
+## Before anything else
+
+- **The power switch is the only real emergency stop.** Know where it is, and keep it in reach. No button in an app replaces it. [Our advice]
+- The nozzle runs at about 190 °C and the bed at about 50 °C. Never leave the printer alone while it is heating or printing. [Our advice]
+- **Do not count on the printer to notice a heating fault.** It stops heating if the nozzle sensor is unplugged or reads far too hot, but its check for a nozzle that is not heating properly is switched off. It also does not turn the heat off by itself if the computer goes quiet, so a sleeping Mac or a loose USB cable can leave the heaters on. [Firmware]
+- Switch off and unplug before touching any wiring or the parts inside. [Our advice]
+
+## Setting up in the app
+
+The app has a First-time setup that takes you through everything in order. You can leave it after any step and come back later. Start with the pretend printer if you want to practise: nothing you do there counts for a real one.
+
+Its main part is the Stop test, about 10 minutes, once for each printer. You press Stop while the bed moves, and again during a short, low heat. Then the app goes silent as if it had crashed, and its crash guard must turn the heat off. Until all of that has worked on your printer, the app will not heat it or print on it. [Our advice]
+
+The test shows that the app can stop this printer. It does not make it safe to leave alone: nothing in the app can help if the Mac sleeps, the cable comes out, or a part inside the printer is stuck on. [Our advice]
+
+## How this printer behaves
+
+**Connecting restarts it.** When a program opens the USB connection, the printer restarts and forgets where the bed and head are. Wait until it has finished starting, usually 11 to 15 seconds, then home it before any other move. Homing means sending each part to its end switch. [One printer]
+
+**Only one program can use it at a time.** Close other printing programs first. [One printer]
+
+**The directions are unusual.** [One printer]
+
+- Up and down is the bed, not the head. Homing sends the bed to the **bottom**. In G-code, +Z moves the bed down, away from the nozzle.
+- The head goes left to home. The bed goes to the back.
+
+**There is little to stop it going too far.** The firmware lets the head go past its zero point, where only the end switch or the frame stops it. [Firmware, and One printer]
+
+**Beeps and lights.** Three short beeps and a flashing green light at the start of homing are normal. [Firmware, and One printer] So is a beep when the bed temperature is set, even to zero. [One printer]
+
+**A nozzle fan starts by itself** at power-on and after each restart. The other fan on the print head cools the metal fins and is meant to run all the time. [Firmware, Other owners, and One printer]
+
+**Size.** Other owners' settings use a bed area of 135 x 110 mm and a height of 120 mm. That is smaller than the advertised size. [Other owners] Start with small prints.
+
+## The hood
+
+- **Press the hood fully down.** If it is even slightly open, the printer starts up but answers nothing. This looks just like a broken connection, so check the hood first. [One printer]
+- **Commands wait while it is up, then run when it closes.** The printer may move as you shut it. Keep your hands clear. [One printer]
+- **Lifting the hood is not a stop.** It holds back new commands but does not turn the heaters off. [Firmware]
+- Do not lift it during a print: the hot nozzle could be left sitting on the part. [Our advice]
+- Let the nozzle fall below 50 °C before you lift the hood after heating. [Our advice]
+
+## Getting the bed ready
+
+Do these in order, with the printer cold: tape, level, paper test. Tape changes the bed height, so always do the paper test again after taping or levelling.
+
+### 1. Tape the bed
+
+1. Use masking tape 48 mm wide. [Manual, p13 and p41]
+2. Lay flat strips side by side, touching but **not overlapping**. Fold the ends under. [Manual]
+3. Keep nozzle moves away from the **front centre** when the bed is close. A metal clip there stands above the plate. [One printer]
+
+The manual says the plate is acrylic (p43). When it is cold, wipe it with a damp cloth. Do not use alcohol or acetone.
+
+### 2. Level the bed
+
+There are three knobs under the bed: front left, front right and back middle. [One printer] Level means the same distance from the nozzle at every corner.
+
+- **Tightening** a knob pulls its corner down. **Loosening** it lets the corner up. [One printer]
+- Bring the bed to the same height at each corner. Turn that corner's knob until a sheet of paper just drags under the nozzle.
+- Turning one knob moves the other corners a little, so go round again.
+- Never leave a knob slack. A corner that has come off its knob can spring up into the nozzle. [One printer]
+- **Do not use a spirit level.** It compares the bed with the ground, not with the nozzle's path.
+
+### 3. Do the paper test
+
+This finds the true distance from the nozzle to the bed when the bed is at the bottom. The printer calls that position 120 mm, but the real gap is different, and **yours must be measured**. Do not copy a number from someone else. [One printer]
+
+1. Wipe any plastic off the cold nozzle and clear the bed.
+2. Home the printer.
+3. Bring the bed up, slowly near the top, until one sheet of ordinary paper drags but still moves. Make the last moves very small.
+4. Do this at the three knobs and at the centre. If the four heights differ by more than about 0.3 mm, level again.
+
+The app has guided steps for levelling and for the paper test.
+
+**Your first layer is the real check.** How the paper feels can vary by 0.3 to 0.4 mm between tries. [One printer]
+
+| What you see | What it probably means |
+|---|---|
+| Lines lightly squashed, joined and stuck down | About right |
+| Plastic curls, lifts or gets dragged along | Nozzle too high |
+| Broken or missing lines, scratched tape, small grooves filled in | Nozzle too low |
+
+Change the height 0.1 mm at a time. To move the nozzle **higher**, make the bed height number **smaller**. If the nozzle digs into the bed, use the power switch.
+
+**Before you slice anything:** do your own paper test in the app, with your printer chosen in the Printer panel. When you save it, the app makes a finished slicer profile with your bed height in it, in your own settings folder: `~/Library/Application Support/Vector 3/vector3_prusaslicer.ini`. Import that one in PrusaSlicer (File, Import, Import Config). The folder is hidden, so press Command, Shift and G together and paste the line above.
+
+Do not import `printer/vector3_prusaslicer.ini` from this project. It is the pattern the app works from and has no bed height, so PrusaSlicer will not export a print with it.
+
+The app keeps a height for each printer you choose, and will not print on a real printer until it has been measured there. It puts the current height in every print it sends. Files printed from other programs keep the height they were sliced with, so import the profile and slice those again after a new paper test.
+
+## Temperatures and fresh air
+
+| Plastic | Nozzle | Bed | Where it comes from |
+|---|---|---|---|
+| PLA, to start with | 190 °C | 50 °C | Manual, p44 |
+| PLA, most the app allows | 210 °C | 60 °C | Our advice |
+| ABS | 240 to 260 °C | 90 to 100 °C | Manual, p26. **Not tested by this project, and locked in the app** |
+
+- Heating the nozzle to 190 °C takes about a minute and a half. It can go about 8 °C too high at first, then settle. [One printer]
+- The app cuts the heat at 15 °C over the nozzle setting, or 10 °C over the bed setting. Other programs may have no such limit. [Our advice]
+- The nozzle can keep getting hotter for about half a minute after the heat goes off. [One printer]
+- **Let it cool below 100 °C before heating it again.** Reheating from about 160 °C or more can make it cool down for half a minute first, which looks like a fault. [One printer, and it fits the Firmware]
+- **Keep the room aired while the printer is hot.** We have not measured any fumes. [Our advice]
+- **Do not try ABS just because the manual lists it.** Some print heads have a plastic (PTFE) lining that can give off harmful fumes from about 240 to 250 °C. We do not know whether this one does. [Our advice]
+
+## Loading filament
+
+Filament is the plastic thread the printer melts. This printer takes **1.75 mm** filament, and its own 100 g spools are PLA. [Manual, p5]
+
+1. With the nozzle cold, lower the bed so there are a few centimetres of clear space under it.
+2. Cut the end of the filament at a slant.
+3. Push it through the guide in the lid and into the feeder on the print head. Turn it as you push, until it will go no further.
+4. Close the hood fully. Heat the nozzle to 190 °C.
+5. Feed it in about 5 mm at a time until plastic comes out in a smooth, steady line. Nothing may come out at first.
+6. Turn the heat off and let it cool. Take the loose plastic away with tweezers, not your fingers.
+
+**If the motor hums but nothing comes out,** turn the heat off, let it cool and pull the filament out. No tooth marks on it means it stopped short of the drive wheel. Cut a fresh slant and push it further in. [One printer]
+
+**If the spool has no label,** do not trust a bend test: filament thought to be PLA bent and went white instead of snapping. [One printer] If it does not flow easily at 190 °C, stop. Do not raise the temperature to force it.
+
+## During a print
+
+- Stay near, and watch the whole first layer.
+- Keep the hood closed, and the printer plugged into the Mac. Prints are sent over USB, so keep the Mac awake, charging and its lid open.
+- Start with something small with a flat bottom, under an hour long.
+
+## Faults, and what to check
+
+| What happens | What to check | How well known |
+|---|---|---|
+| No answer at all | Hood fully down? Power on? Cable in? Has it finished starting? | One printer |
+| `SD init fail` at start-up | Normal with no SD card in. Prints can go over USB instead | One printer |
+| Bed reads 2 °C just after connecting | Ignore it for about 3 seconds. If it stays, treat it as a fault and do not heat | One printer |
+| `EC:1, Hotend` | The nozzle sensor reads too cold, usually because it is unplugged. Switch off before touching it. Do not heat until it reads room temperature | Firmware, One printer |
+| Grinding at the end of homing | **Use the power switch.** The end switch may not be pressed before the head hits the frame. With the power off, check that it clicks first | One printer |
+| Bed jerks, buzzes or sticks | Stop moving it. With the power off, look for dirt or something caught, then clean and grease the rods. Afterwards move it slowly (`F150`). Home again, as it may have lost its place | One printer |
+| Nozzle stays about 8 °C too cool | Is the nozzle fan always on? A small switch on the print head can force it on, or the two fan plugs may be swapped | Other owners, One printer |
+| The fan on the metal fins stops when the nozzle fan is turned off | The two fan plugs may be swapped. **Do not heat** until this is put right, with the power off | One printer |
+| Plastic around the nozzle | A small curl on the tip is ordinary. Plastic coming from the joint above it may be a leak: stop and let it cool | One printer, Our advice |
+| USB connection drops during a print | Check the cable and keep it away from power leads. Watch the heaters: they may still be on | Other owners, Firmware |
+
+## Switching off safely
+
+1. Turn both heaters off, then watch the readings. They may rise for a moment, but must then **fall**. If they do not, or you cannot tell, use the power switch at once.
+2. Leave the power on while it cools, so the fin fan keeps running and you can see the temperatures.
+3. Wait until the nozzle is under 50 °C to lift the hood, and the bed is under about 30 °C to take the print off. Use a plastic scraper if it sticks, and do not press hard on the bed.
+4. Once it is all cold, clear away loose plastic. Close the app, then switch the printer off.
+
+In an emergency, skip all of this and use the power switch.

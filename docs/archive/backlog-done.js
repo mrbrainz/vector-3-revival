@@ -325,6 +325,23 @@ window.BACKLOG_ARCHIVE = [
   "note": "Printed on 2026-12-16 in 40 minutes with no faults; the heaters went off by themselves. About 20 mm on every side with a ruler. Plastic seen around the nozzle: B34."
  },
  {
+  "id": "B19",
+  "order": 19,
+  "phase": "A7",
+  "size": "XS",
+  "status": "Done",
+  "depends": [
+   "B17"
+  ],
+  "read": [
+   "CONTEXT.md"
+  ],
+  "title": "Finish the PrusaSlicer profile",
+  "description": "Use what the cube taught us: final height, brim setting, speeds and fan.",
+  "done_when": "A fresh import slices the cube and passes the file check with no warnings.",
+  "note": "The second Benchy proved it: clean chimney, solid base. The lettering underneath is still unreadable (one layer deep, clear filament) and was left. The cube sliced with the finished profile passes the check with no warnings."
+ },
+ {
   "id": "B21",
   "order": 21,
   "phase": "A5",
@@ -537,6 +554,24 @@ window.BACKLOG_ARCHIVE = [
   "note": "too_warm() in safety.py holds both buttons back. The watchdog and its limits are unchanged. Tested on the pretend printer; the 100 C comes from the published firmware and has not been tried on the real one."
  },
  {
+  "id": "B33",
+  "order": 33,
+  "phase": "A6",
+  "size": "XS",
+  "status": "Done",
+  "depends": [
+   "B16"
+  ],
+  "read": [
+   "vector3/panels/filament.py",
+   "printer/NOTES.md"
+  ],
+  "title": "Put what we learned into the filament instructions",
+  "description": "The app still says the feed motor is untested. Tell people to cut the end at a slant, straighten it, turn it while pushing until it goes in the whole way, and push gently from outside the lid for the first feeds.",
+  "done_when": "The untested warning is gone and the steps match what worked.",
+  "note": "Steps and warnings now match what worked on the first load. Unloading has not been tried on the real printer."
+ },
+ {
   "id": "B34",
   "order": 34,
   "phase": "A6",
@@ -566,5 +601,150 @@ window.BACKLOG_ARCHIVE = [
   "description": "Add \"Nozzle 0.1 mm higher\" and \"Nozzle 0.1 mm lower\". Today only the paper test can change the height, and the feel of the paper varies by 0.3-0.4 mm. Higher means a SMALLER bed height (133.56 to 133.46). Save it as the paper test does, show the old and new height, and limit how far it can go from the last paper test. Not while printing or hot.",
   "done_when": "Each press changes the saved height and the profile by 0.1 mm the right way, the limit holds, and practice changes nothing real.",
   "note": "Buttons under the paper test; they work without the printer too. Allowed from 0.5 mm higher to 0.1 mm lower than the last paper test, which clears the fine-tuning. Heaters must be off, but the nozzle may still be warm. A file already open is now checked again if the height changed. 638 tests pass; pretend printer only."
+ },
+ {
+  "id": "B36",
+  "order": 36,
+  "phase": "A5",
+  "size": "M",
+  "status": "Done",
+  "depends": [
+   "B35"
+  ],
+  "read": [
+   "vector3/printjob.py",
+   "vector3/filecheck.py",
+   "vector3/bed_height.py"
+  ],
+  "title": "Use the current height for every print",
+  "description": "PrusaSlicer keeps its own copy of the profile, so each height change needs a new import and slicing again. Instead, replace the height in the file's G92 Z line as the file is sent. Never change the file itself, and show the height before printing. The file check must run on exactly what is sent. If the line is missing, repeated or not in the expected form, change nothing and say so.",
+  "done_when": "A file sliced at an old height prints at the current one, the screen says so, and odd files are left alone with a clear message.",
+  "note": "file_height.py puts the current height in once; those same lines are checked and sent. Odd files are left alone, with the reason. Tested on the pretend printer only."
+ },
+ {
+  "id": "B37",
+  "order": 37,
+  "phase": "A4",
+  "size": "S",
+  "status": "Done",
+  "depends": [
+   "B36"
+  ],
+  "read": [
+   "vector3/panels/paper_test.py",
+   "vector3/panels/printing.py"
+  ],
+  "title": "Explain the slicing steps in the app",
+  "description": "The owner did not know that a changed profile must be imported into PrusaSlicer again: the app says so only after saving a paper test, or when the two heights differ. Add a short \"From model to print\" guide that can always be opened: import the profile, slice, export, check, print, and what to do again after each kind of change. Say that changes made in PrusaSlicer do not come back to our profile, and not to use its Z offset (it can move the nozzle too low before the first line).",
+  "done_when": "Someone new can go from a model to a checked file using only the app's guide, and it matches how B36 ended up working.",
+  "note": "A guide at the bottom of the window, opened from the header, always available. The PrusaSlicer steps were not walked through in PrusaSlicer itself."
+ },
+ {
+  "id": "B38",
+  "order": 38,
+  "phase": "A8",
+  "size": "M",
+  "status": "Done",
+  "depends": [
+   "B36"
+  ],
+  "read": [
+   "vector3/bed_height.py",
+   "vector3/gate.py",
+   "printer/vector3_prusaslicer.ini"
+  ],
+  "title": "Keep each owner's settings out of the project",
+  "description": "The app writes the measured height into the slicer profile inside the project, so every copy would start with this owner's 133.56 mm. Ship a profile with no measured height and keep the finished one in the person's settings folder. Review z_bottom (134.1) and the allowed range in limits.toml, which also come from one printer. Refuse to print until the height has been measured on that printer. Move this owner's settings across unchanged.",
+  "done_when": "A new copy holds nobody's measurements, using the app changes no project files, and this owner's printer works as before.",
+  "note": "The project's profile is now a template with no height, which PrusaSlicer will not export. Each printer has its own height, and the finished profile is in the settings folder. The old height goes to the first printer chosen. Values in limits.toml are unchanged. The cube_20mm.gcode example still holds 133.56: see B43."
+ },
+ {
+  "id": "B39",
+  "order": 39,
+  "phase": "A8",
+  "size": "S",
+  "status": "Done",
+  "depends": [],
+  "read": [
+   "vector3/ports.py",
+   "vector3/panels/connection.py"
+  ],
+  "title": "Find any Vector 3, not only this one",
+  "description": "ports.py knows the printer by one USB serial number, so nobody else's would be found. List likely USB ports, let the person choose, and remember it. Opening a port can restart whatever is on it, so never open one without asking. After connecting, check the start-up text and M115: if it is not a known Vector 3 firmware, say so and refuse heat and movement.",
+  "done_when": "A pretend printer with another serial number can be chosen and is remembered, and an unknown device is refused. Nothing is opened without a click.",
+  "note": "The person chooses a USB device once. The gate refuses heat and movement until M115 and the start-up height match a known Vector 3. V1_01 firmware was never tried, so it is refused. Tested on the pretend printer only."
+ },
+ {
+  "id": "B40",
+  "order": 40,
+  "phase": "A8",
+  "size": "M",
+  "status": "Done",
+  "depends": [
+   "B38",
+   "B39"
+  ],
+  "read": [
+   "vector3/window.py",
+   "vector3/safety.py",
+   "vector3/ports.py"
+  ],
+  "title": "First-time setup for a new owner",
+  "description": "Everything is proven on one printer only; B14 was done by hand with help. Guide a new owner through it in order: what must be true before starting, connect, prove Stop and the crash guard on their own printer (cold first, then a short heat test), level, paper test, import the profile, load filament. Keep printing locked until the Stop test has passed on that printer, and allow stopping and coming back later.",
+  "done_when": "On a fresh settings folder the pretend printer goes from nothing to ready to print, and heat for printing stays locked until the Stop test passes.",
+  "note": "A First-time setup area and a Stop test (stop_test.py, proof.py): no heat or printing on a real printer until it has passed there. This owner has it still to do, once. Pretend printer only; it does not prove a frozen app, a sleeping Mac or a pulled cable."
+ },
+ {
+  "id": "B41",
+  "order": 41,
+  "phase": "A8",
+  "size": "S",
+  "status": "Done",
+  "depends": [
+   "B33"
+  ],
+  "read": [
+   "CONTEXT.md",
+   "vector3/limits.toml"
+  ],
+  "title": "Make the wording fit any owner",
+  "description": "Go through the on-screen text and the comments in the code and limits.toml. Remove remarks about this owner, ticket numbers and dates that mean nothing to others, and say how well each fact is known: from the manual, from the published firmware, or seen on one printer.",
+  "done_when": "No on-screen text or setting assumes this owner's printer, filament or history.",
+  "note": "Wording only: limits, code and the profile's settings compared before and after and identical. Facts now say whether they come from the manual, the firmware, other owners or one printer."
+ },
+ {
+  "id": "B42",
+  "order": 42,
+  "phase": "A8",
+  "size": "S",
+  "status": "Done",
+  "depends": [],
+  "read": [
+   "CONTEXT.md",
+   "README.md"
+  ],
+  "title": "Separate the general printer guide from our history",
+  "description": "printer/ mixes facts useful to every owner with a diary of one repair. Write a short general guide (quirks, levelling, taping, filament loading, known faults) from NOTES.md, PRINTING_CHECKLIST.md and the facts in CONTEXT.md. Keep the diary apart and marked as one printer's history. Retire the old v3_*.py scripts or fence them off: some talk to the printer as soon as they start.",
+  "done_when": "A new owner can read the guide without meeting our history, and no loose script can move or heat a printer by accident.",
+  "note": "docs/guide.md is the general guide. The diary and old checklist are marked as one printer's history. The v3_*.py scripts are removed; git has them at 54c11ae."
+ },
+ {
+  "id": "B49",
+  "order": 49,
+  "phase": "A8",
+  "size": "S",
+  "status": "Done",
+  "depends": [
+   "B38"
+  ],
+  "read": [
+   "vector3/gate.py",
+   "vector3/moves.py",
+   "vector3/panels/bed.py"
+  ],
+  "title": "Limit raising the bed until its height is measured",
+  "description": "An unmeasured printer starts from 134.1 mm in limits.toml, which came from one printer. If its real gap is smaller, the manual buttons could bring the bed closer to the nozzle than the app thinks. Stop well short until the paper test is done; the paper test itself must still work.",
+  "done_when": "On an unmeasured printer the manual buttons cannot bring the bed near the nozzle, and a measured one works as before.",
+  "note": "Until a printer is measured the gate keeps the bed 20 mm away by the guess (new z_unmeasured in limits.toml, agreed by the owner). The paper test and levelling also came up too far in their first move; they now rise in stages while a pencil fits. Pretend printer only."
  }
 ];

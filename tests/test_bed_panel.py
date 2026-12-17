@@ -4,6 +4,7 @@ import threading
 import pytest
 from app_helpers import heat, printer, run_until
 
+from vector3 import bed_height, fake_printer, moves, ports
 from vector3 import link as L
 from vector3.fake_printer import BED_BOTTOM
 from vector3.gate import Refused
@@ -64,7 +65,45 @@ def test_labels_never_say_plus_or_minus_z(connected):
     assert bed.lower.text() == "Lower bed" and bed.raise_.text() == "Raise bed"
 
 
-def test_stops_well_short_of_the_nozzle(connected):
+def raise_all_the_way(window):
+    """Press Raise bed until no distance is allowed any more."""
+    press(window, window.bed.find)
+    for mm in (50, 10, 1):
+        window.bed.distances[mm].click()
+        while window.bed.raise_.isEnabled():
+            press(window, window.bed.raise_)
+
+
+@pytest.fixture
+def measured():
+    """Used before `connected`: the chosen printer was measured, at exactly the usual height."""
+    ports.remember(ports.Device("/dev/cu.usbserial-TEST1", "TEST1", 0x0403, 0x6001, "FT232R USB UART"))
+    bed_height.save(134.1, 134.1)
+
+
+@pytest.mark.parametrize("bottom", [135.1, 134.1, 129.1, 125.0, 120.0])
+def test_unmeasured_printer_keeps_the_bed_far_away(connected, monkeypatch, bottom):
+    """120 is what the printer itself calls the bottom: the worst that seems possible."""
+    monkeypatch.setattr(fake_printer, "BED_BOTTOM", bottom)
+    bed, fake = connected.bed, printer(connected)
+    raise_all_the_way(connected)
+    most = connected.worker.limits.z_unmeasured
+    assert fake.bed_crash_mm == 0
+    assert fake.actual["Z"] == pytest.approx(most + bottom - 134.1, abs=1) and fake.actual["Z"] >= CLOSEST
+    assert "paper test first" in bed.place.text() and "guess" in bed.place.text()
+    # Neither a press that slipped through nor anything that ignores the buttons gets further.
+    before = fake.actual["Z"]
+    for work in (lambda p: raise_(p, 10), lambda p: moves.move_bed(p, most - 1),
+                 lambda p: p.link.ask(f"G1 Z{most - 15:g} F150")):
+        job = connected.worker.submit(work)
+        run_until(job.done)
+        assert isinstance(job.exception(), Refused) and "paper test" in str(job.exception())
+    assert fake.actual["Z"] == before
+    press(connected, bed.lower)
+    assert fake.actual["Z"] > before
+
+
+def test_stops_well_short_of_the_nozzle(measured, connected):
     bed, fake = connected.bed, printer(connected)
     press(connected, bed.find)
     bed.distances[50].click()

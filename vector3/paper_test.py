@@ -7,6 +7,9 @@ drags between the nozzle and the bed. `PointSearch` decides the steps and
 What keeps the bed from being pushed far into the nozzle:
 - After the long move up, the person checks that a pencil fits in the gap. The
   next move up is no more than the thickness of that pencil.
+- If the height was never measured, it is only a guess, and the bed could hit the
+  nozzle on that long move. So the bed first stops further away, and comes up one
+  pencil at a time for as long as the pencil fits. See BedRun._look().
 - After that, one answer gives one move of at most BIGGEST_STEP. Each answer
   counts once: moves are to a fixed height, worked out from the last answer.
 - The safety gate's own floor stays as it is. If the paper is still loose
@@ -23,7 +26,7 @@ from .gate import Refused
 from .link import NotAnswering
 
 POINTS = (("front left", 15, 15), ("front right", 120, 15),
-          ("back middle", 67, 95), ("centre", 67, 55))      # as in printer/NOTES.md
+          ("back middle", 67, 95), ("centre", 67, 55))      # mm: by the knobs, and the middle
 LOOSE, DRAGS, STUCK = "loose", "drags", "stuck"
 
 PAPER = 0.1             # mm: one sheet of ordinary printer paper
@@ -153,6 +156,7 @@ class BedRun:
         self.asking = ""
         self.result = None
         self._expected = 0.0
+        self.guessing = False       # _expected is worth little: the height was never measured
         self._looks = 0
         self._place = None
 
@@ -169,14 +173,17 @@ class BedRun:
         self._undisturbed(printer, "pencil")
         if not self._answers(printer):
             return False
-        if fits:
-            self._pencil_fits(printer, round(moves.gap(printer) - PENCIL, 2))
+        gap = moves.gap(printer)
+        if fits and self.guessing and self._looks == 1 and gap > self._expected + LOOK_AT + 0.01:
+            self._step_to(printer, round(gap - PENCIL, 2))      # and the same question again
+        elif fits:
+            self._pencil_fits(printer, round(gap - PENCIL, 2))
         elif self._looks == MOST_LOOKS:
             raise GiveUp("The bed is much closer to the nozzle than it should be. Check the bed "
                          "and its knobs, then start again.")
         else:
             self._looks += 1
-            moves.move_bed(printer, moves.gap(printer) + LOOK_LOWER)
+            moves.move_bed(printer, gap + LOOK_LOWER)
         self._remember(printer)
         return True
 
@@ -193,13 +200,30 @@ class BedRun:
         moves.home(printer, "Z")                # the bed first, out of the head's way
         moves.home(printer, "X Y")
 
+    @staticmethod
+    def _step_to(printer, gap):
+        """Move the bed where the last answer showed there is room. The safety gate would
+        otherwise refuse to come this close on a printer that was never measured."""
+        with printer.gate.close_up(gap):
+            moves.move_bed(printer, gap)
+
+    def _look(self, limits):
+        """The gap at which to ask about the pencil first."""
+        look = self._expected + LOOK_AT
+        while self.guessing and look < limits.z_unmeasured:
+            look += PENCIL              # each is one more time the pencil must fit
+        return look
+
     def _go_to_point(self, printer):
         _, x, y = POINTS[self.point]
-        look = self._expected + LOOK_AT
+        look = self._look(printer.gate.limits)
         if moves.gap(printer) < look:
             moves.move_bed(printer, look)
         moves.move_head(printer, x, y)
-        moves.move_bed(printer, look)
+        if self.guessing:
+            moves.move_bed(printer, look)       # nobody has looked yet: the gate's limit holds
+        else:
+            self._step_to(printer, look)
         self._looks, self.asking = 1, "pencil"
         self._remember(printer)
 
@@ -243,6 +267,7 @@ class PaperTest(BedRun):
         if not self._answers(printer):
             return False
         self._expected = printer.gate.limits.z_floor
+        self.guessing = not printer.gate.limits.measured
         self._prepare(printer)
         self._go_to_point(printer)
         return True
@@ -262,17 +287,17 @@ class PaperTest(BedRun):
         elif to < now - 0.001:
             if now - to > BIGGEST_STEP + 0.001:
                 raise GiveUp("The app worked out too big a step, so it stopped.")
-            moves.move_bed(printer, to)
+            self._step_to(printer, to)
         elif to > now + 0.001:
             # Go past and come back up, so slack in the screw is always on the same side.
             moves.move_bed(printer, to + 1)
-            moves.move_bed(printer, to)
+            self._step_to(printer, to)
         self._remember(printer)
         return True
 
     def _pencil_fits(self, printer, gap):
         self.search = PointSearch(gap, self._expected, printer.gate.limits.z_floor)
-        moves.move_bed(printer, gap)
+        self._step_to(printer, gap)
         self.asking = "paper"
 
     def _go_to_point(self, printer):
@@ -283,6 +308,7 @@ class PaperTest(BedRun):
         limits = printer.gate.limits
         self._heights.append(round(limits.z_bottom - self.search.found, 2))
         self._expected = max(self.search.found, limits.z_floor)
+        self.guessing = False           # the paper has just shown where the nozzle is
         self.point += 1
         if self.point == len(POINTS):
             self.asking = ""
@@ -302,12 +328,13 @@ def nudge(printer, by):
         raise Refused("Stopped, so nothing was changed.")
     if gate.state.heating:
         raise Refused("Turn the heaters off first. Nothing was changed.")
+    _same_printer(limits)
     old = limits.z_bottom
     gate.forget_position()                  # it was worked out from the old height
     try:
         return old, bed_height.nudge(by, limits.usual_z_bottom)
     finally:
-        limits.z_bottom = bed_height.measured(limits.usual_z_bottom)
+        bed_height.use(limits)
 
 
 def save(printer, result, practice):
@@ -320,9 +347,16 @@ def save(printer, result, practice):
     if practice:
         bed_height.save_practice(result.height, limits.usual_z_bottom)
         return
+    _same_printer(limits)
     printer.gate.forget_position()          # it was worked out from the old height
     try:
         bed_height.save(result.height, limits.usual_z_bottom)
     finally:
         # Whatever was written, the gate uses what the next start of the app would.
-        limits.z_bottom = bed_height.measured(limits.usual_z_bottom)
+        bed_height.use(limits)
+
+
+def _same_printer(limits):
+    """The height is saved for the chosen printer, so that must be the one it was measured on."""
+    if limits.printer != bed_height.printer_key():
+        raise Refused(bed_height.SWITCHED)

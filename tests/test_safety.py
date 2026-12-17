@@ -118,6 +118,39 @@ def test_stop_with_the_hood_up(boss, port):
     assert result.how == "restarted" and is_off(port)
 
 
+def test_a_restart_by_stop_turns_the_heat_off_before_asking_what_it_is(boss, port, events):
+    heat(boss, port, 60)
+    port.printer.hood_up()                  # so that Stop has to restart it
+    assert boss.stop().how == "restarted"
+    assert boss.gate.unknown                # no answer yet, so it is not trusted
+    boss.carry_on()
+    with pytest.raises((Refused, LinkError)):
+        boss.link.ask("M104 S190")
+    assert is_off(port)
+    ran = len(port.printer.executed)
+    port.printer.close_hood()
+    wait_for(lambda: not boss.gate.unknown)
+    assert ("identified", "") in events
+    after = port.printer.executed[ran:]
+    assert "M115" in after and "M104 S0" in after[:after.index("M115")]
+    heat(boss, port)
+
+
+def test_stop_still_works_on_something_that_is_not_a_vector_3(boss, port):
+    boss.close()
+    port.printer.about = "FIRMWARE_NAME:Marlin"
+    boss.connect()
+    for command in ("M104 S190", "M140 S50", "G28"):
+        with pytest.raises(Refused, match="Marlin"):
+            boss.link.ask(command)
+    port.printer.nozzle.target = 190        # hot for some other reason
+    assert boss.stop().how == "asked" and is_off(port)
+    port.printer.nozzle.target = 190
+    port.printer.hood_up()
+    assert boss.stop().heaters_off and is_off(port)
+    port.printer.close_hood()
+
+
 def test_stop_in_the_middle_of_a_print(boss, port):
     from printrun import gcoder
     boss.link.ask("G28", timeout=10)

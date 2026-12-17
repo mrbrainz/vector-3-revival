@@ -3,11 +3,16 @@ from PySide6.QtWidgets import (QButtonGroup, QGridLayout, QGroupBox, QHBoxLayout
                                QPushButton, QRadioButton)
 
 from .. import link as L
-from .. import moves, style
-from ..gate import Refused
+from .. import moves, ports, style
+from ..gate import NOT_MEASURED, Refused
 
 DISTANCES = (1, 10, 50)     # mm
 CLOSEST = 5.0               # mm: these buttons bring the bed no nearer to the nozzle
+
+
+def closest(limits):
+    """With no measured height the gap is only a guess. The safety gate has the same limit."""
+    return CLOSEST if limits.measured else max(CLOSEST, limits.z_unmeasured)
 
 
 def to_bottom(printer):
@@ -25,7 +30,10 @@ def lower(printer, distance):
 
 def raise_(printer, distance):
     to = moves.gap(printer) - distance
-    if to < CLOSEST - 0.001:            # the buttons can be a moment out of date
+    limits = printer.gate.limits
+    if to < closest(limits) - 0.001:    # the buttons can be a moment out of date
+        if not limits.measured:
+            raise Refused(NOT_MEASURED.format(closest(limits)))
         raise Refused(f"That would bring the bed closer than {CLOSEST:g} mm to the nozzle.")
     moves.move_bed(printer, to)
 
@@ -102,7 +110,7 @@ class BedPanel(QGroupBox):
         gap = state.position[2] + state.offset[2]
         mm = self._group.checkedId()
         self.lower.setEnabled(free and known and gap < limits.z_bottom - 0.05)
-        self.raise_.setEnabled(free and known and gap - mm >= CLOSEST - 0.001)
+        self.raise_.setEnabled(free and known and gap - mm >= closest(limits) - 0.001)
         for button in self.distances.values():
             button.setEnabled(not reason)
         if reason:
@@ -118,7 +126,13 @@ class BedPanel(QGroupBox):
                     "raising or lowering it: the bed goes to the bottom first.")
         else:
             text = f"The bed is about {gap:.0f} mm below the nozzle."
-            if gap - mm < CLOSEST - 0.001:
+            if gap - mm < closest(limits) - 0.001 and not limits.measured:
+                text += (f" That is a guess: this printer has not been measured yet, and the bed could be "
+                         f"much closer. So these buttons stop at {closest(limits):g} mm. ")
+                text += ("To go closer, do the paper test first." if ports.is_real(self._worker.supervisor.port)
+                         else "On a real printer, do the paper test first to go closer. Practice on the "
+                              "pretend printer does not change this.")
+            elif gap - mm < CLOSEST - 0.001:
                 text += f" These buttons keep it at least {CLOSEST:g} mm away."
         self.place.setText(text)
 

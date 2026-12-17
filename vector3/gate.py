@@ -8,6 +8,7 @@ been sent, so it can refuse moves that would push the bed into the nozzle.
 """
 import re
 import tomllib
+from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -39,7 +40,31 @@ WHY_NOT = {
 
 
 # All that may still be sent after Stop, until the person says to carry on.
-AFTER_STOP = {"M104 S0", "M140 S0", "M84", "M105", "M107", "M110 N-1"}
+# These are also all that a printer gets which the app does not know. M115 only asks
+# what it is.
+AFTER_STOP = {"M104 S0", "M140 S0", "M84", "M105", "M107", "M110 N-1", "M115"}
+
+# What the Vector 3 answers to M115: every reply logged from one printer, and the
+# V1_00 and V1_00a entries in the published guide. The limits and the moves are only
+# known to be right for this. The newer V1_01 firmware was never tried.
+KNOWN_FIRMWARE = [{"FIRMWARE_NAME": "rp3d.com", "PROTOCOL_VERSION": "1.0",
+                   "MACHINE_TYPE": "rp3d", "EXTRUDER_COUNT": "1"}]
+ABOUT = re.compile(r"([A-Z_]+):(.*?)(?=\s+[A-Z_]+:|\s*$)")
+HEIGHT = re.compile(r"PrinterHeight:\s*(\d+(?:\.\d+)?)")     # the last line as it starts up
+
+NOT_CHECKED = ("The app does not know yet what kind of printer this is. Until it does, it will "
+               "not heat or move anything.")
+NOT_KNOWN = ("This does not answer like a Vector 3 that the app knows{}, so the app will not heat "
+             "or move anything. If it is the wrong device, press Disconnect and choose another. "
+             "If it is your Vector 3, press Disconnect and connect again.")
+OTHER_HEIGHT = ("This Vector 3 is set up for a height of {:g} mm, and the app only knows "
+                "{:g} mm. It could push the bed into the nozzle, so it will not heat or move "
+                "anything.")
+
+
+NOT_MEASURED = ("The bed height has not been measured on this printer yet, so the bed could be much "
+                "closer to the nozzle than the app thinks. Until then it stays at least {:g} mm away, "
+                "by the app's guess. Do the paper test first.")
 
 
 class Refused(Exception):
@@ -71,9 +96,14 @@ class Limits:
         self.x_max = data["space"]["x_max"]
         self.y_max = data["space"]["y_max"]
         self.usual_z_bottom = self.z_bottom = data["space"]["z_bottom"]
+        self.printer = ""               # whose height z_bottom is: see bed_height.use()
+        self.measured = False           # z_bottom was measured on that printer
         if path is None:                # the printer's own limits: use the paper test's result
-            self.z_bottom = bed_height.measured(self.usual_z_bottom)
+            bed_height.use(self)
         self.z_floor = data["space"]["z_floor"]
+        self.z_unmeasured = data["space"]["z_unmeasured"]
+        if not self.z_unmeasured >= 2 * bed_height.MOST_BELOW:
+            raise ValueError(f"z_unmeasured in {path or LIMITS_FILE} is too small to be safe.")
 
 
 @dataclass(frozen=True)
@@ -105,13 +135,54 @@ class Gate:
         self.material = None
         self.state = State()
         self.stopped = False        # set by Stop; survives a restart of the board
+        self.trial = None           # lower limits during the Stop test, by "nozzle" and "bed"
+        # Why the printer may not heat or move, "" once it is known to be a Vector 3.
+        # link.py fills it in before it opens a port. A gate that only checks a print
+        # file has no printer to know.
+        self.unknown = ""
+        # A bed is really going to move. Its height may only be a guess: see _closest().
+        self.moves_a_bed = False
+        self._close_up = None       # how close it may come all the same: see close_up()
+
+    def distrust(self):
+        """A port is about to be opened: anything could be at the other end."""
+        self.unknown = NOT_CHECKED
+        self.moves_a_bed = True
+
+    @contextmanager
+    def close_up(self, lowest):
+        """Let the bed up to this gap although its height is not measured. Only for a small
+        step that a person has just said there is room for, and for practice prints."""
+        self._close_up = lowest
+        try:
+            yield
+        finally:
+            self._close_up = None
+
+    def meet(self, height, reply):
+        """Decide whether this is a known Vector 3.
+
+        `height` is the last line it said as it started up and `reply` the lines of
+        its answer to M115. Anything missing or odd means it is not.
+        """
+        about = [dict(ABOUT.findall(line)) for line in reply if "FIRMWARE_NAME:" in line]
+        size = HEIGHT.fullmatch(height)
+        if len(about) != 1 or not size or not any(
+                known.items() <= about[0].items() for known in KNOWN_FIRMWARE):
+            name = about[0].get("FIRMWARE_NAME", "")[:40] if about else ""
+            self.unknown = NOT_KNOWN.format(f' (it calls itself "{name}")' if name else "")
+        elif float(size[1]) != HOMED_Z:
+            # It counts from this number after homing, and so does everything here.
+            self.unknown = OTHER_HEIGHT.format(float(size[1]), HOMED_Z)
+        else:
+            self.unknown = ""
 
     def choose_material(self, name):
         material = self.limits.materials.get(name)
         if material is None:
             raise Refused(f"Unknown material: {name}")
         if not material.unlocked:
-            raise Refused(f"{name} is locked until the printer has been tested that hot.")
+            raise Refused(f"{name} is locked: this app has not been tested that hot.")
         if self.state.nozzle_target > material.nozzle or self.state.bed_target > material.bed:
             raise Refused(f"Turn the heat down before switching to {name}.")
         self.material = material
@@ -156,6 +227,8 @@ class Gate:
     def _next(self, command):
         if self.stopped and command not in AFTER_STOP:
             raise Refused("Stopped. Nothing more is sent until you choose to carry on.")
+        if self.unknown and command not in AFTER_STOP:
+            raise Refused(self.unknown)
         name, values = self._parse(command)
         s = self.state
         if name in ("G0", "G1"):
@@ -189,6 +262,8 @@ class Gate:
             raise Refused(f"{name or 'An empty command'} is not allowed. {WHY_NOT.get(name, '')}".strip())
         values = {}
         for word in words[1:]:
+            if bed_height.UNFILLED in word:
+                raise Refused(bed_height.UNFINISHED)
             found = WORD.fullmatch(word)
             if not found or found[1] not in ALLOWED[name]:
                 raise Refused(f"Did not understand {word!r} in {command!r}.")
@@ -213,6 +288,9 @@ class Gate:
             if target > most:
                 raise Refused(f"{target:g} C is too hot for {self.material.name}: "
                               f"the {part} limit is {most:g} C.")
+            if self.trial is not None and target > self.trial[part]:
+                raise Refused(f"The Stop test may not heat the {part} to more than "
+                              f"{self.trial[part]:g} C.")
         return replace(self.state, **{f"{part}_target": target})
 
     def _home(self, values):
@@ -237,6 +315,15 @@ class Gate:
                 offset[at] += position[at] - value
             position[at] = value
         return replace(s, position=tuple(position), offset=tuple(offset))
+
+    def _closest(self):
+        """The smallest gap the bed may be raised to, as far as the height is known."""
+        lim = self.limits
+        if lim.measured or not self.moves_a_bed:
+            return lim.z_floor
+        if self._close_up is not None:
+            return max(lim.z_floor, self._close_up - 0.01)      # moves are rounded to 0.01
+        return lim.z_unmeasured
 
     def _move(self, values):
         s, lim = self.state, self.limits
@@ -276,6 +363,8 @@ class Gate:
             if gap < lim.z_floor - 0.001:
                 raise Refused(f"That would push the bed {lim.z_floor - gap:.2f} mm "
                               "into the nozzle.")
+            if gap < self._closest() - 0.001:
+                raise Refused(NOT_MEASURED.format(lim.z_unmeasured))
         if fed > 0 and s.nozzle_target < lim.min_nozzle_target:
             raise Refused(f"The nozzle must be set to at least {lim.min_nozzle_target:g} C "
                           "before feeding filament.")

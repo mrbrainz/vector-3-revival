@@ -1,3 +1,7 @@
+> **This is the diary of one printer's repair, not instructions.** Its measurements, settings and faults belong to that one machine, and some early conclusions are corrected further down. For advice that fits any Vector 3, read [the owner's guide](../docs/guide.md).
+>
+> The `v3_*.py` scripts named here have been removed, because some of them connect to the printer as soon as they start. To read one, use git history: `git show 54c11ae:printer/v3_send.py`. Do not run them.
+
 # Vector 3 revival notes
 
 ## Setup (2026-12-14)
@@ -724,3 +728,8 @@ Launcher: vector3/pronterface.command (double-click). Import check OK; GUI not y
 - printer/height_ladder.gcode: four one-layer patches 0.2, 0.3, 0.4 and 0.5 mm higher; the tabs on the front edge give the tenths.
 - Height ladder printed 2026-12-17 from 12:00 (same log). **0.2 mm higher is best**: slot open, solid, stuck. At 0.3 a corner came loose and was dragged; at 0.4 and 0.5 large parts did not stick. The owner set the bed height to 133.36 with the new buttons.
 - Profile: 5 bottom layers, slowdown_below_layer_time 10 and min_print_speed 5 (chimney layers about twice as long). Not yet printed.
+
+## B19 second Benchy (2026-12-17, printed by the owner) — log logs/link_20261217_121359_546235.log
+- `3DBenchy updated.gcode`, sliced with the tuned profile at G92 Z133.36. Ended 14:39:40 with M104 S0, M140 S0, M107, M84. No resends or errors. Heaters confirmed off and cooling (98/47 C at 14:42).
+- Chimney round, solid and clean. Infill no longer shows underneath and the base lines are joined. Minor hairs; one long string from the chimney at the end of the print.
+- The letters underneath are still not readable, rough in the middle. They are in the first layer of the file, 0.3 mm deep, and the next layer bridges over them; clear filament hides what is left. Height left at 133.36: the next step up let a corner come loose.

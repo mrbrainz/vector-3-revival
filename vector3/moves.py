@@ -9,7 +9,7 @@ import re
 from .gate import Refused
 from .link import LinkError
 
-SLOW = 150              # mm per minute: the bed sticks at one spot if it goes faster
+SLOW = 150              # mm per minute: faster, the bed of one printer stuck at one spot
 SIDEWAYS = 3000
 HOMING_SECONDS = 90     # bed to the bottom takes up to 25
 PLACE = re.compile(r"X:(-?\d+\.?\d*)\s*Y:(-?\d+\.?\d*)\s*Z:(-?\d+\.?\d*)")

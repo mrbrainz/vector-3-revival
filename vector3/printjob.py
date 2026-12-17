@@ -5,20 +5,24 @@
     ending = run.run()                      # blocks until the print has ended
     run.cancel()                            # from another thread
 
-Only what was checked is sent: the file is never read again. The one change is
-that the commands that heat AND wait (M109, M190) are sent as plain "heat"
-(M104, M140), and the waiting is done here. The printer listens to nothing
+Only what was checked is sent: the file is never read again. Two things differ
+from the file. The current bed height is put in as it is read, before the check
+(file_height.py). And the commands that heat AND wait (M109, M190) are sent as
+plain "heat" (M104, M140), and the waiting is done here. The printer listens to nothing
 while it waits by itself, so neither the watchdog nor Stop could reach it.
 
 Every way out of run() turns the heaters off. There is no pause: the nozzle
 would sit hot on the part, with nobody needing to come back.
 """
+import copy
 import os
 import threading
 import time
 from dataclasses import dataclass, replace
 from typing import NamedTuple
 
+from . import bed_height, ports, proof
+from .file_height import FileHeight, use_current
 from .filecheck import FileCheck, Finding, check_lines
 from .gate import FIRMWARE_Z_CAP, Gate, Limits, Refused, State, clean
 from .link import READY, LinkError, PrinterFault
@@ -70,6 +74,10 @@ class Job:
     material: str
     check: FileCheck
     steps: tuple = ()       # empty unless the file passed the check
+    height: FileHeight = FileHeight()       # what was done about the bed height
+    # What the check went by, and what must still be so when the print starts:
+    z_bottom: float | None = None           # the safety gate's bed height
+    saved: float | None = None              # the measured one; None if there is none
 
     @property
     def seconds(self):
@@ -78,8 +86,9 @@ class Job:
 
 
 def load(path, material, limits=None):
-    """Read the file once, check it, and prepare exactly what was checked."""
-    limits = limits or Limits()
+    """Read the file once, put the current bed height in, check it, and prepare exactly
+    what was checked."""
+    limits = copy.copy(limits or Limits())      # the bed height in it cannot change half way
     name = os.path.basename(path)
     try:
         with open(path, encoding="utf-8", errors="replace") as file:
@@ -91,11 +100,30 @@ def load(path, material, limits=None):
         return Job(name, material, FileCheck(refusals=(Finding(
             "This is a binary G-code file, which this printer cannot use. In PrusaSlicer, turn "
             "off 'Supports binary G-code' in the printer settings and export again."),)))
+    try:
+        saved = _saved_height(limits)
+    except Refused as problem:
+        return Job(name, material, FileCheck(refusals=(Finding(str(problem)),)))
+    # From here on there are only these lines: they are checked, and they are sent.
+    lines, height = use_current(lines, saved, limits.usual_z_bottom)
     check = check_lines(lines, material, limits)
     unsendable = _unsendable(lines)
     if unsendable:
         check = replace(check, refusals=check.refusals + unsendable)
-    return Job(name, material, check, _steps(lines, material, limits) if check.ok else ())
+    return Job(name, material, check, _steps(lines, material, limits) if check.ok else (),
+               height, limits.z_bottom, saved)
+
+
+def _saved_height(limits):
+    """The measured height, or None. Refuses if it is not the one the safety gate goes by."""
+    try:
+        saved = bed_height.saved(limits.usual_z_bottom)
+    except bed_height.HeightProblem as problem:
+        raise Refused(str(problem)) from problem
+    if saved is not None and saved != limits.z_bottom:
+        raise Refused(f"The saved bed height ({saved:.2f} mm) is not the one the app is using "
+                      f"({limits.z_bottom:.2f} mm). Close the app and open it again.")
+    return saved
 
 
 def _unsendable(lines):
@@ -230,7 +258,11 @@ class PrintRun:
             self._tell(GETTING_READY)
             self.link.begin_print()
             try:
-                self._print()
+                if ports.is_real(self.supervisor.port):
+                    self._print()
+                else:       # practice needs no measured height: see proof.why_not_print()
+                    with self.link.gate.close_up(self.link.gate.limits.z_floor):
+                        self._print()
             except _Cancel:
                 cancelled = True
             self._tell(CANCELLING if cancelled else FINISHING)
@@ -256,6 +288,11 @@ class PrintRun:
         if gate.material is None or gate.material.name != self.job.material:
             raise Refused(f"This file was checked for {self.job.material}, but that is not the "
                           "material chosen now. Check it again.")
+        why_not = proof.why_not_print(self.supervisor.port, gate.limits)
+        if why_not:
+            raise Refused(why_not)
+        if (gate.limits.z_bottom, _saved_height(gate.limits)) != (self.job.z_bottom, self.job.saved):
+            raise Refused("The bed height has changed since this file was checked. Check it again.")
         if gate.stopped:
             raise Refused("The printer is stopped. Press Carry on first.")
         if self.link.state != READY:

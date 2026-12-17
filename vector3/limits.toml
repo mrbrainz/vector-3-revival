@@ -1,27 +1,33 @@
-# Every safety limit in one place. Only the owner decides these.
-# Temperatures in C, distances in mm. Agreed 2026-12-15.
+# Every safety limit in one place, for any Vector 3. Temperatures in C, distances in mm.
+# Only the printer's owner decides these. Change one only on purpose, knowing what it
+# protects, and never just to make a warning or a refusal go away.
+# Where nothing else is said, a number is a precaution chosen by this project.
+# "One printer" means seen on a single printer: yours may differ.
 
 [materials.PLA]
-nozzle = 210        # highest setting allowed; printing starts at 190
+nozzle = 210        # highest setting allowed; the manual prints PLA at 190 and 50
 bed = 60
 unlocked = true
 
 [materials.ABS]
 nozzle = 260        # from the manual (240-260 nozzle, 90-100 bed)
 bed = 100
-unlocked = false    # only after the checks in ticket B20
+unlocked = false    # never tested with this app. Some print heads have a PTFE lining that can
+                    # give off harmful fumes from about 240. Keep it locked until you know yours
+                    # has none, the nozzle does not leak, the room is aired and Stop works, and
+                    # it has been tested hotter in small steps with somebody beside it.
 
-[cutoff]            # used by the heater watchdog (B05): degrees above the target
-nozzle_over = 15    # a normal first heat-up overshoots by about 8
+[cutoff]            # used by the heater watchdog: degrees above the target
+nozzle_over = 15    # a normal first heat-up overshoots by about 8 (one printer)
 bed_over = 10
 nozzle_idle = 45    # an unheated nozzle may drift up to this in a warm hood
 bed_idle = 40
 
 [after_off]         # nozzle only. Heat still on its way to the sensor keeps the reading
-                    # climbing after the heater is off. Agreed 2026-12-15, after B14:
-                    # stopped at 52 C, the real nozzle went on to 84 C in 23 s
+                    # climbing after the heater is off: stopped at 52 C, the nozzle of
+                    # one printer went on to 84 C in 23 s
 rise = 60           # most it may climb from where it was switched off...
-highest = 225       # ...and never past this (ABS will need its own number: B20)
+highest = 225       # ...and never past this (for PLA; ABS needs its own number before it is unlocked)
 stop_climbing = 40  # seconds until it must have stopped climbing
 start_falling = 60  # seconds until it must be cooling
 
@@ -39,7 +45,12 @@ min_nozzle_target = 170     # no pushing filament through a cold nozzle
 max_per_command = 60
 
 [space]
-x_max = 135
+x_max = 135         # this bed size is from other owners' published settings
 y_max = 110
-z_bottom = 134.1    # true nozzle-to-bed gap after G28; re-measure after taping or levelling
+z_bottom = 134.1    # nozzle-to-bed gap after G28. Only a starting guess, from one printer: it
+                    # differs on every printer. The paper test measures yours, which is then used
+                    # instead. Do it again after taping or levelling.
 z_floor = 0.0       # closest the bed may come to the nozzle
+z_unmeasured = 20.0 # the same until the paper test has measured the printer, going by z_bottom,
+                    # which is then only a guess. A measured height may be 5 mm less, and the
+                    # printer itself calls the bottom 120, which is 14.1 less. The rest is clearance

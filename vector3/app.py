@@ -7,16 +7,19 @@ from pathlib import Path
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QApplication, QMessageBox
 
-from . import style
+from . import bed_height, style
 from .bed_height import HeightProblem
+from .panels.paper_test import HOW
 from .window import MainWindow
 from .worker import PrinterWorker
 
+IMPROVED = ("The slicer profile has been improved. Your bed height in it is the same. To use the new "
+            "one, import it again. {how}")
 LOGS = Path(__file__).resolve().parents[1] / "logs"
 
 
 def lock_file():
-    # One per person, not per copy of the code: there is only one printer.
+    # One per person, not per copy of the code: two copies must not use one printer.
     return Path.home() / "Library" / "Application Support" / "Vector 3" / "app.lock"
 
 
@@ -45,6 +48,15 @@ def say_bad_height(problem):
                          f"close the bed is to the nozzle.\n\n{problem}")
 
 
+def refresh_profile(window):
+    """The project may have a better template since last time. The app works without it."""
+    try:
+        if bed_height.refresh_profile(window.worker.limits.usual_z_bottom):
+            window.notice.say(IMPROVED.format(how=HOW.format(path=bed_height.PROFILE)))
+    except (HeightProblem, OSError) as problem:
+        window.notice.say(f"The slicer profile could not be made: {problem}")
+
+
 def main():
     app = QApplication.instance() or QApplication(sys.argv[:1])
     app.setApplicationName("Vector 3")
@@ -57,11 +69,13 @@ def main():
         say_already_running()
         return 1
     try:
+        bed_height.adopt_old()
         worker = PrinterWorker(log_dir=LOGS)
-    except HeightProblem as problem:
+    except (HeightProblem, OSError) as problem:
         say_bad_height(problem)
         return 1
     window = MainWindow(worker)
+    refresh_profile(window)
     # Ctrl+C and "kill" close the window the safe way too, and never ask. Python only
     # notices them while it is running, hence the timer.
     for each in (signal.SIGINT, signal.SIGTERM):

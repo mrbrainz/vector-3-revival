@@ -1,6 +1,7 @@
 """Connecting, the status messages and the Stop button, on the pretend printer."""
 import threading
 import time
+from types import SimpleNamespace
 
 import pytest
 from app_helpers import asked, heat, printer, run_until, slow_heat
@@ -8,6 +9,7 @@ from app_helpers import asked, heat, printer, run_until, slow_heat
 from vector3 import link as L
 from vector3 import ports
 from vector3.fake_printer import FakePort
+from vector3.gate import Refused
 from vector3.panels import find_panels
 
 PORT = "/dev/cu.usbserial-A94RR9HL"
@@ -162,6 +164,142 @@ def test_looking_happens_off_the_window_and_only_while_disconnected(window):
     assert len(looks) == 1
 
 
+# ---- choosing a printer -------------------------------------------------------
+def usb(port, serial):
+    return SimpleNamespace(device=port, serial_number=serial, vid=0x0403, pid=0x6001,
+                           product="FT232R USB UART")
+
+
+@pytest.fixture
+def plugged_in(window, monkeypatch):
+    """What the Mac says is on USB. The pretend printer is one of them, taken for real."""
+    fake = FakePort(speed=50)
+    there = [usb(fake.path, "B7001XYZ"), usb(PORT, "A94RR9HL")]
+    monkeypatch.setattr("serial.tools.list_ports.comports", lambda: list(there))
+    monkeypatch.setattr(ports, "is_real", lambda port: True)
+    window.connection._look = ports.look
+    yield SimpleNamespace(fake=fake, there=there)
+    window.worker.disconnect_printer()
+    run_until(lambda: window.worker.link.state == L.DISCONNECTED and not window.worker.doing)
+    fake.close()
+
+
+def look(window):
+    run_until(lambda: not window.connection._looking.is_alive())
+    window.connection._found = None
+    window.connection.look_for_printer()
+    run_until(lambda: window.connection._found is not None)
+
+
+def choose(window, serial):
+    panel = window.connection
+    panel.devices.setCurrentIndex([each.serial for each in panel._listed].index(serial))
+    panel.choose_button.click()
+    run_until(lambda: panel._found is not None and panel._found.port)
+
+
+def test_another_printer_is_chosen_remembered_and_only_opened_by_a_click(window, plugged_in):
+    panel, fake = window.connection, plugged_in.fake
+    look(window)
+    assert panel.chooser.isVisible() and panel.devices.count() == 2
+    assert panel.devices.currentIndex() == -1 and not panel.choose_button.isEnabled()
+    assert not panel.real_button.isEnabled() and "Choose your printer" in panel.real_detail.text()
+    panel.connect_real()
+    panel.devices.setCurrentIndex(0)
+    look(window)
+    assert panel.devices.currentIndex() == 0        # looking again does not undo the pick
+    choose(window, "B7001XYZ")
+    assert ports.remembered().serial == "B7001XYZ"
+    assert not panel.chooser.isVisible() and panel.change_button.isVisible()
+    assert fake.connections == 0 and window.worker.link.state == L.DISCONNECTED
+
+    panel.real_button.click()
+    run_until(lambda: heading(window) == "Connected")
+    assert fake.connections == 1 and "REAL" in panel.which.text()
+    assert not panel.disconnect_button.isVisible()
+
+
+def test_the_remembered_printer_is_absent(window, plugged_in):
+    look(window)
+    choose(window, "B7001XYZ")
+    gone = plugged_in.there.pop(0)
+    panel = window.connection
+    panel.real_button.click()               # before the app has noticed
+    run_until(lambda: heading(window) == "Could not connect")
+    assert "not plugged in" in detail(window) and plugged_in.fake.connections == 0
+    look(window)
+    assert not panel.real_button.isEnabled() and "was not found" in panel.real_detail.text()
+    assert panel.chooser.isVisible() and panel.devices.count() == 1
+    plugged_in.there.append(gone)
+    look(window)
+    assert panel.real_button.isEnabled()
+
+
+def test_changing_the_choice(window, plugged_in):
+    look(window)
+    choose(window, "A94RR9HL")
+    panel = window.connection
+    panel.change_button.click()
+    assert panel.chooser.isVisible()
+    choose(window, "B7001XYZ")
+    run_until(lambda: panel._found.port == plugged_in.fake.path)
+    assert ports.remembered().serial == "B7001XYZ" and not panel.chooser.isVisible()
+
+
+def test_a_choice_that_cannot_be_saved(window, plugged_in, monkeypatch):
+    def full(*_):
+        raise OSError("disk full")
+    look(window)
+    monkeypatch.setattr(ports, "remember", full)
+    window.connection.devices.setCurrentIndex(0)
+    window.connection.choose_button.click()
+    assert "could not be saved" in detail(window)
+    assert not window.connection.real_button.isEnabled()
+
+
+def test_an_unknown_device_is_refused(window, plugged_in):
+    panel, fake = window.connection, plugged_in.fake
+    fake.printer.about = "FIRMWARE_NAME:Marlin 2.1 MACHINE_TYPE:Ender EXTRUDER_COUNT:1"
+    look(window)
+    choose(window, "B7001XYZ")
+    panel.real_button.click()
+    run_until(lambda: heading(window) == "The app does not know this printer")
+    assert 'calls itself "Marlin 2.1"' in detail(window)
+    window.material.buttons["PLA"].click()
+    for command in ("M104 S190", "M140 S50", "G28"):
+        done = window.worker.ask(command)
+        run_until(done.done)
+        assert isinstance(done.exception(), Refused)
+    assert window.worker.claim("The paper test") is None    # no long job starts either
+    run_until(lambda: "does not answer like a Vector 3" in window.notice.label.text())
+    window.stop.click()                                     # Stop works as always
+    run_until(window.halted.isVisible)
+    assert {"M104 S0", "M140 S0", "M84"} <= set(fake.printer.executed)
+    assert not {"M104 S190", "M140 S50", "G28"} & set(fake.printer.executed)
+    assert window.worker.carry_on()
+    done = window.worker.ask("G28")                         # and Carry on opens nothing
+    run_until(done.done)
+    assert isinstance(done.exception(), Refused)
+    run_until(panel.disconnect_button.isEnabled)
+    panel.disconnect_button.click()
+    run_until(lambda: heading(window) == "Not connected" and panel.choices.isEnabled())
+    assert panel.real_button.isVisible()
+
+
+def test_connecting_with_the_hood_up_checks_the_printer_later(window):
+    def hood_up():
+        port = FakePort(speed=50)
+        port.printer.hood_up()
+        return port
+    window.connection._make_port = hood_up
+    window.connection.button.click()
+    run_until(lambda: heading(window) == "Not answering")
+    assert window.worker.link.gate.unknown
+    printer(window).close_hood()
+    run_until(lambda: heading(window) == "Connected")
+    assert not window.worker.link.gate.unknown
+
+
 # ---- Stop ---------------------------------------------------------------------
 def test_stop_while_starting_gives_up_connecting(window):
     start_slowly(window)
@@ -267,5 +405,5 @@ def test_stop_stays_in_reach_with_every_banner_in_a_small_window(window):
 
 def test_panels_are_found_in_order(window):
     names = [name for name, _ in find_panels()]
-    assert names[:2] == ["temperatures", "material"] and "connection" not in names
-    assert window.panels[:2] == [window.connection, window.temperatures]
+    assert names[:3] == ["setup", "temperatures", "material"] and "connection" not in names
+    assert window.panels[:3] == [window.connection, window.setup, window.temperatures]

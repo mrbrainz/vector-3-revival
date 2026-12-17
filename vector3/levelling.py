@@ -7,6 +7,9 @@ same height are level.
 It comes up as in the paper test: a pencil must fit first, then one answer gives
 one move of at most BIGGEST_STEP. If a corner is too high to get there, the bed
 stays put until its knob has been turned enough for the paper to slide again.
+
+On a printer that was never measured, every corner starts from further away: the
+corners not done yet can be much closer to the nozzle than the one just done.
 """
 import time
 
@@ -34,6 +37,7 @@ class Levelling(BedRun):
         limits = printer.gate.limits
         measured = limits.z_bottom != limits.usual_z_bottom
         self._expected = limits.z_floor + (0 if measured else TAPE)
+        self.guessing = not limits.measured
         self._prepare(printer)
         self.asking = "corner"
         self._remember(printer)
@@ -58,7 +62,7 @@ class Levelling(BedRun):
             self.asking = "high"
             return True
         to = round(max(moves.gap(printer) - BIGGEST_STEP, self._expected), 2)
-        moves.move_bed(printer, to)
+        self._step_to(printer, to)
         self.asking = "near" if to > self._expected + 0.001 else "turn"
         self._remember(printer)
         return True
@@ -77,7 +81,7 @@ class Levelling(BedRun):
         return True
 
     def _pencil_fits(self, printer, gap):
-        moves.move_bed(printer, gap)
+        self._step_to(printer, gap)
         self.asking = "near"
 
     def _remember(self, printer):

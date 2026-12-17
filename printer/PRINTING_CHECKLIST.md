@@ -1,3 +1,5 @@
+> **This is one printer's old checklist, kept as history. Do not follow it.** It was written before the app and before the first print, and parts are out of date: it uses Pronterface, which has no safety limits, and the first line is no longer drawn along the front. Read [the owner's guide](../docs/guide.md) instead. The `v3_*` scripts it mentions have been removed.
+
 # Vector 3 – printing checklist
 
 Written 2026-12-15. Filament loading and a full print have **not been tested yet**. Do the first run with Claude watching.

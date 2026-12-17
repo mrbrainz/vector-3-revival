@@ -11,6 +11,8 @@ from . import ports, style
 from .fake_printer import FakePort
 from .panels import find_panels
 from .panels.connection import ConnectionPanel
+from .panels.guide import TITLE as GUIDE
+from .panels.setup import TITLE as SETUP
 
 SWITCH_OFF = "Switch the printer off at its power switch now."
 
@@ -59,13 +61,20 @@ class MainWindow(QMainWindow):
             self.panels.append(made)
 
         column = QVBoxLayout()
-        column.addWidget(style.Header())
+        header = style.Header()
+        self.guide_button = QPushButton(GUIDE)
+        self.guide_button.clicked.connect(self.show_guide)
+        self.setup_button = QPushButton(SETUP)
+        self.setup_button.clicked.connect(self.show_setup)
+        for button in (self.setup_button, self.guide_button):
+            header.layout().addWidget(button)
+        column.addWidget(header)
         for panel in self.panels:
             column.addWidget(panel)
         column.addStretch(1)
         inside = QWidget(objectName="inside")
         inside.setLayout(column)
-        scroll = QScrollArea(widgetResizable=True, frameShape=QFrame.Shape.NoFrame)
+        self._scroll = scroll = QScrollArea(widgetResizable=True, frameShape=QFrame.Shape.NoFrame)
         scroll.setWidget(inside)
         scroll.viewport().setAutoFillBackground(False)      # the pegboard shows through
         inside.setAutoFillBackground(False)
@@ -102,10 +111,29 @@ class MainWindow(QMainWindow):
         worker.restarted.connect(self._halt)
         worker.closed.connect(self._printer_closed)
         self.printing.print_ended.connect(self._print_ended)
+        self.printing.guide_wanted.connect(self.show_guide)
+        self.setup.guide_wanted.connect(self.show_guide)
+        self.setup.carry_on_wanted.connect(self._carry_on)
+        self.setup.go_to.connect(lambda name: self._scroll_to(getattr(self, name)))
+        self.paper_test.levelled.connect(self.setup.levelled)
+        self.filament.loaded.connect(self.setup.filament_loaded)
 
     def restyle(self, *_):
         """The Mac changed between light and dark mode."""
         style.restyle(self)
+
+    def show_guide(self):
+        """Always allowed. Stop and the messages are outside the part that scrolls."""
+        self.guide.open()
+        self._scroll_to(self.guide)
+
+    def show_setup(self):
+        self.setup.open()
+        self._scroll_to(self.setup)
+
+    def _scroll_to(self, panel):
+        # Later, once there is room for it.
+        QTimer.singleShot(0, lambda: self._scroll.verticalScrollBar().setValue(panel.y()))
 
     # ---- closing ---------------------------------------------------------
     def closeEvent(self, event):

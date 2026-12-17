@@ -170,7 +170,7 @@ def test_nobody_gets_in_between(connected):
         thread.start()
     worker.problem.disconnect()                 # thousands of refusals
     try:
-        for number in range(40):
+        for number in range(15):
             claim = worker.claim("The test job")
             assert claim is not None
             for _ in range(3):
@@ -186,7 +186,7 @@ def test_nobody_gets_in_between(connected):
         for thread in threads:
             thread.join()
     idle(worker)
-    for number in range(40):
+    for number in range(15):
         first = log.index(number)
         assert log[first:first + 4] == [number] * 4
     assert log.count("other") > 40

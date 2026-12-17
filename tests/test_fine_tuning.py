@@ -2,8 +2,8 @@
 import shutil
 
 import pytest
-from app_helpers import meddle, run_until
-from test_bed_height import CUBE, files  # noqa: F401  (temporary copies of everything saved)
+from app_helpers import meddle, prove, run_until
+from test_bed_height import CUBE, PRINTER, files  # noqa: F401  (temporary copies of everything saved)
 
 from vector3 import bed_height
 from vector3.gate import Limits
@@ -54,6 +54,7 @@ def test_connected(files, connected, monkeypatch):  # noqa: F811
     bed_height.save(133.56, 134.1)
     worker, panel = connected.worker, connected.paper_test
     worker.limits.z_bottom = 133.56
+    prove(PRINTER.key)
     meddle(connected, "G28", "M104 S190")
     panel._show()
     assert not panel.higher.isEnabled() and "heaters off" in panel.tuned.text()
@@ -68,23 +69,24 @@ def test_connected(files, connected, monkeypatch):  # noqa: F811
 
 
 def test_a_file_already_open_is_checked_again(files, connected, tmp_path, monkeypatch):  # noqa: F811
-    """It was sliced at the old height, so printing it must now come with a warning."""
+    """The new height is put in and shown, without anybody pressing Print."""
     monkeypatch.setattr("vector3.panels.paper_test.ports.is_real", lambda port: True)
     bed_height.save(134.1, 134.1)
     part = shutil.copy(CUBE, tmp_path / "part.gcode")
     printing = connected.printing
     printing.load(str(part))
     run_until(lambda: printing._job and not printing._doing)
-    assert "out of date" not in printing.findings.text()
-    connected.paper_test._show()
-    press(connected, connected.paper_test.higher)
+    assert "already has the current height" in printing.height.text()
     printing.accept.setChecked(True)
     printing.clear_bed.setChecked(True)
-    printing._start()
-    assert not printing.running
-    run_until(lambda: printing._job and not printing._doing)
-    assert "out of date" in printing.findings.text() and "too close" in printing.findings.text()
+    old = printing._job
+    connected.paper_test._show()
+    press(connected, connected.paper_test.higher)
+    run_until(lambda: printing._job not in (None, old) and not printing._doing)
+    assert "sliced at 134.10 mm; the app will use 134.00 mm" in printing.height.text()
+    assert "out of date" not in printing.findings.text()
     assert not printing.running and not printing.accept.isChecked()
+    assert not printing.clear_bed.isChecked()
 
 
 def test_a_full_disk_is_owned_up_to(measured, monkeypatch):

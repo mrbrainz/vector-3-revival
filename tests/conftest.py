@@ -1,8 +1,7 @@
 """Shared by all tests: no real ports, ever, and a window on the pretend printer."""
 import os
-import pathlib
+import shutil
 import subprocess
-import tempfile
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -12,10 +11,6 @@ from app_helpers import printer, run_until
 
 from vector3 import bed_height
 
-# The tests use the height in limits.toml, whatever the owner last measured.
-_usual = pathlib.Path(tempfile.mkdtemp(prefix="vector3-test-profile-")) / "profile.ini"
-_usual.write_text(bed_height._changed_profile(bed_height.PROFILE, 134.1))
-bed_height.PROFILE = _usual
 
 
 @pytest.fixture(autouse=True)
@@ -26,6 +21,13 @@ def no_real_port_is_opened():
     tried = list(no_real_ports.tried)
     no_real_ports.tried.clear()
     assert not tried, f"tried to use a real port: {tried}"
+
+
+@pytest.fixture(autouse=True)
+def new_settings():
+    """Each test starts as a new person would. The settings folder is a temporary one."""
+    assert "vector3-test-settings-" in bed_height.SETTINGS.name         # never the real one
+    shutil.rmtree(bed_height.SETTINGS, ignore_errors=True)
 
 
 @pytest.fixture

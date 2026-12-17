@@ -100,6 +100,32 @@ def test_bed_never_goes_into_the_nozzle(gate):
     refused(gate, "G1 Z-0.05", "into the nozzle")
 
 
+def test_unmeasured_height_keeps_the_bed_far_away(gate):
+    gate.distrust()             # a port is opened...
+    gate.unknown = ""           # ...and it is a Vector 3
+    run(gate, "G28", "G1 X5 F3000", "G1 Z5.9 F150")     # 20 mm, by the guess
+    refused(gate, "G1 Z5.8", "paper test first")
+    run(gate, "G92 Z100", "G91")
+    refused(gate, "G1 Z-0.1", "paper test first")       # nor by counting differently
+    with gate.close_up(15):
+        run(gate, "G1 Z-5")
+        refused(gate, "G1 Z-0.1", "paper test first")   # only as far as it was let
+    refused(gate, "G1 Z-0.1", "paper test first")
+    run(gate, "G1 X5", "G1 Z3")                         # sideways and down are fine
+    with gate.close_up(-9):
+        refused(gate, "G1 Z-18.1", "into the nozzle")
+    gate.limits.measured = True
+    run(gate, "G1 Z-17.9")
+
+
+def test_a_too_small_unmeasured_gap_in_the_settings_is_caught(tmp_path):
+    text = LIMITS_FILE.read_text()
+    assert "z_unmeasured = 20.0" in text
+    (tmp_path / "limits.toml").write_text(text.replace("z_unmeasured = 20.0", "z_unmeasured = 2.0"))
+    with pytest.raises(ValueError, match="z_unmeasured"):
+        Limits(tmp_path / "limits.toml")
+
+
 def test_without_the_height_correction_the_true_gap_still_counts(gate):
     run(gate, "G28", "G1 Z-14 F150")
     refused(gate, "G1 Z-14.2", "into the nozzle")

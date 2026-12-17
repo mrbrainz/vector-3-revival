@@ -101,6 +101,11 @@ class Person:
             self.press({LOOSE: "loose", DRAGS: "drags", STUCK: "stuck"}[
                 feel(self.clear(), self.panel._run.sheets)])
 
+    def pencil_fits(self):
+        """The bed may come up in several stages: see BedRun._look()."""
+        while self.panel.page == "pencil":
+            self.press("pencil_fits")
+
     def until(self, page):
         while self.panel.page != page:
             assert self.panel.running and self.answers < 90, self.panel.text.text()
@@ -113,9 +118,8 @@ class Person:
 
 
 @pytest.fixture
-def connected_person(connected, files):  # noqa: F811
+def connected_person(files, connected):  # noqa: F811
     connected.connection.port.speed = 200
-    # The panel compares the profile with the gate, so show it the copies.
     run_until(lambda: connected.paper_test.buttons["start"][1].isEnabled())
     return Person(connected)
 
@@ -132,8 +136,8 @@ def for_real(monkeypatch):
 
 
 def nothing_saved(files):  # noqa: F811
-    return (not bed_height.HEIGHT_FILE.exists() and not bed_height.PRACTICE.exists()
-            and bed_height.in_profile() == 134.1 and Limits().z_bottom == 134.1)
+    return (not bed_height.height_file().exists() and not bed_height.PRACTICE.exists()
+            and not files.exists() and Limits().z_bottom == 134.1)
 
 
 def safe(window):
@@ -149,12 +153,12 @@ def test_full_run_saves_a_height_everywhere(person, files, for_real):  # noqa: F
     assert result.height == pytest.approx(133.97, abs=0.06)
     assert nothing_saved(files)                     # shown first, saved only when agreed
     text = window.paper_test.text.text()
-    assert "front left" in text and "134.10 mm" in text and "sliced before" in text
+    assert "front left" in text and "134.10 mm" in text and "already sliced" in text
     assert fake.actual["Z"] == fake_printer.BED_BOTTOM and not fake.motors_on
     person.press("save")
     limits = window.worker.limits
     assert limits.z_bottom == Limits().z_bottom == bed_height.in_profile() == result.height
-    assert "still hold the old height" in window.paper_test.text.text()
+    assert "still use the height in the file" in window.paper_test.text.text()
     assert "Import Config" in window.paper_test.text.text()
     assert safe(window) and min(person.lowest) > -0.06
     heated = [c for c in fake.executed if c[:4] in ("M104", "M109", "M140", "M190") and " S0" not in c]
@@ -174,7 +178,7 @@ def test_practice_is_kept_apart(person, files):  # noqa: F811
     person.press("save")
     assert "Practice finished" in person.panel.text.text()
     assert (bed_height.PRACTICE / "measured_height.toml").exists()
-    assert not bed_height.HEIGHT_FILE.exists() and bed_height.in_profile() == 134.1
+    assert not bed_height.height_file().exists() and not files.exists()
     assert person.window.worker.limits.z_bottom == Limits().z_bottom == 134.1 != result.height
 
 
@@ -224,7 +228,7 @@ def test_a_slip_on_the_way_up_is_caught(person, files):  # noqa: F811
 
 def test_repeated_and_queued_presses_count_once(person):
     person.press("start")
-    person.press("pencil_fits")
+    person.pencil_fits()
     window, loose = person.window, person.panel.buttons["loose"][1]
     before = printer(window).actual["Z"]
     window.connection.port.speed = 2
@@ -244,7 +248,7 @@ def test_repeated_and_queued_presses_count_once(person):
 
 def test_hood_up_loses_no_answer_and_moves_nothing(person):
     person.press("start")
-    person.press("pencil_fits")
+    person.pencil_fits()
     fake, before = printer(person.window), printer(person.window).actual["Z"]
     fake.hood_up()
     person.panel.buttons["loose"][1].click()
@@ -376,7 +380,7 @@ def test_profile_that_could_not_be_written_is_offered_again(person, files, for_r
         real(path, text)
     monkeypatch.setattr(bed_height, "_write", full)
     person.press("save")
-    assert "different bed height" in person.panel.text.text()
+    assert "slicer profile is missing" in person.panel.text.text()
     assert "No space left" in person.panel.text.text()
     # The gate already uses what is saved, as it would after starting the app again.
     assert person.window.worker.limits.z_bottom == Limits().z_bottom == result.height
@@ -389,3 +393,60 @@ def test_profile_that_could_not_be_written_is_offered_again(person, files, for_r
 def test_result_judges_how_even_the_bed_is():
     assert Result((134.1, 134.1, 134.1, 134.4), 134.25, 134.1).can_save
     assert not Result((134.1, 134.1, 134.1, 134.5), 134.3, 134.1).can_save
+
+
+# ---- a printer that was never measured (B49) --------------------------------
+@pytest.mark.parametrize("bottom", [129.1, 125.0, 120.0])
+def test_first_move_stays_clear_of_a_nozzle_much_closer_than_the_guess(person, files, for_real,  # noqa: F811
+                                                                     monkeypatch, bottom):
+    monkeypatch.setattr(fake_printer, "BED_BOTTOM", bottom)
+    person.tilt = (0.1, 0.1, 0.1, 0.1)          # the paper drags at exactly `bottom`
+    fake = printer(person.window)
+    person.press("start")
+    assert person.panel.page == "pencil" and fake.actual["Z"] > PENCIL      # before anybody looked
+    assert "not been measured" in person.panel.text.text()
+    while person.panel.page == "pencil":
+        person.step()
+    assert fake.bed_crash_mm == 0               # still at least one sheet away
+    person.until("review")
+    result = person.panel._run.result
+    # A small step that went too far makes the pretend bed slip by as much.
+    assert result.heights == pytest.approx([bottom] * 4, abs=0.11)
+    assert fake.bed_crash_mm <= BIGGEST_STEP    # one small step, with somebody feeling the paper
+    person.press("save")
+    if bottom == 129.1 and result.height >= 129.1:
+        assert Limits().z_bottom == result.height and Limits().measured
+    else:
+        assert "too far from what the app expects" in person.panel.text.text()
+        assert not bed_height.height_file().exists()
+
+
+def test_only_the_first_point_comes_up_in_stages(person):
+    person.press("start")
+    fits = [0] * len(POINTS)
+    while person.panel.page != "review":
+        fits[person.panel._run.point] += person.panel.page == "pencil"
+        person.step()
+    assert fits == [3, 1, 1, 1]
+
+
+def test_a_measured_printer_goes_as_before(files, window):  # noqa: F811
+    bed_height.save(134.1, 134.1)
+    window.connection.button.click()
+    window.connection.port.speed = 200
+    run_until(lambda: window.paper_test.buttons["start"][1].isEnabled())
+    person, fake = Person(window), printer(window)
+    person.press("start")
+    assert fake.actual["Z"] == pytest.approx(8.5) and "not been measured" not in person.panel.text.text()
+    person.press("pencil_fits")
+    assert person.panel.page == "paper" and fake.actual["Z"] == pytest.approx(1.5)
+
+
+def test_nothing_else_may_come_close_during_the_test(person):
+    person.press("start")
+    person.pencil_fits()
+    fake = printer(person.window)
+    before = fake.actual["Z"]
+    with pytest.raises(moves.Refused, match="paper test first"):
+        moves.move_bed(person.window.worker.supervisor, 1)
+    assert fake.actual["Z"] == before

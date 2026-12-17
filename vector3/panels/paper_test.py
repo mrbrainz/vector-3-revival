@@ -10,10 +10,12 @@ from ..levelling import CORNERS, Levelling
 from ..paper_test import (DRAGS, LOOSE, POINTS, STUCK, UNEVEN, GiveUp, PaperTest, nudge, save)
 
 COOL = 50           # C: cool enough to have fingers near the nozzle
-OLD_FILES = ("Print files you sliced before this still hold the old height. Slice them again "
-             "before printing them.")
-IMPORT = ("PrusaSlicer does not notice the new profile by itself. In PrusaSlicer, choose File, "
-          "Import, Import Config, and pick\n{path}")
+OLD_FILES = ("Files you have already sliced can still be printed from this app: it uses the new "
+             "height, and shows it before printing. Prints sent from other programs, such as "
+             "Pronterface, still use the height in the file.")
+HOW = ("In PrusaSlicer, choose File, Import, Import Config. The file is in a hidden folder, so press "
+       "Command, Shift and G together, paste this line and press Return:\n{path}")
+IMPORT = f"For those, import the profile the app has made and slice again. {HOW}"
 
 # For each page: the buttons shown, as (words, name of the method it calls).
 BUTTONS = {
@@ -53,6 +55,7 @@ class BedMap(QWidget):
 
 class PaperTestPanel(QGroupBox):
     _ended = Signal(object, object)         # (run, what to do next), from the worker's thread
+    levelled = Signal()                     # all three corners drag
     _nudged = Signal(object, float)         # the same, for fine-tuning: (its future, mm)
 
     def __init__(self, worker):
@@ -64,6 +67,7 @@ class PaperTestPanel(QGroupBox):
         self._moving = False                # waiting for a job of ours
         self._doing = ""                    # what the worker is doing, ours or not
         self._note = ""                     # shown on the start page
+        self._printer = bed_height.printer_key()    # the one that is about
         self._saving = False                # that job is the saving one
         self._nudging = False
         self._hood = False                  # the last answer did not get through
@@ -211,9 +215,12 @@ class PaperTestPanel(QGroupBox):
     def _leave(self):
         self._put_away()
         if isinstance(self._run, Levelling):
+            all_done = len(self._run.done) == len(CORNERS)
             done = " and ".join(CORNERS[number][0] for number in self._run.done)
             self._over(f"Levelling finished. Done: {done}. Now start the paper test." if done
                        else "The levelling was ended early.")
+            if all_done:
+                self.levelled.emit()
         else:
             self._over("The paper test was ended early. Nothing was saved.")
 
@@ -245,7 +252,7 @@ class PaperTestPanel(QGroupBox):
     def _repair(self):
         height = self._worker.limits.z_bottom
         try:
-            bed_height.update_profile(height)
+            bed_height.refresh_profile(self._worker.limits.usual_z_bottom)
             self._note = (f"The slicer profile now has {height:.2f} mm.\n\n{OLD_FILES}\n\n"
                           f"{IMPORT.format(path=bed_height.PROFILE)}")
         except (ValueError, OSError) as problem:
@@ -289,6 +296,8 @@ class PaperTestPanel(QGroupBox):
     def _why_not_tune(self):
         if self._pretending:
             return "Not while the pretend printer is connected: this changes the real height."
+        if not bed_height.printer_key():
+            return bed_height.CHOOSE_FIRST
         if self._raised() is None:
             return "Do the paper test first."
         if self._worker.in_the_way():
@@ -390,13 +399,15 @@ class PaperTestPanel(QGroupBox):
 
     # ---- showing ---------------------------------------------------------
     def _show(self, *_):
+        if self._printer != bed_height.printer_key():
+            self._printer, self._note = bed_height.printer_key(), ""
         page, run = self.page, self._run
         link = self._worker.link
         ready = link.state == L.READY and not self._doing and not self._moving \
             and not link.gate.stopped
         profile = bed_height.in_profile()
         height = self._worker.limits.z_bottom
-        differs = profile is not None and abs(profile - height) > 0.005
+        differs = bed_height.is_measured() and (profile is None or abs(profile - height) > 0.005)
         status = ""
         if page == "start":
             self.heading.setText("Set the bed height with a sheet of paper")
@@ -446,9 +457,11 @@ class PaperTestPanel(QGroupBox):
         self.leave.setVisible(page not in ("start", "review"))
         self._show_tuning(differs)
         if page == "start" and differs:
-            self.text.setText(f"The slicer profile has a different bed height ({profile:.2f} mm) from "
-                              f"the one this app uses ({height:.2f} mm). Put them right before "
-                              f"slicing anything.\n\n{self.text.text()}")
+            what = "is missing or damaged" if profile is None else \
+                f"has a different bed height ({profile:.2f} mm)"
+            self.text.setText(f"The slicer profile {what}. This app uses {height:.2f} mm. Prints sent from "
+                              "this app use the app's height, but other programs use the one in the "
+                              f"file. Press Update the slicer.\n\n{self.text.text()}")
 
     def _why_not_start(self):
         link = self._worker.link
@@ -467,13 +480,25 @@ class PaperTestPanel(QGroupBox):
     def _start_text(self):
         if self._note:
             return self._note
-        return (f"The app remembers the bed height as {self._worker.limits.z_bottom:.2f} mm. Measure it "
-                "again after taping or levelling the bed. There are about six small checks at each "
-                "of four points.\n\n"
+        return (f"{self._height_text()} There are about six small checks at each of four points.\n\n"
                 "You need an ordinary pencil and five sheets of ordinary printer paper, all the "
                 "same. Clear the bed, wipe any plastic off the nozzle while it is cold, close the "
                 "hood and stay beside the printer.\n\n"
                 "If the points do not agree, use Level the corners, then do the test again.")
+
+    def _height_text(self):
+        height = f"{self._worker.limits.z_bottom:.2f} mm"
+        if bed_height.is_measured():
+            return (f"The app remembers the bed height of your printer as {height}. Measure it again "
+                    "after taping or levelling the bed.")
+        if bed_height.printer_key():
+            return ("The bed height of the printer you chose has not been measured yet. It is different "
+                    "on every printer, so the app will not print on it before this test.")
+        if bed_height.OLD_HEIGHT.exists():
+            return (f"The bed height you measured earlier is {height}. It will be kept for the printer "
+                    "you choose in the Printer panel.")
+        return ("The bed height has not been measured yet. Every printer needs this test once before "
+                "its first print. You can practise it on the pretend printer.")
 
     def _wait_text(self):
         return ("The bed goes to the bottom first, then comes up near the nozzle. This takes a "
@@ -481,9 +506,11 @@ class PaperTestPanel(QGroupBox):
                 "power switch.")
 
     def _pencil_text(self):
+        again = ("\n\nThis printer has not been measured yet, so the bed comes up in stages. The app asks "
+                 "this again after each one.") if self._run.guessing else ""
         return ("Lift the hood. Does an ordinary pencil, lying flat, fit between the nozzle and the "
                 "bed?\n\nTake the pencil out and close the hood before you answer. If it fits, "
-                "the bed comes up by the thickness of the pencil.")
+                f"the bed comes up by the thickness of the pencil.{again}")
 
     def _paper_text(self):
         sheets = self._run.sheets

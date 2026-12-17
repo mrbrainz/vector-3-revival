@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from PySide6.QtCore import QObject, Signal
 
 from . import link as L
-from . import ports
+from . import bed_height, ports
 from .gate import Refused
 from .safety import Stopped, Supervisor
 
@@ -35,7 +35,7 @@ def in_plain_words(problem):
         if problem.code == 1:
             return "The printer cannot read the nozzle temperature. Its sensor may be unplugged."
         return f"The printer reported a fault: {problem}"
-    if isinstance(problem, (L.LinkError, Refused)):
+    if isinstance(problem, (L.LinkError, Refused, bed_height.HeightProblem)):
         return str(problem)
     return f"Something went wrong in the app: {problem!r}"
 
@@ -173,6 +173,14 @@ class PrinterWorker(QObject):
     def connect_to(self, port):
         return self.submit(lambda _: self._connect(port), self.CONNECTING)
 
+    def use_chosen_height(self):
+        """Another printer has been chosen: go by its height, or by none."""
+        return self.submit(lambda _: self._use_chosen_height(), "Looking up the bed height")
+
+    def disconnect_printer(self):
+        """Heaters off and let go of the port. The app stays open."""
+        return self.submit(lambda _: self._disconnect(), "Disconnecting")
+
     def choose_material(self, name):
         future = self.submit(lambda _: self._choose(name), "Changing material")
         if future.done() and (future.cancelled() or future.exception()):
@@ -275,6 +283,7 @@ class PrinterWorker(QObject):
             raise L.CannotConnect("The app is already trying to reach the printer.")
         if ports.is_real(port):
             ports.check_may_connect(port)
+        bed_height.use(self.limits)         # whatever happened since the app was opened
         try:
             if self._open:              # the cable came out: end the old watch first
                 self.supervisor.close()
@@ -290,6 +299,18 @@ class PrinterWorker(QObject):
                 raise Abandoned("Stopped while connecting.") from problem
             raise
         self._tell(self.state_changed, self.link.state)
+
+    def _use_chosen_height(self):
+        if self.link.state == L.DISCONNECTED:       # _connect() does it otherwise
+            self.link.gate.forget_position()        # it was worked out from the old height
+            bed_height.use(self.limits)
+            bed_height.refresh_profile(self.limits.usual_z_bottom)
+
+    def _disconnect(self):
+        result = self.supervisor.close()
+        self._open = False
+        if not result.heaters_off:
+            raise L.LinkError(result.message)
 
     def _choose(self, name):
         try:
@@ -365,6 +386,8 @@ class PrinterWorker(QObject):
             self._tell_reading(detail.nozzle, detail.bed)
         elif kind in ("stopping", "stopped", "restarted"):
             self._tell(getattr(self, kind), detail)
+        elif kind == "identified":
+            self._tell(self.state_changed, self.link.state)     # what may be done has changed
 
     def _state(self, state):
         if state in (L.DISCONNECTED, L.STARTING):
@@ -411,7 +434,7 @@ class PrinterWorker(QObject):
             return "The printer is stopped. Press Carry on first."
         if self.link.state in (L.DISCONNECTED, L.STARTING):
             return "Connect to the printer first."
-        return ""
+        return self.link.gate.unknown
 
     def _release(self, claim, leaving=True):
         with self._news:

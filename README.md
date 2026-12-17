@@ -4,6 +4,8 @@ A simple Mac app for an old Eaglemoss Vector 3 3D printer. It will open in its o
 
 **Status: early. The app window opens and works with a pretend printer only.** See `docs/backlog.html` for the plan.
 
+New to the printer? Read [the owner's guide](docs/guide.md): how it behaves, getting the bed ready, loading filament, common faults and switching off safely.
+
 - Uses [Printrun](https://github.com/kliment/Printrun) to talk to the printer.
 - Models are still sliced in PrusaSlicer.
 - The printer's power switch is the real emergency stop. No button in the app replaces it.

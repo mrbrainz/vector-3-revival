@@ -6,8 +6,8 @@ import pytest
 from printrun import gcoder
 
 from vector3 import link as L
-from vector3.fake_printer import FakePort
-from vector3.gate import Refused
+from vector3.fake_printer import M115, FakePort
+from vector3.gate import NOT_CHECKED, Refused
 
 
 @pytest.fixture
@@ -39,9 +39,92 @@ def test_connects_and_asks(port, link):
     assert port.connections == 1
 
 
-def test_connecting_sends_nothing(port, link):
-    assert "sent" not in [line.split()[1] for line in link.log_path.read_text().splitlines()]
-    assert port.printer.executed == []
+def test_connecting_only_asks_what_it_is(port, link):
+    said = [line.split(maxsplit=2)[1:] for line in link.log_path.read_text().splitlines()]
+    assert [words[1].strip() for words in said if words[0] == "sent"] == ["M115"]
+    assert said.index(["sent", "M115"]) > said.index(["received", "PrinterHeight: 120.00"])
+    assert port.printer.executed == ["M115"] and link.gate.unknown == ""
+
+
+# ---- is it a Vector 3? -------------------------------------------------------
+SAFE = ("M104 S0", "M140 S0", "M84", "M105")
+RISKY = ("M104 S190", "M140 S50", "M109 S190", "M190 S50", "G28", "G1 X5", "M106 S255")
+
+
+def stays_shut(port, link, why):
+    """Checked at the link and at the last step before the port."""
+    before = len(port.printer.executed)
+    for command in RISKY:
+        with pytest.raises(Refused, match=why):
+            link.ask(command)
+        link._core._send(command)
+    with pytest.raises(Refused, match=why):
+        link.begin_print()
+        link.print_line("G28")
+    link.end_print()
+    for command in SAFE:
+        link.ask(command)
+    ran = [line.split("*")[0].split(" ", 1)[1] if line.startswith("N") else line
+           for line in port.printer.executed[before:]]
+    assert set(ran) <= {*SAFE, "M110 N-1"} and set(SAFE) <= set(ran)
+    assert port.printer.nozzle.target == 0 and port.printer.bed.target == 0
+
+
+@pytest.mark.parametrize("change, why", [
+    (dict(about=M115.replace("rp3d.com F", "Marlin F")), 'calls itself "Marlin"'),
+    (dict(about=M115.replace("TYPE:rp3d", "TYPE:Mendel")), "not answer like a Vector 3"),
+    (dict(about=M115.replace("COUNT:1", "COUNT:2")), "not answer like a Vector 3"),
+    (dict(about=""), "not answer like a Vector 3"),
+    (dict(about="FIRMWARE_NAME:"), "not answer like a Vector 3"),
+    (dict(about="FIRMWARE_NAME:rp3d.com"), "not answer like a Vector 3"),
+    (dict(height=""), "not answer like a Vector 3"),
+    (dict(height="PrinterHeight: nan"), "not answer like a Vector 3"),
+    (dict(height="PrinterHeight: 130.00"), "set up for a height of 130 mm"),
+])
+def test_an_unknown_device_gets_no_heat_and_no_movement(tmp_path, change, why):
+    with FakePort(speed=50) as port, \
+            L.PrinterLink(log_dir=tmp_path, start_timeout=5, quiet=0.1) as link:
+        for name, value in change.items():
+            setattr(port.printer, name, value)
+        link.banner_wait = 0.5
+        link.gate.choose_material("PLA")
+        link.before_heating = lambda: None
+        link.connect(port.path)
+        stays_shut(port, link, why)
+
+
+def test_no_answer_keeps_it_shut_until_there_is_one(tmp_path):
+    with FakePort(speed=50) as port, \
+            L.PrinterLink(log_dir=tmp_path, start_timeout=5, quiet=0.1) as link:
+        port.printer.hood_up()
+        link.gate.choose_material("PLA")
+        link.before_heating = lambda: None
+        link.connect(port.path)
+        assert link.state == L.NOT_ANSWERING and link.gate.unknown == NOT_CHECKED
+        with pytest.raises(L.NotAnswering):
+            link.ask("M104 S190")
+        port.printer.close_hood()
+        wait_for(lambda: link.state == L.READY)
+        stays_shut(port, link, "does not know yet")     # the late answer alone is not enough
+        link.identify()
+        assert link.gate.unknown == ""
+        link.ask("M104 S190")
+
+
+def test_every_connection_is_checked_afresh(port, link):
+    link.disconnect()
+    time.sleep(0.25)                    # let the port really close, as the app does
+    port.printer.about = "FIRMWARE_NAME:Marlin"
+    link.connect(port.path)
+    stays_shut(port, link, "Marlin")
+
+
+def test_a_loose_sensor_does_not_hide_what_it_is(tmp_path):
+    with FakePort(speed=50) as port, \
+            L.PrinterLink(log_dir=tmp_path, start_timeout=5, quiet=0.1) as link:
+        port.printer.unplug_nozzle()
+        link.connect(port.path)
+        assert link.gate.unknown == "" and link.state == L.READY
 
 
 def test_nothing_is_sent_while_the_board_starts(tmp_path):

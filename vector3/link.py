@@ -5,6 +5,8 @@ writing; this adds what the Vector 3 needs on top:
 
 - Waits for the board to restart after connecting, which takes 11-15 s. Sends
   nothing until then: that would hold the board up.
+- Then asks what it is (M115). Until it has answered like a known Vector 3, the
+  safety gate lets nothing heat or move.
 - Sends one command at a time and waits for its reply. Left alone, printcore
   sends everything at once when it is not printing.
 - If a reply never comes (usually the hood is up), sends nothing more until it
@@ -39,7 +41,8 @@ READY = "ready"
 NOT_ANSWERING = "not answering"
 
 # One plain command. Comments and colons are refused because the published
-# firmware misreads them (see the B04 note in the backlog).
+# firmware misreads them: a colon ends a command, and after a line that is only a
+# comment it ignores everything until it is reset.
 COMMAND = re.compile(r"[GMT]\d[^\r\n;:]*")
 RESEND = re.compile(r"Resend:\s*(\d+)")
 NO_NUMBER = "No Line Number"    # damage hid the line number; no "ok" follows this one
@@ -113,7 +116,8 @@ class _GatedCore(printcore):
         """Wait for `start` in silence.
 
         printcore would send M105 every 4 s. Anything sent while the board is
-        starting holds it up: 11 to over 25 s, against a steady 11 to 15 s.
+        starting holds it up. On one printer that made it 11 to over 25 s, against a
+        steady 11 to 15 s.
         """
         while not self.online and self._listen_can_continue():
             line = self._readline()
@@ -152,6 +156,7 @@ class PrinterLink:
         # watchdog is running.
         self.before_heating = None
         self.restarts = 0           # times the board restarted by itself
+        self.openings = 0           # times the port was opened, which restarts it too
         self.last_command_at = time.monotonic()     # temperature checks not counted
         self.log_dir = pathlib.Path(log_dir)
         self.start_timeout = start_timeout
@@ -169,6 +174,7 @@ class PrinterLink:
         self._started = False
         self._started_at = 0.0
         self._banner_over = False
+        self._height = ""           # the last line of the banner: "PrinterHeight: ..."
         self._lost = None
         self._last_line_at = 0.0
         self._temp_reads = 0
@@ -177,8 +183,13 @@ class PrinterLink:
         self._print_reading = None  # the newest one, until the watchdog takes it
 
     # ---- connecting ------------------------------------------------------
-    def connect(self, port):
-        """Open the port and wait until the printer is ready for commands."""
+    def connect(self, port, identify=True):
+        """Open the port and wait until the printer is ready for commands.
+
+        Then ask what it is, unless identify is False because something is more
+        urgent. If there is no answer, it connects but the gate stays shut: call
+        identify() until it has one.
+        """
         with self._turn:
             if self._core is not None:
                 raise CannotConnect("Already connected.")
@@ -187,13 +198,15 @@ class PrinterLink:
             with self._news:
                 self._request, self._lost = None, None
                 self._started, self._temp_reads = False, 0
-                self._banner_over = False
+                self._banner_over, self._height = False, ""
             self.gate.reset()
+            self.gate.distrust()
             core = _GatedCore(self.gate, self._vet, self._was_refused)
             core.recvcb = self._received
             core.sendcb = lambda command, _: self._record("sent", command)
             core.errorcb = self._core_error
             self._core = core
+            self.openings += 1
             self._set_state(STARTING)
             core.connect(port, BAUD)
             if core.printer is None:
@@ -201,10 +214,32 @@ class PrinterLink:
                 raise CannotConnect(f"Could not open {port}. Is the USB cable plugged in?")
             try:
                 self._wait_for_start()
+                if identify:
+                    try:
+                        self.identify()
+                    except (NotAnswering, PrinterRestarted):
+                        pass                # usually the hood is up
             except LinkError:
                 self.disconnect()
                 raise
-            self._set_state(READY)
+            with self._news:
+                if self.state == STARTING:
+                    self._set_state(READY)
+
+    def identify(self, timeout=3.0, patience=None):
+        """Ask the printer what it is and let the gate decide: see gate.unknown."""
+        # Keeps the turn until the gate knows, so that the answer cannot be taken for
+        # that of something connected just afterwards.
+        if not self._turn.acquire(timeout=-1 if patience is None else patience):
+            raise Busy("The printer is still busy with another command.")
+        try:
+            try:
+                reply = self.ask("M115", timeout)
+            except PrinterFault as fault:   # added to the reply, such as for a loose sensor
+                reply = fault.lines
+            self.gate.meet(self._height, reply)
+        finally:
+            self._turn.release()
 
     def _wait_for_start(self):
         deadline = time.monotonic() + self.start_timeout
@@ -355,7 +390,8 @@ class PrinterLink:
         if not found:
             raise LinkError(f"Could not understand the temperatures: {lines}")
         self._temp_reads += 1
-        # The first two bed readings after a restart are always wrong, often a third too.
+        # The first two bed readings after a restart were always wrong on one printer,
+        # often a third too.
         bed = int(found.group(2))
         if self._temp_reads <= 2 or bed < 5 and self.settling and not self.gate.state.heating:
             bed = None
@@ -427,6 +463,8 @@ class PrinterLink:
         self._record("received", line)
         with self._news:
             self._last_line_at = time.monotonic()
+            if line.startswith("PrinterHeight"):
+                self._height = line
             if line == "start":
                 restarted = self._started
                 self._started, self._started_at = True, self._last_line_at

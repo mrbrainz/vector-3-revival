@@ -1,11 +1,10 @@
-"""Where the measured bed height is kept. Only ever on temporary copies."""
+"""Where the measured bed height is kept. Only ever in a temporary folder."""
 import os
-import shutil
 from pathlib import Path
 
 import pytest
 
-from vector3 import bed_height
+from vector3 import bed_height, ports
 from vector3.filecheck import check_file
 from vector3.gate import Gate, Limits, Refused
 
@@ -13,23 +12,23 @@ ROOT = Path(__file__).resolve().parents[1]
 CUBE = ROOT / "tests" / "fixtures" / "cube_first_print.gcode"
 
 
+PRINTER = ports.Device("/dev/cu.usbserial-TEST1", "TEST1", 0x0403, 0x6001, "FT232R USB UART")
+
+
 @pytest.fixture
-def files(tmp_path, monkeypatch):
-    profile = tmp_path / "printer" / "profile.ini"
-    profile.parent.mkdir()
-    shutil.copy(bed_height.PROFILE, profile)      # conftest.py made it: the usual height
-    monkeypatch.setattr(bed_height, "HEIGHT_FILE", tmp_path / "settings" / "measured_height.toml")
-    monkeypatch.setattr(bed_height, "PRACTICE", tmp_path / "settings" / "practice")
-    monkeypatch.setattr(bed_height, "PROFILE", profile)
-    return profile
+def files():
+    """A printer has been chosen and nothing measured yet. Returns where the profile goes."""
+    ports.remember(PRINTER)
+    return bed_height.PROFILE
 
 
 def test_tests_never_see_the_real_settings():
-    assert "vector3-test-settings-" in str(bed_height.HEIGHT_FILE)
+    assert "vector3-test-settings-" in str(bed_height.height_file())
     assert Limits().z_bottom == Limits().usual_z_bottom
 
 
 def test_gate_file_check_and_profile_all_agree(files):
+    bed_height.save(133.98, 134.1)
     before = files.read_text()
     bed_height.save(133.95, 134.1)
     assert Limits().z_bottom == Gate().limits.z_bottom == bed_height.in_profile() == 133.95
@@ -47,6 +46,18 @@ def test_gate_file_check_and_profile_all_agree(files):
     assert not any("bed height" in str(w) for w in check_file(fresh, "PLA").warnings)
 
 
+def test_the_limits_know_whether_it_was_measured(files):
+    limits = Limits()
+    assert not limits.measured
+    bed_height.save(limits.usual_z_bottom, limits.usual_z_bottom)       # exactly the usual one counts too
+    bed_height.use(limits)
+    assert limits.measured and Limits().measured
+    bed_height.height_file().write_text("rubbish")
+    with pytest.raises(bed_height.HeightProblem):
+        bed_height.use(limits)
+    assert not limits.measured
+
+
 def test_a_lower_limit_for_the_gate_is_used_at_once(files):
     bed_height.save(133.9, 134.1)
     gate = Gate()
@@ -58,27 +69,31 @@ def test_a_lower_limit_for_the_gate_is_used_at_once(files):
 
 @pytest.mark.parametrize("height", [135.2, 129.0, 0, -134.1, float("nan"), float("inf"), "134.1", None, True])
 def test_unlikely_heights_are_refused(files, height):
-    before = files.read_text()
     with pytest.raises(bed_height.HeightProblem):
         bed_height.save(height, 134.1)
-    assert files.read_text() == before and not bed_height.HEIGHT_FILE.exists()
+    assert not files.exists() and not bed_height.height_file().exists()
 
 
 @pytest.mark.parametrize("text", ["", "z_bottom = 140", "z_bottom = nan", "rubbish", "z_bottom = '134'"])
 def test_a_damaged_height_file_is_never_guessed_around(files, text):
-    bed_height.HEIGHT_FILE.parent.mkdir()
-    bed_height.HEIGHT_FILE.write_text(text)
+    bed_height.HEIGHTS.mkdir()
+    bed_height.height_file().write_text(text)
     with pytest.raises(bed_height.HeightProblem, match="paper test again"):
         Limits()
 
 
-@pytest.mark.parametrize("bad", ["", "start_gcode = G28\\nG1 Z5\n",
-                                 "start_gcode = G28\\nG92 Z134.1\\nG1\nstart_gcode = G28\\nG92 Z1\\nG1\n"])
-def test_nothing_is_saved_if_the_profile_is_not_understood(files, bad):
-    files.write_text(bad)
+HOLE = f"G92 Z{bed_height.UNFILLED}"
+
+
+@pytest.mark.parametrize("bad", ["", "start_gcode = G28\\nG1 Z5\n", "start_gcode = G28\\nG92 Z134.1\\nG1\n",
+                                 f"start_gcode = G28\\n{HOLE}\\nG1\nstart_gcode = G28\\n{HOLE}\\nG1\n"])
+def test_nothing_is_saved_if_the_template_is_not_understood(files, bad, tmp_path, monkeypatch):
+    monkeypatch.setattr(bed_height, "TEMPLATE", tmp_path / "template.ini")
+    bed_height.TEMPLATE.write_text(bad)
     with pytest.raises(bed_height.HeightProblem):
         bed_height.save(134.0, 134.1)
-    assert files.read_text() == bad and not bed_height.HEIGHT_FILE.exists()
+    assert bed_height.TEMPLATE.read_text() == bad and not files.exists()
+    assert not bed_height.height_file().exists()
     assert bed_height.in_profile() is None
 
 
@@ -99,15 +114,16 @@ def test_dying_part_way_leaves_whole_files(files, monkeypatch, dies_at):
         bed_height.save(133.8, 134.1)
     assert files.read_text() == old         # whole, and noticeably different
     assert Limits().z_bottom == (134.0 if dies_at == 1 else 133.8)
-    assert [f.name for f in files.parent.iterdir()] == ["profile.ini"]
+    assert not [f for f in bed_height.SETTINGS.rglob(".*")]
+    bed_height.refresh_profile(134.1)       # as the app does when it opens
+    assert bed_height.in_profile() == Limits().z_bottom
 
 
 def test_practice_changes_nothing_real(files):
-    before = files.read_text()
     bed_height.save_practice(133.9, 134.1)
-    assert files.read_text() == before and Limits().z_bottom == 134.1
+    assert not files.exists() and not bed_height.is_measured() and Limits().z_bottom == 134.1
     assert "133.90" in (bed_height.PRACTICE / "measured_height.toml").read_text()
-    assert bed_height.in_profile(bed_height.PRACTICE / "profile.ini") == 133.9
+    assert bed_height.in_profile(bed_height.PRACTICE / files.name) == 133.9
 
 
 def test_saving_again_replaces_the_earlier_height(files):
@@ -144,14 +160,14 @@ def test_fine_tuning_stays_near_the_paper_test(files):
 
 def test_a_height_saved_before_fine_tuning_existed(files):
     bed_height.save(133.56, 134.1)
-    bed_height.HEIGHT_FILE.write_text("z_bottom = 133.56\nmeasured = 2026-12-16\n")
+    bed_height.height_file().write_text("z_bottom = 133.56\nmeasured = 2026-12-16\n")
     bed_height.nudge(0.1, 134.1)
     assert bed_height.raised(134.1) == 0.1
-    assert "measured = 2026-12-16" in bed_height.HEIGHT_FILE.read_text()
+    assert "measured = 2026-12-16" in bed_height.height_file().read_text()
 
 
 def test_no_fine_tuning_without_a_paper_test(files):
     assert bed_height.raised(134.1) is None
     with pytest.raises(bed_height.HeightProblem, match="paper test first"):
         bed_height.nudge(0.1, 134.1)
-    assert not bed_height.HEIGHT_FILE.exists() and bed_height.in_profile() == 134.1
+    assert not bed_height.height_file().exists() and not files.exists()

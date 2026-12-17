@@ -6,6 +6,8 @@ Supervisor is what the app uses to work with the printer. It owns the link and:
 - gives one stop() that works whatever the printer is doing
 - runs a separate guard program (guard.py) that turns the heaters off if this
   app crashes or freezes
+- turns no heater of a real printer on before Stop has been proven on it (proof.py),
+  except for the short Stop test itself: begin_trial()
 
 How stop() works. While the printer homes or waits for heat it reads nothing,
 so "heater off" would sit in a queue. If it does not confirm within about two
@@ -39,7 +41,8 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
-from .gate import Gate, Refused
+from . import proof
+from .gate import NOT_CHECKED, Gate, Refused
 from .link import DISCONNECTED, CannotConnect, LinkError, PrinterFault, PrinterLink
 
 GUARD = Path(__file__).with_name("guard.py")
@@ -67,9 +70,9 @@ def too_warm(nozzle):
     """Why the nozzle cannot be heated again yet, or "".
 
     While the heat is off, the printer's own control winds itself down. Switched
-    on again above about 110 C it gives little or no heat at first: on 2026-12-16
+    on again above about 110 C it gives little or no heat at first: on one printer
     the reading fell from 177 to 160 C and took 40 s to turn, which looks just like
-    a broken heater. Below that it starts at full power.
+    a broken heater. Below that it starts at full power. The published firmware fits this.
     """
     if nozzle is None or nozzle < REHEAT_BELOW:
         return ""
@@ -130,7 +133,7 @@ class HeaterWatch:
     def _check_after_off(self, now, reading):
         """Just switched off: heat on its way to the sensor may still raise the reading.
 
-        The real nozzle rose 32 C in 23 s after a Stop at 52 C. A heater
+        One printer's nozzle rose 32 C in 23 s after a Stop at 52 C. A heater
         that is stuck on looks the same at first, but does not stop climbing.
         """
         rules, since = self.after_off, now - self.off_at
@@ -156,8 +159,10 @@ class Supervisor:
       "stopping", reason               Stop has begun
       "stopped", Stopped               Stop has finished
       "restarted", text                the printer restarted by itself
+      "identified", text               it answered late what it is: gate.unknown
     `clock`, `poll` and `guard_args` exist so tests can run fast.
     """
+    guard_patience = 45.0               # seconds prove_guard() gives it: longer than one try
 
     def __init__(self, port, link=None, on_event=None, poll=1.0,
                  clock=time.monotonic, guard_args=()):
@@ -192,6 +197,7 @@ class Supervisor:
         self._quit = threading.Event()
         self._thread = None
         self._heard_at = self._busy_until = 0.0
+        self._trial_until = None    # the Stop test may heat until then
 
     # ---- starting and finishing ------------------------------------------
     def connect(self):
@@ -237,6 +243,7 @@ class Supervisor:
             # The board has just started, so the heaters are off.
             self._heard_at = self.clock()
             self.danger = self._maybe_hot = self._still_heating = False
+            self.end_trial()
             self._restarts_seen = self.link.restarts
             for watch in self._watches:
                 watch.target = None         # judge afresh, not by the last session
@@ -348,6 +355,70 @@ class Supervisor:
         """
         self._busy_until = self.clock() + seconds
 
+    # ---- the Stop test ---------------------------------------------------
+    def begin_trial(self, seconds, nozzle, bed):
+        """Allow a little heat for the Stop test, before Stop has been proven.
+
+        No hotter than this, and the watchdog stops everything after so many seconds.
+        Always followed by end_trial(), once the heat is off.
+        """
+        if self.gate.stopped or self._maybe_hot or self.gate.state.heating:
+            raise Refused("A heater is on, or the printer is stopped.")
+        self._busy_until = 0.0              # an earlier long move excuses no silence now
+        self.gate.trial = {"nozzle": nozzle, "bed": bed}
+        self._trial_until = self.clock() + seconds
+
+    def end_trial(self):
+        self._trial_until = self.gate.trial = None
+
+    def prove_guard(self, quiet):
+        """Go silent with the heat on, as if this app had died, and let the guard do its job.
+
+        When a program dies, the Mac closes its port and its end of the pipe to the guard.
+        This does just those two things, in that order. The guard cannot tell the
+        difference, and from here on does what it does after a crash.
+
+        Then the port is left alone until `quiet` seconds after that. Opening it restarts
+        the printer too, so only a nozzle that had been cooling for a while by then shows
+        that the guard did it. Raises LinkError if the guard fails, after a Stop.
+
+        The app dying, freezing or closing at any point here changes nothing: the guard is
+        already at work. Stop waits for the guard, at most guard_patience seconds.
+        """
+        with self._stopping:
+            guard = self._guard
+            if self.gate.stopped or not self._open or not self._maybe_hot \
+                    or not self.gate.state.heating or guard is None or guard.poll() is not None:
+                raise Refused("There is nothing for the crash guard to do.")
+            self._stops += 1                # a check the watchdog has begun no longer counts
+            began = self.clock()
+            self.link.disconnect()
+            with self._guard_lock:
+                try:
+                    guard.stdin.close()
+                except OSError:
+                    pass                    # it died just now: the wait below shows it
+            try:
+                done = guard.wait(self.guard_patience) == 0
+            except subprocess.TimeoutExpired:
+                guard.kill()                # it had its chance. A new one takes its place
+                guard.wait()
+                done = False
+            if done:
+                self._maybe_hot = False
+            with self._guard_lock:
+                self._forget_guard()
+            self._beat()                    # starts a new guard
+            if not done:
+                self._stop("The crash guard did not turn the heat off.")
+                raise LinkError("The crash guard did not turn the heat off.")
+            while self.clock() - began < quiet:
+                if self.gate.stopped or self._quit.wait(0.02):
+                    break                   # Stop, or the app is closing: do not keep it waiting
+            if not self._restart_board():
+                raise LinkError("The crash guard has finished, but the app could not connect to the "
+                                "printer again.")
+
     def _ask_off(self):
         if self.link.state == DISCONNECTED:
             return False
@@ -369,7 +440,7 @@ class Supervisor:
             self.link.disconnect()
             time.sleep(0.25)                # let the port really close
             try:
-                self.link.connect(self._port)
+                self.link.connect(self._port, identify=False)
             except LinkError:
                 self._beat()
                 continue
@@ -379,6 +450,8 @@ class Supervisor:
                     self.link.ask(command, timeout=1.0)
                 except LinkError:
                     break                   # hood up: no reply, but still restarted
+            else:
+                self._identify(timeout=1.0)
             self._heard_at = self.clock()
             return True
         return False
@@ -401,10 +474,12 @@ class Supervisor:
             if self.danger:
                 self.stop("Still trying to turn the heaters off.")
                 continue
+            stops = self._stops
             if self._stopping.locked():
                 continue
             self._keep_mac_awake(self._maybe_hot)
-            stops = self._stops
+            if self.gate.unknown == NOT_CHECKED:    # the hood was up, for instance
+                self._identify(timeout=2.0, patience=0.0)
             if self._maybe_hot and not self.gate.state.heating:
                 self._confirm_off()
             problem = self._problem(self.gate.state.heating or self._maybe_hot)
@@ -415,6 +490,14 @@ class Supervisor:
                 # printer itself that no command can fix.
                 self._still_heating = True
             self.stop(problem)
+
+    def _identify(self, **options):
+        """Until this works, the gate refuses all heat and movement."""
+        try:
+            self.link.identify(**options)
+        except (LinkError, Refused):
+            return                          # the watchdog asks again
+        self.on_event("identified", self.gate.unknown)
 
     def _report_temperatures(self):
         """Only to show and log them. False if the printer has gone."""
@@ -483,6 +566,9 @@ class Supervisor:
             if problem and (heating or reading >= 5):
                 return problem
         if heating:
+            until = self._trial_until
+            if until is not None and now > until:
+                return "The heat was on for too long during the Stop test."
             guard = self._guard
             if guard is None or guard.poll() is not None:
                 return "The crash guard stopped running."
@@ -593,6 +679,13 @@ class Supervisor:
         """The guard must know about heat BEFORE the printer does."""
         if self._thread is None or not self._thread.is_alive() or self._quit.is_set():
             raise Refused("The heater watchdog is not running.")
+        until = self._trial_until
+        if until is None:
+            why_not = proof.why_not_heat(self._port, self.gate.limits)
+            if why_not:
+                raise Refused(why_not)
+        elif self.clock() > until:
+            raise Refused("The time for heating in the Stop test is over.")
         with self._guard_lock:
             if not self._tell_guard("hot"):
                 raise Refused("The crash guard is not running, so heating is not allowed.")

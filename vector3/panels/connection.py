@@ -1,20 +1,25 @@
 """What the printer is doing, and the buttons that connect to one.
 
-Nothing connects by itself: only a click on one of the two buttons does.
+Nothing connects by itself: only a click on one of the two buttons does. The person
+says once which USB device is their printer. Choosing it does not connect either.
 """
 import threading
 import time
 
-from PySide6.QtCore import QTimer, Signal
-from PySide6.QtWidgets import (QGridLayout, QGroupBox, QLabel, QPushButton, QVBoxLayout,
-                               QWidget)
+from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtWidgets import (QComboBox, QGridLayout, QGroupBox, QHBoxLayout, QLabel,
+                               QPushButton, QSizePolicy, QVBoxLayout, QWidget)
 
 from .. import link as L
-from .. import ports, style
+from .. import bed_height, ports, style
 from ..fake_printer import FakePort
+from ..gate import NOT_CHECKED
 
 LOWEST_REAL = 5         # the printer says 0 when a temperature sensor is unplugged
 LOOK_EVERY = 4000       # ms between looks for the real printer
+WHICH = ("Which of these is your Vector 3? If you are not sure, and nothing is printing, pull out "
+         "the printer's USB cable: the one that goes from this list is the printer. Then put the "
+         "cable back.")
 SWITCHED_OFF = "The real printer is switched off in this copy of the app."
 
 
@@ -38,6 +43,8 @@ class ConnectionPanel(QGroupBox):
         self._real = False              # which one is connected, or was last
         self._found = None
         self._looking = None
+        self._listed = ()               # the devices in the list now
+        self._choose_again = False      # asked for, though one is already chosen
 
         self.heading = label("heading")
         self.detail = label()
@@ -59,10 +66,18 @@ class ConnectionPanel(QGroupBox):
                                                (self.real_button, self.real_detail))):
             grid.addWidget(button, row, 0)
             grid.addWidget(words, row, 1)
+        self.change_button = QPushButton("Choose a different printer")
+        self.change_button.clicked.connect(self._show_list)
+        grid.addWidget(self.change_button, 2, 1, Qt.AlignmentFlag.AlignLeft)
+        self.chooser = self._make_chooser()
+        grid.addWidget(self.chooser, 3, 0, 1, 2)
+        self.disconnect_button = QPushButton("Disconnect")
+        self.disconnect_button.clicked.connect(lambda: worker.disconnect_printer())
 
         layout = QVBoxLayout(self)
         for widget in (self.heading, self.detail, self.position, self.which, self.choices):
             layout.addWidget(widget)
+        layout.addWidget(self.disconnect_button, 0, Qt.AlignmentFlag.AlignLeft)
 
         worker.state_changed.connect(self._show_state)
         worker.busy_changed.connect(self._show_doing)
@@ -78,6 +93,27 @@ class ConnectionPanel(QGroupBox):
         self._look_timer.start()
         self._refresh()
         self.look_for_printer()
+
+    def _make_chooser(self):
+        words = label()
+        words.setText(WHICH)
+        self.devices = QComboBox(placeholderText="Choose one")
+        self.devices.setSizeAdjustPolicy(
+            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.devices.setMinimumContentsLength(16)
+        self.devices.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.devices.currentIndexChanged.connect(self._refresh)
+        self.choose_button = QPushButton("This is my printer")
+        self.choose_button.clicked.connect(self.choose)
+        made = QWidget()
+        column = QVBoxLayout(made)
+        column.setContentsMargins(0, 6, 0, 0)
+        column.addWidget(words)
+        row = QHBoxLayout()
+        row.addWidget(self.devices, 1)
+        row.addWidget(self.choose_button)
+        column.addLayout(row)
+        return made
 
     # ---- connecting, only ever from a click ------------------------------
     def start(self):
@@ -101,9 +137,44 @@ class ConnectionPanel(QGroupBox):
             self.port.close()
             self.port = None
 
+    # ---- choosing the real printer (never opens it) -----------------------
+    def _show_list(self):
+        self._choose_again = True
+        self._refresh()
+
+    def choose(self):
+        """Remember the one picked in the list."""
+        device = self.devices.currentData()
+        if device is None:
+            return
+        try:
+            ports.remember(device, self._listed)
+        except OSError as problem:
+            self._failure = f"Your choice could not be saved ({problem})."
+            self._refresh()
+            return
+        self._choose_again, self._failure, self._found = False, "", None
+        self._worker.use_chosen_height()
+        self._refresh()
+        self.look_for_printer(at_once=True)
+
+    def _fill_list(self, devices):
+        """Keeps what is picked, as this happens every few seconds."""
+        if devices == self._listed:
+            return
+        picked, self._listed = self.devices.currentData(), devices
+        self.devices.blockSignals(True)
+        self.devices.clear()
+        for device in devices:
+            self.devices.addItem(device.label, device)
+        self.devices.setCurrentIndex(devices.index(picked) if picked in devices else -1)
+        self.devices.blockSignals(False)
+
     # ---- looking for the real printer (never opens it) --------------------
-    def look_for_printer(self):
-        if self._state != L.DISCONNECTED or (self._looking and self._looking.is_alive()):
+    def look_for_printer(self, at_once=False):
+        if self._state != L.DISCONNECTED:
+            return
+        if self._looking and self._looking.is_alive() and not at_once:
             return
 
         def work():
@@ -111,6 +182,8 @@ class ConnectionPanel(QGroupBox):
                 found = self._look()
             except Exception:           # a failed look must not matter
                 found = ports.Found()
+            if self._looking is not threading.current_thread():
+                return                  # it began before another printer was chosen
             try:
                 self._looked.emit(found)
             except RuntimeError:
@@ -120,11 +193,21 @@ class ConnectionPanel(QGroupBox):
 
     def _show_found(self, found):
         self._found = found
+        self._fill_list(found.devices)
         self._refresh()
 
     def _real_words(self):
         if self._found is None:
             return "Looking for it..."
+        if self._found.port is None and self._found.devices:
+            if not self._found.chosen:
+                measured = (" The bed height you measured earlier will be kept for the printer you "
+                            "choose, so choose the one you measured it on."
+                            if bed_height.OLD_HEIGHT.exists() else "")
+                return f"Choose your printer below. You only do this once.{measured}"
+            return ("Your printer was not found. Check the USB cable, and that the printer is "
+                    "switched on. If one of the devices below is the printer you want to use now, "
+                    "choose it.")
         if self._found.port is None:
             return "Not found. Check the USB cable, and that the printer is switched on."
         if self._found.used_by:
@@ -172,11 +255,12 @@ class ConnectionPanel(QGroupBox):
         if self._state == L.DISCONNECTED:
             if self._failure:
                 return "Could not connect", self._failure
-            return "Not connected", "Choose a printer below."
+            # The Stop test lets go of the printer for a moment.
+            return "Not connected", f"{self._doing}..." if self._doing else "Choose a printer below."
         if self._state == L.STARTING:
             seconds = int(time.monotonic() - self._started_at)
-            return ("Starting up", "The printer restarts each time the app connects. This takes "
-                    f"11 to 15 seconds: {seconds} so far.")
+            return ("Starting up", "The printer restarts each time the app connects. This usually "
+                    f"takes 11 to 15 seconds: {seconds} so far.")
         if self._state == L.NOT_ANSWERING:
             return ("Not answering", "First check the hood is fully down: the printer ignores "
                     "everything while it is up. Then check that it is switched on and the USB "
@@ -187,6 +271,10 @@ class ConnectionPanel(QGroupBox):
                 return ("Something is wrong", f"The printer cannot read the {name} temperature. "
                         "The sensor may be unplugged. Switch the printer off at its power "
                         "switch before touching it.")
+        unknown = self._worker.link.gate.unknown
+        if unknown:
+            return ("Checking the printer" if unknown == NOT_CHECKED else
+                    "The app does not know this printer"), unknown
         if self._worker.link.gate.stopped:
             return "Stopped", "Nothing is sent to the printer until you press Carry on."
         return "Connected", f"{self._doing}..." if self._doing else "Ready."
@@ -211,6 +299,14 @@ class ConnectionPanel(QGroupBox):
         allowed, found = ports.REAL_PRINTER_ALLOWED, self._found
         self.real_button.setEnabled(bool(
             allowed and found and found.port and not found.used_by and not found.unsure))
+        can_choose = bool(allowed and found and found.devices)
+        picking = can_choose and (found.port is None or self._choose_again)
+        self.chooser.setVisible(picking)
+        self.change_button.setVisible(can_choose and not picking)
+        self.choose_button.setEnabled(self.devices.currentIndex() >= 0)
+        self.disconnect_button.setVisible(
+            self._state in (L.READY, L.NOT_ANSWERING) and bool(self._worker.link.gate.unknown))
+        self.disconnect_button.setEnabled(not self._doing)
         words = self._real_words()
         self.real_detail.setText(words if allowed else
                                  f"{SWITCHED_OFF}\n{words.replace(' Connecting restarts the printer.', '')}")
