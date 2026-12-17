@@ -160,11 +160,11 @@ class PrintingPanel(QGroupBox):
             done.add_done_callback(lambda future: self._send(self._checked, future, (path, stamp)))
         self._refresh()
 
-    @staticmethod
-    def _stamp_of(path):
+    def _stamp_of(self, path):
+        """What the check depended on: the file, and the bed height at the time."""
         try:
             found = os.stat(path)
-            return found.st_mtime_ns, found.st_size, found.st_ino
+            return found.st_mtime_ns, found.st_size, found.st_ino, self._worker.limits.z_bottom
         except OSError:
             return None
 
@@ -196,7 +196,7 @@ class PrintingPanel(QGroupBox):
             return
         if self._stamp_of(self._path) != self._stamp:
             self.load(self._path)
-            self.why_not.setText("The file has changed since it was checked, so it is being "
+            self.why_not.setText("The file or the bed height has changed since the check, so it is being "
                                  "checked again. Look it over, then press Print.")
             return
         claim = self._worker.claim("The print")

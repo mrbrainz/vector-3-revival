@@ -29,6 +29,11 @@ PROFILE = Path(__file__).resolve().parents[1] / "printer" / "vector3_prusaslicer
 # would let the bed be pushed into the nozzle, so there is little room upwards.
 MOST_ABOVE, MOST_BELOW = 1.0, 5.0
 
+# Fine-tuning after a print, in mm from the last paper test. At the paper test's
+# zero the nozzle is only about 0.1 mm clear of the bed, so it may go no closer
+# than that. A HIGHER nozzle is a SMALLER bed height.
+STEP, MOST_HIGHER, MOST_LOWER = 0.1, 0.5, 0.1
+
 # In the profile the whole start code is one line, with \n written out.
 G92 = re.compile(r"(?m)^(start_gcode = .*?\\nG92 Z)([\d.]+)((?:(?!\\n).)*)")
 
@@ -67,12 +72,41 @@ def in_profile(path=None):
 
 
 def save(height, usual):
-    """Save in both places. If the app dies between them, the profile is the old
-    one: the gate is already right, and the app offers to finish the job."""
+    """Save a paper test in both places. If the app dies between them, the profile is
+    the old one: the gate is already right, and the app offers to finish the job."""
     height = check(height, usual)
     profile = _changed_profile(PROFILE, height)     # first, in case it cannot be done
     _write(HEIGHT_FILE, _height_text(height))
     _write(PROFILE, profile)
+
+
+def raised(usual):
+    """How much higher than the last paper test the nozzle is set, in mm. Below zero
+    is lower. None if there has been no paper test."""
+    height = measured(usual)
+    try:
+        saved = tomllib.loads(HEIGHT_FILE.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return None
+    return round(check(saved.get("paper_test", height), usual) - height, 2)
+
+
+def nudge(by, usual):
+    """Set the nozzle `by` mm higher (below zero: lower) than now, in both places.
+    Returns the new bed height."""
+    now = raised(usual)
+    if now is None:
+        raise HeightProblem("Do the paper test first.")
+    new = round(now + by, 2)
+    if not -MOST_LOWER <= new <= MOST_HIGHER:
+        raise HeightProblem("That is too far from the paper test. Do the paper test again.")
+    paper = measured(usual) + now
+    height = check(round(paper - new, 2), usual)
+    profile = _changed_profile(PROFILE, height)
+    date = tomllib.loads(HEIGHT_FILE.read_text(encoding="utf-8")).get("measured")
+    _write(HEIGHT_FILE, _height_text(height, paper, date))
+    _write(PROFILE, profile)
+    return height
 
 
 def save_practice(height, usual):
@@ -87,9 +121,11 @@ def update_profile(height):
     _write(PROFILE, _changed_profile(PROFILE, height))
 
 
-def _height_text(height):
+def _height_text(height, paper=None, date=None):
     return ("# Measured with the paper test in the Vector 3 app. Used instead of z_bottom in "
-            f"limits.toml.\nz_bottom = {height:.2f}\nmeasured = {dt.date.today()}\n")
+            "limits.toml.\n# paper_test is what the test found; z_bottom includes any fine-tuning.\n"
+            f"z_bottom = {height:.2f}\npaper_test = {height if paper is None else paper:.2f}\n"
+            f"measured = {date or dt.date.today()}\n")
 
 
 def _changed_profile(path, height):
@@ -99,7 +135,7 @@ def _changed_profile(path, height):
         raise HeightProblem(f"The slicer profile could not be read ({problem}).") from problem
     if len(G92.findall(text)) != 1:
         raise HeightProblem(f"Could not find the bed height (G92 Z) in the start code of {path}.")
-    note = f" ; true bed height, from the paper test on {dt.date.today()}"
+    note = f" ; bed height, set in the Vector 3 app on {dt.date.today()}"
     return G92.sub(lambda found: f"{found[1]}{height:.2f}{note}", text)
 
 

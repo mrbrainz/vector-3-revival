@@ -114,3 +114,44 @@ def test_saving_again_replaces_the_earlier_height(files):
     for height in (133.9, 134.25, 134.0):
         bed_height.save(height, 134.1)
         assert Limits().z_bottom == bed_height.in_profile() == height
+
+
+# ---- fine-tuning after a print ---------------------------------------------
+def test_higher_is_a_smaller_height_everywhere(files):
+    bed_height.save(133.56, 134.1)
+    assert bed_height.raised(134.1) == 0
+    assert bed_height.nudge(0.1, 134.1) == 133.46
+    assert Limits().z_bottom == bed_height.in_profile() == 133.46
+    assert bed_height.raised(134.1) == 0.1
+    assert bed_height.nudge(-0.1, 134.1) == 133.56 and bed_height.raised(134.1) == 0
+
+
+def test_fine_tuning_stays_near_the_paper_test(files):
+    bed_height.save(133.56, 134.1)
+    for _ in range(5):
+        bed_height.nudge(0.1, 134.1)
+    with pytest.raises(bed_height.HeightProblem, match="paper test again"):
+        bed_height.nudge(0.1, 134.1)
+    assert Limits().z_bottom == bed_height.in_profile() == 133.06
+    for _ in range(6):
+        bed_height.nudge(-0.1, 134.1)
+    with pytest.raises(bed_height.HeightProblem, match="paper test again"):
+        bed_height.nudge(-0.1, 134.1)
+    assert Limits().z_bottom == bed_height.in_profile() == 133.66
+    bed_height.save(133.9, 134.1)               # a new paper test starts afresh
+    assert bed_height.raised(134.1) == 0
+
+
+def test_a_height_saved_before_fine_tuning_existed(files):
+    bed_height.save(133.56, 134.1)
+    bed_height.HEIGHT_FILE.write_text("z_bottom = 133.56\nmeasured = 2026-12-16\n")
+    bed_height.nudge(0.1, 134.1)
+    assert bed_height.raised(134.1) == 0.1
+    assert "measured = 2026-12-16" in bed_height.HEIGHT_FILE.read_text()
+
+
+def test_no_fine_tuning_without_a_paper_test(files):
+    assert bed_height.raised(134.1) is None
+    with pytest.raises(bed_height.HeightProblem, match="paper test first"):
+        bed_height.nudge(0.1, 134.1)
+    assert not bed_height.HEIGHT_FILE.exists() and bed_height.in_profile() == 134.1

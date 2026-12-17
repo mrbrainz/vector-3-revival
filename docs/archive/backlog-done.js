@@ -550,5 +550,21 @@ window.BACKLOG_ARCHIVE = [
   "description": "The owner saw some plastic around the nozzle after the first print. Find out from photos whether it is ooze on the tip, or a leak from the joint with the metal block or from above it. A leak can bury the heater and sensor wires, so settle this before the next print.",
   "done_when": "It is known to be ooze, or the joint is fixed and a print leaves it clean.",
   "note": "Photos after the first print show ordinary ooze on the tip only. The joint and the visible sides of the block are clean. The top of the block is partly hidden, so look again after the next few prints."
+ },
+ {
+  "id": "B35",
+  "order": 35,
+  "phase": "A5",
+  "size": "S",
+  "status": "Done",
+  "depends": [],
+  "read": [
+   "vector3/bed_height.py",
+   "vector3/panels/paper_test.py"
+  ],
+  "title": "Buttons to nudge the nozzle height",
+  "description": "Add \"Nozzle 0.1 mm higher\" and \"Nozzle 0.1 mm lower\". Today only the paper test can change the height, and the feel of the paper varies by 0.3-0.4 mm. Higher means a SMALLER bed height (133.56 to 133.46). Save it as the paper test does, show the old and new height, and limit how far it can go from the last paper test. Not while printing or hot.",
+  "done_when": "Each press changes the saved height and the profile by 0.1 mm the right way, the limit holds, and practice changes nothing real.",
+  "note": "Buttons under the paper test; they work without the printer too. Allowed from 0.5 mm higher to 0.1 mm lower than the last paper test, which clears the fine-tuning. Heaters must be off, but the nozzle may still be warm. A file already open is now checked again if the height changed. 638 tests pass; pretend printer only."
  }
 ];

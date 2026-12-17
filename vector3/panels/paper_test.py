@@ -7,7 +7,7 @@ from PySide6.QtWidgets import QGroupBox, QHBoxLayout, QLabel, QPushButton, QVBox
 from .. import bed_height, ports, style
 from .. import link as L
 from ..levelling import CORNERS, Levelling
-from ..paper_test import (DRAGS, LOOSE, POINTS, STUCK, UNEVEN, GiveUp, PaperTest, save)
+from ..paper_test import (DRAGS, LOOSE, POINTS, STUCK, UNEVEN, GiveUp, PaperTest, nudge, save)
 
 COOL = 50           # C: cool enough to have fingers near the nozzle
 OLD_FILES = ("Print files you sliced before this still hold the old height. Slice them again "
@@ -53,6 +53,7 @@ class BedMap(QWidget):
 
 class PaperTestPanel(QGroupBox):
     _ended = Signal(object, object)         # (run, what to do next), from the worker's thread
+    _nudged = Signal(object, float)         # the same, for fine-tuning: (its future, mm)
 
     def __init__(self, worker):
         super().__init__("Paper test")
@@ -64,6 +65,7 @@ class PaperTestPanel(QGroupBox):
         self._doing = ""                    # what the worker is doing, ours or not
         self._note = ""                     # shown on the start page
         self._saving = False                # that job is the saving one
+        self._nudging = False
         self._hood = False                  # the last answer did not get through
         self._reading = None
 
@@ -91,12 +93,28 @@ class PaperTestPanel(QGroupBox):
         row.addStretch(1)
         self.leave = self._button("End the test", self._leave)
         row.addWidget(self.leave)
+        self.tuning = QWidget()
+        self.tuned = QLabel(wordWrap=True)
+        step = f"{bed_height.STEP:g} mm"
+        self.higher = self._button(f"Nozzle {step} higher", lambda: self._nudge(bed_height.STEP))
+        self.lower = self._button(f"Nozzle {step} lower", lambda: self._nudge(-bed_height.STEP))
+        tune_row = QHBoxLayout()
+        tune_row.addWidget(self.higher)
+        tune_row.addWidget(self.lower)
+        tune_row.addStretch(1)
+        tune = QVBoxLayout(self.tuning)
+        tune.setContentsMargins(0, 12, 0, 0)
+        tune.addWidget(style.role(QLabel("Fine-tune after a print"), "subheading"))
+        tune.addWidget(self.tuned)
+        tune.addLayout(tune_row)
         layout = QVBoxLayout(self)
         layout.addLayout(top)
         layout.addLayout(row)
+        layout.addWidget(self.tuning)
 
         # Queued, so that nothing here runs inside the worker's own locks.
         self._ended.connect(self._job_ended, Qt.ConnectionType.QueuedConnection)
+        self._nudged.connect(self._show_nudged, Qt.ConnectionType.QueuedConnection)
         worker.busy_changed.connect(self._show_busy)
         worker.reading.connect(self._show_reading)
         worker.claimed.connect(self._show)
@@ -234,6 +252,77 @@ class PaperTestPanel(QGroupBox):
             self._note = f"The slicer profile could not be changed: {problem}"
         self._show()
 
+    @property
+    def _pretending(self):
+        worker = self._worker
+        return worker.link.state != L.DISCONNECTED and not ports.is_real(worker.supervisor.port)
+
+    def _nudge(self, by):
+        """Works without the printer too: it only changes what is saved."""
+        if self._run is not None or self._why_not_tune():
+            return
+        self._nudging = True
+        self._worker.submit(lambda printer: nudge(printer, by), "Saving the height") \
+            .add_done_callback(lambda future: self._tell(self._nudged, future, by))
+        self._show()
+
+    @staticmethod
+    def _tell(signal, *values):
+        try:
+            signal.emit(*values)
+        except RuntimeError:
+            pass                            # the window is already gone
+
+    def _show_nudged(self, future, by):
+        self._nudging = False
+        if future.cancelled():
+            self._note = "The height was not changed."
+        elif future.exception():
+            self._note = f"The height may not have been changed in full: {future.exception()}"
+        else:
+            old, new = future.result()
+            self._note = (f"The nozzle is now {abs(by):g} mm {'higher' if by > 0 else 'lower'}. The bed "
+                          f"height went from {old:.2f} to {new:.2f} mm, here and in the slicer profile."
+                          f"\n\n{OLD_FILES}\n\n{IMPORT.format(path=bed_height.PROFILE)}")
+        self._show()
+
+    def _why_not_tune(self):
+        if self._pretending:
+            return "Not while the pretend printer is connected: this changes the real height."
+        if self._raised() is None:
+            return "Do the paper test first."
+        if self._worker.in_the_way():
+            return self._worker.in_the_way()
+        if self._worker.link.gate.stopped:
+            return "The printer is stopped. Press Carry on first."
+        if self._worker.link.gate.state.heating:
+            return "Turn the heaters off first."
+        return ""
+
+    def _raised(self):
+        try:
+            return bed_height.raised(self._worker.limits.usual_z_bottom)
+        except (ValueError, OSError):
+            return None
+
+    def _show_tuning(self, differs):
+        self.tuning.setVisible(self.page == "start")
+        if self.page != "start":
+            return
+        why_not, raised = self._why_not_tune(), self._raised()
+        if why_not:
+            self.tuned.setText(why_not)
+        else:
+            now = "as the paper test found it" if not raised else \
+                f"{abs(raised):g} mm {'higher' if raised > 0 else 'lower'} than the paper test found"
+            self.tuned.setText(f"The nozzle is set {now}.\n"
+                               "Higher: if the underside is squashed, or its details are filled in.\n"
+                               "Lower: if the first lines are loose or do not stick.")
+        free = not why_not and not self._doing and not self._nudging and not differs
+        raised = raised or 0
+        self.higher.setEnabled(free and raised + bed_height.STEP <= bed_height.MOST_HIGHER + 0.001)
+        self.lower.setEnabled(free and raised - bed_height.STEP >= -bed_height.MOST_LOWER - 0.001)
+
     # ---- jobs ------------------------------------------------------------
     def _submit(self, work, doing):
         """Runs work(printer). What it did comes back to _job_ended."""
@@ -355,6 +444,7 @@ class PaperTestPanel(QGroupBox):
             self.buttons["save"][1].setEnabled(not self._moving and run.result.can_save)
             self.buttons["discard"][1].setEnabled(not self._moving)
         self.leave.setVisible(page not in ("start", "review"))
+        self._show_tuning(differs)
         if page == "start" and differs:
             self.text.setText(f"The slicer profile has a different bed height ({profile:.2f} mm) from "
                               f"the one this app uses ({height:.2f} mm). Put them right before "
@@ -456,6 +546,8 @@ class PaperTestPanel(QGroupBox):
         if self._practice:
             return (f"{text}\n\nThis was practice on the pretend printer. Saving keeps the result apart "
                     "and changes nothing for the real printer.")
+        if self._raised():
+            text += " Saving clears the fine-tuning you did after printing."
         return (f"{text}\n\nSave it only if nothing buzzed or jumped during the test. Saving also "
                 f"changes the slicer profile. {OLD_FILES}")
 

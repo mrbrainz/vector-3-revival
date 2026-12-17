@@ -295,6 +295,21 @@ class PaperTest(BedRun):
         self._go_to_point(printer)
 
 
+def nudge(printer, by):
+    """Fine-tune the saved height. Returns (old, new)."""
+    gate, limits = printer.gate, printer.gate.limits
+    if gate.stopped:
+        raise Refused("Stopped, so nothing was changed.")
+    if gate.state.heating:
+        raise Refused("Turn the heaters off first. Nothing was changed.")
+    old = limits.z_bottom
+    gate.forget_position()                  # it was worked out from the old height
+    try:
+        return old, bed_height.nudge(by, limits.usual_z_bottom)
+    finally:
+        limits.z_bottom = bed_height.measured(limits.usual_z_bottom)
+
+
 def save(printer, result, practice):
     """Save a result the person has agreed to."""
     if printer.gate.stopped:

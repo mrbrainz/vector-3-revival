@@ -711,4 +711,16 @@ Launcher: vector3/pronterface.command (double-click). Import check OK; GUI not y
 - **FINISHED.** No resends, no errors, the printer never stopped answering. Nozzle about 187-194 C while printing, bed up to 55 C (set to 50). Longest gap between temperatures 7 s, so they are answered during a print. Owner: first layer flat and sticking.
 - Heat was switched on with the nozzle still at 117 C, and it heated straight away, as the B32 sums say it should below about 120 C.
 - Cube: about 20 mm on every side with a ruler (the calipers are unreliable). Sharp corners, readable letters, no gaps, solid bottom, one fine string at the end, one or two brim edges bumpy. **Some plastic around the nozzle**: not yet known if it is ordinary ooze or a leak.
-- Photos of the nozzle after the first print: only a small curl of ooze on the tip. The joint with the block, and the sides of the block that can be seen, are clean: no leak seen (B34). The tape is lifting at the front left corner and stands up at the back edge.
+- Photos of the nozzle after the first print: only a small curl of ooze on the tip. The joint with the block, and the sides of the block that can be seen, are clean: no leak seen (B34). The tape at the front left corner and back edge is not lifting: the owner folded the overhang back on itself on purpose, so it peels off easily (corrected 2026-12-17).
+
+## B19 first Benchy (2026-12-16, printed by the owner) — log logs/link_20261216_200149_946250.log
+- ~/Downloads "3DBenchy by Daniel Noree - CC0 1.gcode", profile settings unchanged, bed height 133.56. About 109,000 numbered lines, no resends. Nozzle averaged 189-191 C. Clean hull and arches.
+- Chimney rough: its layers took 4-5 s each with the fan already on full. Infill shows underneath: 3 bottom layers of see-through filament. Rear text unreadable, common at this size.
+- The "CT3D.xyz" grooves underneath (one layer deep, about 2 mm wide) are in the file but came out filled. Likely the nozzle is slightly too close; not proven.
+- Test files: printer/benchy_base_up_0.1.gcode and _0.2.gcode, the bottom 1.1 mm with 5 solid layers and the nozzle 0.1 / 0.2 mm higher. Cut from a full slice; they pass the file check.
+- Do not use PrusaSlicer's "Z offset" for this: before the first line it moves the nozzle lower than the first layer (0.2 mm instead of 0.4). Corrected by hand in the test files. Change the bed height instead: 0.1 mm more room is a height 0.1 mm SMALLER (133.46).
+- benchy_base_up_0.1.gcode printed 2026-12-17 (log logs/link_20261217_111208_758549.log, no resends): stuck well, lettering only just starting to show, so still too close. The outline faded to nothing on the right, the prime line was broken and the tape has fine scratches.
+- Part of the cause: the paper dragged at about 133.43-133.48 in the centre and 133.68 at the back, and the app saves the middle of the range (133.56). Prints sit in the centre, where that is about 0.1 mm too close. Heat may add to it: the paper test is done cold. Not measured.
+- printer/height_ladder.gcode: four one-layer patches 0.2, 0.3, 0.4 and 0.5 mm higher; the tabs on the front edge give the tenths.
+- Height ladder printed 2026-12-17 from 12:00 (same log). **0.2 mm higher is best**: slot open, solid, stuck. At 0.3 a corner came loose and was dragged; at 0.4 and 0.5 large parts did not stick. The owner set the bed height to 133.36 with the new buttons.
+- Profile: 5 bottom layers, slowdown_below_layer_time 10 and min_print_speed 5 (chimney layers about twice as long). Not yet printed.
