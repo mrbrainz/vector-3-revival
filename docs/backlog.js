@@ -184,7 +184,7 @@ window.BACKLOG = {
    "status": "In progress",
    "depends": [],
    "read": [
-    "printer/vector3_prusaslicer.ini",
+    "printer/vector3_template_do_not_import.ini",
     "vector3/printjob.py",
     "vector3/filecheck.py",
     "vector3/panels/printing.py"
@@ -205,7 +205,7 @@ window.BACKLOG = {
     "vector3/printjob.py",
     "vector3/gate.py",
     "vector3/filecheck.py",
-    "printer/vector3_prusaslicer.ini"
+    "printer/vector3_template_do_not_import.ini"
    ],
    "title": "Lower the bed fully when a print ends",
    "description": "The app should lower the bed 10 mm more at the end, but never does after a finished print: the M84 in the slicer end code lets the motors go, so the app no longer knows where the bed is and skips the move. The bed stays 5 mm below the top of the part. Send it to the bottom instead, after a finished or cancelled print, with the heaters already off. Keep the first 5 mm drop before the head moves away. After a fault or Stop, still move nothing.",

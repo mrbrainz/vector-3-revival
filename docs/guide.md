@@ -95,7 +95,7 @@ Change the height 0.1 mm at a time. To move the nozzle **higher**, make the bed 
 
 **Before you slice anything:** do your own paper test in the app, with your printer chosen in the Printer panel. When you save it, the app makes a finished slicer profile with your bed height in it, in your own settings folder: `~/Library/Application Support/Vector 3/vector3_prusaslicer.ini`. Import that one in PrusaSlicer (File, Import, Import Config). The folder is hidden, so press Command, Shift and G together and paste the line above.
 
-Do not import `printer/vector3_prusaslicer.ini` from this project. It is the pattern the app works from and has no bed height, so PrusaSlicer will not export a print with it.
+Do not import `printer/vector3_template_do_not_import.ini` from this project. It is the pattern the app works from and has no bed height, so PrusaSlicer will not export a print with it.
 
 The app keeps a height for each printer you choose, and will not print on a real printer until it has been measured there. It puts the current height in every print it sends. Files printed from other programs keep the height they were sliced with, so import the profile and slice those again after a new paper test.
 

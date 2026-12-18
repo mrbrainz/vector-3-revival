@@ -33,7 +33,7 @@ OLD_HEIGHT = SETTINGS / "measured_height.toml"
 NOT_USED = SETTINGS / "measured_height_not_used.toml"
 PRACTICE = SETTINGS / "practice"        # results from the pretend printer, used by nothing
 PROFILE = SETTINGS / "vector3_prusaslicer.ini"
-TEMPLATE = Path(__file__).resolve().parents[1] / "printer" / "vector3_prusaslicer.ini"
+TEMPLATE = Path(__file__).resolve().parents[1] / "printer" / "vector3_template_do_not_import.ini"
 
 # How far a measurement may be from z_bottom in limits.toml. Too high a number
 # would let the bed be pushed into the nozzle, so there is little room upwards.

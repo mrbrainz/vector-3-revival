@@ -189,7 +189,7 @@ def test_using_the_app_changes_no_project_file(person, monkeypatch):  # noqa: F8
         return {name: hashlib.sha256((ROOT / name).read_bytes()).hexdigest() for name in names
                 if (ROOT / name).is_file()}
     before = project()
-    assert "printer/vector3_prusaslicer.ini" in before
+    assert "printer/vector3_template_do_not_import.ini" in before
     monkeypatch.setattr(ports, "is_real", lambda port: True)
     monkeypatch.setattr(fake_printer, "BED_BOTTOM", 133.5)
     result = person.run()
