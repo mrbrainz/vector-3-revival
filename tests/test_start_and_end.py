@@ -20,7 +20,7 @@ from vector3.gate import Gate, Refused
 HEIGHT = "G92 Z133.56 ; bed height\n"
 RAISED = ["G1 Z130 F150", "G1 Z105 F150", "G1 Z80 F150", "G1 Z55 F150", "G1 Z30 F150", "G1 Z15 F150"]
 HOMED = ["G28", "G92 Z133.56", *RAISED]
-CLOSING = ["M104 S0", "M140 S0", "G28 Z", "M107", "M84"]
+CLOSING = ["M104 S0", "M140 S0", "G28 Z", "G28 Y", "G1 Y105 F3000", "M107", "M84"]
 
 
 def early(text):
@@ -154,7 +154,7 @@ def test_stopping_on_the_way_up(tmp_path, port, boss, command, how):  # noqa: F8
     if how == "cancel":
         running.run.cancel()
         assert running.wait().kind == P.CANCELLED
-        assert carried_out(port.printer)[-5:] == CLOSING and port.printer.actual["Z"] == BED_BOTTOM
+        assert carried_out(port.printer)[-len(CLOSING):] == CLOSING and port.printer.actual["Z"] == BED_BOTTOM
     else:
         assert boss.stop().heaters_off and running.wait().kind == P.STOPPED
         assert "G28 Z" not in carried_out(port.printer) and port.printer.actual["Z"] < 125
@@ -166,8 +166,9 @@ def test_a_finished_print_ends_with_the_bed_at_the_bottom(tmp_path, port, boss):
     assert Running(boss, job_from(tmp_path, FILE)).wait().kind == P.FINISHED
     ran = carried_out(port.printer)
     at = ran.index("G28 Z")
-    assert ran[at - 6:at + 3] == ["G1 Z5 F150", "G90", "G28 X Y", "M84", *CLOSING]
+    assert ran[at - 6:at + 5] == ["G1 Z5 F150", "G90", "G28 X Y", "M84", *CLOSING]
     assert port.printer.actual["Z"] == BED_BOTTOM and not port.printer.motors_on
+    assert port.printer.actual["Y"] == 105
     assert port.printer.nozzle.target == port.printer.bed.target == 0
 
 

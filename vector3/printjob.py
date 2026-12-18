@@ -28,7 +28,7 @@ from . import bed_height, ports, proof
 from .early_raise import EarlyRaise, raise_early
 from .file_height import FileHeight, use_current
 from .filecheck import FileCheck, Finding, check_lines
-from .gate import Gate, Limits, Refused, State, clean
+from .gate import FIRMWARE_Z_CAP, Gate, Limits, Refused, State, clean
 from .link import READY, LinkError, PrinterFault
 
 LONGEST = 80            # the printer reads 95 characters, line number and checksum included
@@ -36,6 +36,8 @@ LONGEST = 80            # the printer reads 95 characters, line number and check
 FASTEST = (3000, 3000, 350, 10000)                  # X Y Z E
 HOMING_SECONDS = {"X": 6, "Y": 6, "Z": 23}          # from the far end
 HOMING_BEEPS = 5
+FRONT_MARGIN = 5      # the bed stops this far short of its front limit when a print ends
+FORWARD_SPEED = 3000  # mm/min, the speed used to bring the bed forward when levelling
 WAIT_FOR = {"M109": ("nozzle", "M104"), "M190": ("bed", "M140")}
 HEATS = {"M104": "nozzle", "M140": "bed"}
 NOZZLE, BED, OTHER = "nozzle", "bed", ""
@@ -435,20 +437,33 @@ class PrintRun:
 
     # ---- ending -----------------------------------------------------------
     def _shut_down(self):
-        """Heat off first, then the bed to the bottom, then the motors. True if it is there.
+        """Heat off first, then the bed to the bottom and to the front, then the motors.
+        True if it is at the bottom.
 
         The file usually lets the motors go, so nobody knows exactly where the bed is. Homing
         needs no known place: it only takes the bed DOWN, away from the nozzle, until its
-        switch. The head stays where it is.
+        switch. Then the bed goes to the back to find its place, and comes forward so the
+        part is easy to reach. The head stays where it is.
         """
         self._send("M104 S0")
         self._send("M140 S0")
         lowered = self._may_lower()
-        if lowered and not self._at_bottom():
+        # Above the firmware's cap even a sideways move raises the bed, so home Z again
+        # first: that only takes the bed down, and the count comes back under the cap.
+        if lowered and not (self._at_bottom() and self._within_cap()):
             self._send("G28 Z", _other_seconds("G28", ["Z"]))
+        if lowered:
+            self._send("G28 Y", _other_seconds("G28", ["Y"]))
+            self._send(f"G1 Y{self._front():g} F{FORWARD_SPEED}")
         self._send("M107")
         self._send("M84")
         return lowered
+
+    def _within_cap(self):
+        return self.link.gate.state.position[2] <= FIRMWARE_Z_CAP + 0.001
+
+    def _front(self):
+        return self.link.gate.limits.y_max - FRONT_MARGIN
 
     def _may_lower(self):
         """Not if this print moved nothing. Nor if the part is so tall that it could touch
