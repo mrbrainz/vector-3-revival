@@ -138,7 +138,7 @@ def test_on_screen_from_choosing_to_a_second_printer(old_height, window, plugged
 
 # ---- the profile --------------------------------------------------------------
 def test_the_first_owners_profile_is_the_same_as_before_apart_from_comments(old_height):
-    """The fixture is the profile as it was in the project on 2026-12-17. Once the template is
+    """The fixture is the profile as it was in the project on 2026-12-17, with the bed measured on 2026-12-18. Once the template is
     improved on purpose, change the fixture with it."""
     ports.remember(PRINTER)
     bed_height.refresh_profile(USUAL)

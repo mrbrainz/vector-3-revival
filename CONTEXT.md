@@ -37,7 +37,7 @@ Mac desktop app for an Eaglemoss Vector 3 3D printer. Python 3.12, PySide6 (Qt) 
 - `/dev/cu.usbserial-A94RR9HL`, 115200 baud. Opening the port resets the board: send nothing until `PrinterHeight` (about 13 s), or it starts late or not at all. Position is then unknown until `G28`.
 - Hood up: no replies, and commands already sent run when it closes.
 - +Z moves the bed DOWN. `G28 Z` homes at the bottom and sets Z=120; true height is 133.36 (paper test 133.56, then fine-tuned 0.2 mm higher), to be re-measured after taping or levelling. A metal clip stands above the glass at the front centre: keep the nozzle at Y15 or more when low.
-- Z sticks at one low spot: move Z at F150. Bed is 135 x 110 mm in the slicer profile.
+- Z sticks at one low spot: move Z at F150. The slicer bed is 140 x 135 mm (X 0-140, Y 5-140), measured 2026-12-18; the gate allows 0-140.
 - Firmware turns the nozzle fan on at boot (`M107` stops it). The heatsink fan is always on.
 - The first one or two `M105` replies after a reset show `B:2`: ignore them. `EC:1, Hotend` means the nozzle sensor is unplugged.
 - The SD card fails at boot, so prints go over USB.

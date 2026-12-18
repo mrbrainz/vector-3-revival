@@ -111,6 +111,7 @@ def test_uses_the_names_and_sizes_the_app_has(window):
         assert name in buttons and name in text
     profile = bed_height.TEMPLATE.read_text()
     limits = window.worker.limits
-    assert f"0x0,{limits.x_max:g}x0,{limits.x_max:g}x{limits.y_max:g},0x{limits.y_max:g}" in profile
+    # The glass starts 5 mm behind Y0; the slicer bed ends where the head can reach.
+    assert f"0x5,{limits.x_max:g}x5,{limits.x_max:g}x{limits.y_max:g},0x{limits.y_max:g}" in profile
     assert "max_print_height = 120\n" in profile and "no more than 120 mm high" in text
     assert "{" not in text

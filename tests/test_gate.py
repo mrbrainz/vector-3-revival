@@ -143,8 +143,8 @@ def test_sideways_move_that_would_raise_the_bed(gate):
 
 
 def test_edges_of_the_bed(gate):
-    run(gate, "G28", "G1 X135 Y110 F3000")
-    for command in ("G1 X136", "G1 Y111", "G1 X-1"):
+    run(gate, "G28", "G1 X140 Y140 F3000")
+    for command in ("G1 X141", "G1 Y141", "G1 X-1"):
         refused(gate, command, "off the bed")
 
 

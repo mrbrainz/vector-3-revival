@@ -130,8 +130,8 @@ def test_several_temperatures_are_shown_as_a_range():
 @pytest.mark.parametrize("old, new, line, words", [
     ("M109 S190", "M109 S245", 11, "too hot for PLA"),
     ("M190 S50", "M190 S70", 10, "the bed limit is 60 C"),
-    ("G1 X50 E2", "G1 X140 E2", 19, "off the bed"),
-    ("G1 Y40 E4", "G1 Y111 E4", 23, "off the bed"),
+    ("G1 X50 E2", "G1 X141 E2", 19, "off the bed"),
+    ("G1 Y40 E4", "G1 Y141 E4", 23, "off the bed"),
     ("G1 Z0.3 F150", "G1 Z-1 F150", 14, "into the nozzle"),
     ("G21\n", "M500\n", 5, "saved settings"),
     ("G21\n", "G20\n", 5, "Inches"),

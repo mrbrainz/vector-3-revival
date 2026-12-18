@@ -20,7 +20,7 @@ from vector3.gate import Gate, Refused
 HEIGHT = "G92 Z133.56 ; bed height\n"
 RAISED = ["G1 Z130 F150", "G1 Z105 F150", "G1 Z80 F150", "G1 Z55 F150", "G1 Z30 F150", "G1 Z15 F150"]
 HOMED = ["G28", "G92 Z133.56", *RAISED]
-CLOSING = ["M104 S0", "M140 S0", "G28 Z", "G28 Y", "G1 Y105 F3000", "M107", "M84"]
+CLOSING = ["M104 S0", "M140 S0", "G28 Z", "G28 Y", "G1 Y135 F3000", "M107", "M84"]
 
 
 def early(text):
@@ -86,7 +86,7 @@ def test_not_if_the_height_line_was_not_understood(files, tmp_path):  # noqa: F8
 
 @pytest.mark.parametrize("text", [
     FILE.replace("G90\n", "G90\nM104 S250\n"), FILE.replace("M109 S190", "M109 S250"),
-    FILE.replace(END, "G1 X136\n" + END)])
+    FILE.replace(END, "G1 X141\n" + END)])
 def test_problems_are_shown_with_the_line_numbers_of_the_file(tmp_path, text):
     job = job_from(tmp_path, text)
     found = job.check.refusals[0]
@@ -168,7 +168,7 @@ def test_a_finished_print_ends_with_the_bed_at_the_bottom(tmp_path, port, boss):
     at = ran.index("G28 Z")
     assert ran[at - 6:at + 5] == ["G1 Z5 F150", "G90", "G28 X Y", "M84", *CLOSING]
     assert port.printer.actual["Z"] == BED_BOTTOM and not port.printer.motors_on
-    assert port.printer.actual["Y"] == 105
+    assert port.printer.actual["Y"] == 135
     assert port.printer.nozzle.target == port.printer.bed.target == 0
 
 

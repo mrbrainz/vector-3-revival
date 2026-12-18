@@ -140,7 +140,7 @@ def test_a_left_alone_file_is_still_judged(files, tmp_path):  # noqa: F811
 
 
 @pytest.mark.parametrize("bad, words", [
-    ("G1 Z-0.1 F150", "into the nozzle"), ("G1 X136", "off the bed"), ("M104 S250", "too hot")])
+    ("G1 Z-0.1 F150", "into the nozzle"), ("G1 X141", "off the bed"), ("M104 S250", "too hot")])
 def test_limits_still_hold_with_the_new_height(files, tmp_path, bad, words):  # noqa: F811
     measure(133.36)
     job = job_from(tmp_path, FILE.replace(END, bad + "\n" + END))

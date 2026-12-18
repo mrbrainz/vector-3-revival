@@ -733,3 +733,10 @@ Launcher: vector3/pronterface.command (double-click). Import check OK; GUI not y
 - `3DBenchy updated.gcode`, sliced with the tuned profile at G92 Z133.36. Ended 14:39:40 with M104 S0, M140 S0, M107, M84. No resends or errors. Heaters confirmed off and cooling (98/47 C at 14:42).
 - Chimney round, solid and clean. Infill no longer shows underneath and the base lines are joined. Minor hairs; one long string from the chimney at the end of the print.
 - The letters underneath are still not readable, rough in the middle. They are in the first layer of the file, 0.3 mm deep, and the next layer bridges over them; clear filament hides what is left. Height left at 133.36: the next step up let a corner come loose.
+
+## 2026-12-18 — Reach test (cold, owner at the printer), `logs/link_20261218_1515*.log`
+- Owner measured the glass with a ruler: 140 x 140. After G28 the nozzle is in line with the left edge, about 5 mm in front of the glass.
+- Bed raised to 80 mm below the nozzle (G1 Z66.64 F150) to see better. Y stepped 110, 115 ... 140 and X 135, 140 at F1500: all smooth, no grinding.
+- At Y110 the nozzle was 35 mm from the back edge (back edge at Y145); at X135 about 10 mm from the right edge.
+- So the glass is X 0-140, Y 5-145, and the head reaches 0-140 both ways (the firmware's own limit). Owner chose a slicer bed of 140 x 135 (X 0-140, Y 5-140), accepting the front clip (B31) for now. Gate limits x_max/y_max set to 140.
+- Ended with G1 X70 Y70, G28 Z, M84. Heat stayed off (nozzle 24 C at most).

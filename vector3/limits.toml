@@ -45,8 +45,8 @@ min_nozzle_target = 170     # no pushing filament through a cold nozzle
 max_per_command = 60
 
 [space]
-x_max = 135         # this bed size is from other owners' published settings
-y_max = 110
+x_max = 140         # how far the head and bed travel, measured on the owner's printer on
+y_max = 140         # 2026-12-18 (cold, step by step). 140 is also the firmware's own limit.
 z_bottom = 134.1    # nozzle-to-bed gap after G28. Only a starting guess, from one printer: it
                     # differs on every printer. The paper test measures yours, which is then used
                     # instead. Do it again after taping or levelling.

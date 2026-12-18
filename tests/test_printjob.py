@@ -254,7 +254,7 @@ def test_the_whole_cube_prints_after_a_cable_drop_with_damaged_lines(tmp_path):
             assert len(re.findall("Resend:", boss.link.log_path.read_text())) >= min(50, damaged - 1)
 
             expected = [*P.PRELUDE, *wanted(CUBE), "M104 S0", "M140 S0", "G28 Z",
-                        "G28 Y", "G1 Y105 F3000", "M107", "M84"]
+                        "G28 Y", "G1 Y135 F3000", "M107", "M84"]
             ran = carried_out(printer)
             assert ran[:len(expected)] == expected
             # Afterwards only the watchdog, having the heat-off confirmed.
@@ -438,7 +438,7 @@ def test_the_bed_is_never_raised_by_cancelling_near_the_top_count(tmp_path, port
     running.run.cancel()
     assert running.wait().kind == P.CANCELLED
     # Homed again before the bed comes forward, so the sideways move cannot raise it.
-    assert port.printer.actual["Z"] > 134 and port.printer.actual["Y"] == 105
+    assert port.printer.actual["Z"] > 134 and port.printer.actual["Y"] == 135
     assert boss.gate.state.position[2] <= FIRMWARE_Z_CAP
 
 

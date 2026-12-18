@@ -40,7 +40,7 @@ The test shows that the app can stop this printer. It does not make it safe to l
 
 **A nozzle fan starts by itself** at power-on and after each restart. The other fan on the print head cools the metal fins and is meant to run all the time. [Firmware, Other owners, and One printer]
 
-**Size.** Other owners' settings use a bed area of 135 x 110 mm and a height of 120 mm. That is smaller than the advertised size. [Other owners] Start with small prints.
+**Size.** The slicer settings use a bed area of 140 x 135 mm: the head and bed reach 140 mm each way, and the glass starts 5 mm in from the front. [One printer] Other owners' settings used 135 x 110 mm. The height is 120 mm. [Other owners] A metal clip stands above the glass at the front centre, so keep parts away from the front middle.
 
 ## The hood
 
