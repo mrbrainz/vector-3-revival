@@ -409,6 +409,26 @@ window.BACKLOG = {
    "description": "Remember how far each print got, so one that was cancelled, stopped or cut off can carry on from a chosen layer while the part is still stuck to the bed. The bed homes at the bottom, away from the nozzle, so homing should be possible with the part in place: check that the head and part cannot touch. Let the person choose an earlier layer if the last ones came out empty, and refuse if the part has been moved.",
    "done_when": "On the pretend printer, a print cut off partway carries on from the chosen layer without the nozzle touching the part. On the real printer, a small cube stopped halfway is finished and the join holds.",
    "note": "The join may show or be weak, and a part can come loose as the bed cools, so say so before starting."
+  },
+  {
+   "id": "B62",
+   "order": 62,
+   "phase": "A4",
+   "size": "L",
+   "status": "Backlog",
+   "depends": [],
+   "read": [
+    "vector3/panels/filament.py",
+    "vector3/safety.py",
+    "vector3/gate.py",
+    "vector3/limits.toml",
+    "docs/guide.md",
+    "printer/NOTES.md"
+   ],
+   "title": "Clear a filament jam, as a guided maintenance job",
+   "description": "A \"Clear a jam\" job for when filament will not load, unload or come out. It checks the feeder's spring screw, heats the nozzle hotter than for printing, pushes the stuck piece down and out with good filament behind it, then flushes until the colour runs clean and tests the flow at 190 C. Say early on not to yank the filament, as it can snap inside the head. It needs its own heat limit, for this job only, with its own time limit and cut-offs: the owner decides these.",
+   "done_when": "On the pretend printer, a jam is cleared and flushed, and every fault or walking away turns the heat off. The higher limit cannot be used for printing. On the real printer, the owner runs it from start to finish.",
+   "note": "Done by hand on 2026-12-23. Pulling back failed at 190 and 217 C and the filament snapped twice; pushing down cleared it at 220-234 C, set to 240. This nozzle settles about 8 C below its setting, which the normal heating check takes for a fault. Find out first whether the print head has a PTFE lining (see B20)."
   }
  ]
 };
