@@ -13,6 +13,7 @@ import re
 from dataclasses import dataclass, field
 
 from .gate import FIRMWARE_Z_CAP, HOMED_Z, WORD, Gate, Limits, Refused, clean
+from .mid_air import MidAir, is_support
 
 CLEAR_OFF = 5.0         # mm the bed must drop before the head moves away at the end
 SLOW_Z = 150            # mm per minute: fastest start move that gets past the sticky spot
@@ -20,6 +21,8 @@ BIG_Z_MOVE = 1.0        # mm: smaller moves are layer steps, not the start move
 SMALL_WIPE = 5.0        # mm of sideways travel a slicer may use to wipe the nozzle
 HEIGHT_MATCH = 0.005    # mm
 MOST_SHOWN = 20
+FAR_OUT = 3.0           # mm a wall may stick out over nothing. Prints that went well had 1.9 at
+                        # most; in the door that was spoiled without supports it was 5.2
 GRAMS_PER_CM3 = {"PLA": 1.24, "ABS": 1.04}
 
 NOTE = re.compile(r"\s*;\s*([A-Za-z][\w \[\]()]*?)\s*[=:]\s*(.*?)\s*$")
@@ -157,6 +160,8 @@ class _Walk:
         self.notes = {}                         # slicer settings found in comments
         self.kind, self.kinds = None, set()     # ";TYPE:" markers: what is being printed
         self.width = 0.0                        # ";WIDTH:" markers: how wide the line is
+        self.thick = 0.0                        # ";HEIGHT:" markers: how thick it is
+        self.mid_air = MidAir()
         self.number, self.command = None, ""
         # As in the gate: true place = position + offset.
         self.position, self.offset = dict.fromkeys("XYZE", 0.0), dict.fromkeys("XYZE", 0.0)
@@ -209,6 +214,7 @@ class _Walk:
         if self.end_warning:
             self.warnings.append(self.end_warning)
         self._check_brim()
+        self._check_supports()
 
     def summary(self, material):
         box = self.model if self.model.used else self.everything
@@ -237,6 +243,8 @@ class _Walk:
             self.kind = value.lower()
         elif key == "width":
             self.width = _number(value) or 0.0
+        elif key == "height":
+            self.thick = _number(value) or 0.0
         else:
             self.notes[key] = value
 
@@ -310,6 +318,9 @@ class _Walk:
         for box in boxes:
             box.add(before["X"], before["Y"], z, self.width / 2)
             box.add(self._true("X"), self._true("Y"), z, self.width / 2)
+        if self.kind != "custom":               # the start line
+            self.mid_air.line((before["X"], before["Y"]), (self._true("X"), self._true("Y")),
+                              z, self.thick, self.kind)
         self._check_height()
 
     def _check_height(self):
@@ -371,6 +382,34 @@ class _Walk:
         else:
             message = f"This file has no brim around the part. {advice} Turn it on in the slicer and slice again."
         self.warnings.append(Finding(message))
+
+    def _check_supports(self):
+        has_some = any(is_support(kind) for kind in self.kinds)
+        turned_on = self.notes.get("support_material") == "1"
+        by_hand_only = turned_on and self.notes.get("support_material_auto") == "0"
+        # Here PrusaSlicer looked for places that need supports, and made none.
+        already_everywhere = (turned_on and self.notes.get("support_material_auto") == "1"
+                              and self.notes.get("support_material_buildplate_only") != "1")
+        if by_hand_only and not has_some:
+            self.warnings.append(Finding(
+                'This file has no supports. If any of the part hangs out over nothing, set Supports '
+                'to "Everywhere" in PrusaSlicer, then slice again. "For support enforcers only" '
+                'makes them just where you have painted them on the part.'))
+        hanging = [piece for piece in self.mid_air.finish() if piece.reach >= FAR_OUT]
+        if hanging:
+            if has_some:
+                advice = "Look at that height in PrusaSlicer's preview: it may need more supports."
+            elif by_hand_only:
+                advice = "Supports would hold it."
+            elif already_everywhere:
+                advice = ("Supports are on, but there are none under it. Look at that height in "
+                          "PrusaSlicer's preview. You may need to turn the part over, or paint "
+                          "supports on there.")
+            else:
+                advice = 'In PrusaSlicer, set Supports to "Everywhere", then slice again.'
+            self.warnings.append(Finding(
+                f"Part of this print starts in mid-air, about {hanging[0].up:.1f} mm up, "
+                f"with nothing under it to hold it up. It may droop or come loose. {advice}"))
 
 
 class _Box:

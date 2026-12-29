@@ -99,6 +99,8 @@ Do not import `printer/vector3_template_do_not_import.ini` from this project. It
 
 The app keeps a height for each printer you choose, and will not print on a real printer until it has been measured there. It puts the current height in every print it sends. Files printed from other programs keep the height they were sliced with, so import the profile and slice those again after a new paper test.
 
+**Supports.** Plastic cannot be printed on air. If a part of your model hangs out over nothing, set Supports to "Everywhere" in PrusaSlicer. "For support enforcers only" sounds similar, but makes no supports unless you paint them on the part yourself. The app warns you if walls start in mid-air, or if supports are set to "For support enforcers only" and there are none. [One printer]
+
 ## Temperatures and fresh air
 
 | Plastic | Nozzle | Bed | Where it comes from |
