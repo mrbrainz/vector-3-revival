@@ -122,10 +122,19 @@ def test_a_full_disk_when_it_begins_or_ends_loses_nothing_more(monkeypatch):
 
 
 def test_every_ending_a_print_can_have_is_kept():
-    endings = printjob.FINISHED, printjob.CANCELLED, printjob.STOPPED, printjob.FAILED
+    endings = (printjob.FINISHED, printjob.CANCELLED, printjob.STOPPED, printjob.FAILED,
+               P.CLOSED)
+    assert set(endings) == set(P.ENDINGS)
     for hours, ended in enumerate(endings):
         add(hours, ended=ended)
     assert [one.ended for one in P.read().prints] == list(reversed(endings))    # newest first
+
+
+def test_a_print_ended_by_closing_the_app_completes_its_entry():
+    key = P.begin(**AT_THE_START)
+    assert P.add(**{**CUBE, "ended": P.CLOSED}) == key
+    assert P.add(**CUBE) == key             # told again, otherwise: the first one stays
+    assert [(one.key, one.ended) for one in P.read().prints] == [(key, "closed")]
 
 
 def test_newest_first_goes_by_the_real_time_not_the_clock_on_the_wall():
@@ -194,7 +203,7 @@ DAMAGE = {
                            ("taken", "long"), ("taken", -1), ("filament_mm", -1), ("filament_mm", "1 m"),
                            ("taken", float("nan")),
                            ("taken", 10 ** 400), ("bed", True), ("nozzle", "hot"),
-                           ("bed_height", []), ("ended", "lost"), ("ended", []),
+                           ("bed_height", []), ("ended", []), ("ended", None),
                            ("turned_out", "ok"), ("note", None), ("file", 3)]},
 }
 
@@ -205,6 +214,27 @@ def test_one_from_a_newer_or_older_version_can_still_be_read():
     file(older).write_text(json.dumps({name: value for name, value in GOOD_FILE.items()
                                        if name not in ("turned_out", "note", "filament_mm")}))
     assert len(P.read().prints) == 2
+
+
+@pytest.mark.parametrize("ended", ["ran out of filament", "Closed", ""])
+def test_an_ending_this_version_does_not_know_still_opens_and_stays_in_the_file(ended):
+    key = add()
+    file(key).write_text(json.dumps({**GOOD_FILE, "ended": ended}))
+    assert P.answer(key, P.GOOD) and P.note(key, "Hi")
+    assert P.begin(**AT_THE_START) == P.add(**CUBE) == key      # it has ended: nothing to complete
+    (one,), unreadable = P.read()
+    assert (one.key, one.ended, one.turned_out, one.note) == (key, P.NOT_KNOWN, P.GOOD, "Hi")
+    assert (one.taken, unreadable, P.put_aside()) == (GOOD_FILE["taken"], 0, 0)
+    assert json.loads(file(key).read_text())["ended"] == ended
+
+
+def test_one_saved_without_an_ending_still_opens():
+    key = add()
+    file(key).write_text(json.dumps({name: value for name, value in GOOD_FILE.items()
+                                     if name != "ended"}))
+    (one,), unreadable = P.read()
+    assert (one.key, one.ended, unreadable) == (key, P.NOT_KNOWN, 0)
+    assert P.note(key, "Hi") and P.read().prints[0].note == "Hi"
 
 
 @pytest.mark.parametrize("data", DAMAGE.values(), ids=DAMAGE)
@@ -342,11 +372,11 @@ def test_a_file_where_the_folder_should_be(in_the_way):
                                    dict(start=dt.datetime.max.replace(tzinfo=START.tzinfo)),
                                    dict(start=dt.datetime.min)])
 def test_values_that_make_no_sense_are_not_kept_and_raise_nothing(wrong):
-    P.add(**{**CUBE, **wrong})
+    key = P.add(**{**CUBE, **wrong})
     assert P.read().unreadable == 0
     add(1)
     if "start" not in wrong:
-        assert len(P.read().prints) == 1
+        assert key == "" and len(P.read().prints) == 1
 
 
 @pytest.mark.parametrize("key", ["", None, 5, "../printer", "/etc/hosts", "x"])

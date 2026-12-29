@@ -15,6 +15,10 @@
   begin() opened, and also works if begin() could not keep it. Adding it again changes nothing.
 - A print that add() never completed (the app died, say) stays in the list, with `ended`
   NOT_KNOWN. So does the one printing now: tell it apart by its key.
+- If the print ended because the person closed the app, give add() ended=CLOSED, not the kind
+  that printjob.py gave.
+- An ending this version does not know (a newer one wrote it), or none at all, is NOT_KNOWN in
+  read(). The word itself stays in the file, also after answer() and note().
 - `filament_mm` is the length used up to the end, not what the whole file needs. It is an
   estimate, as the feeder can slip: say "about". None is not known, there and in `taken`,
   `bed_height`, `nozzle` and `bed`. Show it as "not known", never as 0.
@@ -44,7 +48,8 @@ from typing import NamedTuple
 from .chosen import SETTINGS, write
 
 FOLDER = SETTINGS / "prints"
-ENDINGS = ("finished", "cancelled", "stopped", "failed")        # as in printjob.py
+CLOSED = "closed"               # the person closed the app. Only here, not in printjob.py
+ENDINGS = ("finished", "cancelled", "stopped", "failed", CLOSED)        # others: printjob.py
 NOT_KNOWN = "not known"         # it began, and nothing has said how it ended
 GOOD, NOT_RIGHT, NO_ANSWER = "good", "not right", ""
 KEY = re.compile(r"\d{8}T\d{6}Z-[0-9a-f]{8}")
@@ -95,6 +100,8 @@ def _keep(file, printer, start, taken, bed_height, nozzle, bed, ended, filament_
         key = f"{utc:%Y%m%dT%H%M%SZ}-{who}"
         new = _checked(PastPrint(key, os.fspath(file), printer, start, taken, bed_height, nozzle,
                                  bed, ended, filament_mm))
+        if ended not in (*ENDINGS, NOT_KNOWN):
+            return ""
         with _one_at_a_time:
             # A damaged one is put aside by _load(). One that has ended is never changed here.
             old = _load(key)
@@ -124,7 +131,8 @@ def read():
             except OSError:
                 found = None
             if found:
-                prints.append(found)
+                prints.append(found if found.ended in ENDINGS
+                              else replace(found, ended=NOT_KNOWN))
             else:
                 unreadable += 1
     return Past(sorted(prints, key=lambda one: one.start, reverse=True), unreadable)
@@ -192,7 +200,7 @@ def _load(key):
         kept = json.loads(data.decode("utf-8"))
         # Something a newer version of the app added is no damage: it is passed over.
         kept = {each.name: kept[each.name] for each in fields(PastPrint) if each.name in kept}
-        return _checked(PastPrint(**{**kept, "key": key,
+        return _checked(PastPrint(**{"ended": NOT_KNOWN, **kept, "key": key,
                                      "start": dt.datetime.fromisoformat(kept["start"])}))
     except (ValueError, TypeError, KeyError, ArithmeticError, RecursionError):
         aside, number = path.with_name(f"{path.name}.damaged"), 1
@@ -209,13 +217,12 @@ def _checked(one):
     def number(value):
         return type(value) in (int, float) and math.isfinite(value)
 
-    right = (all(isinstance(text, str) for text in (one.file, one.printer, one.note))
+    right = (all(isinstance(text, str) for text in (one.file, one.printer, one.ended, one.note))
              and isinstance(one.start, dt.datetime) and one.start.utcoffset() is not None
              and all(value is None or number(value)
                      for value in (one.bed_height, one.nozzle, one.bed))
              and all(value is None or number(value) and value >= 0
                      for value in (one.taken, one.filament_mm))
-             and one.ended in (*ENDINGS, NOT_KNOWN)
              and one.turned_out in (GOOD, NOT_RIGHT, NO_ANSWER))
     if not right:
         raise ValueError("not a print that makes sense")
