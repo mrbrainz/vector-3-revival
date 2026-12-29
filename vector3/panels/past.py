@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (QGroupBox, QHBoxLayout, QLabel, QPushButton, QScr
                                QWidget)
 
 from .. import filament_left, filecheck, past_prints, places, printjob, record, style
+from ..gate import LIMITS_FILE, Limits
 from ..print_words import breakable
 from .turned_out import ANSWERS, TurnedOut
 
@@ -25,6 +26,7 @@ NOT_KNOWN = "The app does not know how this one ended."
 CUT_OFF = f"{NOT_KNOWN} It was closed or stopped working during the print."
 CLOSED = "You closed the app during this print, so it ended."
 NOTE_NOT_SAVED = "Your note about {} could not be saved. Open it to try again."
+PLA_NOZZLE = Limits(LIMITS_FILE).materials["PLA"].nozzle
 NOT_DELETED = "It could not be deleted. Try again later."
 
 
@@ -78,18 +80,20 @@ def settings(one, now, name_printer):
     out = [", ".join((known("Nozzle", one.nozzle, "{:g} °C"), known("bed", one.bed, "{:g} °C"),
                       known("bed height", one.bed_height, "{:.2f} mm")))]
     if not now:
-        out.append(filament(one.filament_mm))
+        out.append(filament(one.filament_mm, one.nozzle))
     if name_printer and one.printer != record.PRACTICE:
         out.append(f"Printer: {one.printer}")
     return breakable("\n".join(out))
 
 
-def filament(mm):
+def filament(mm, nozzle=None):
+    """Grams only for PLA. The plastic is not kept, but the heat is, and PLA is never this hot."""
     if mm is None:
         return "Filament used: not known"
-    # As filecheck.py works it out for the Print page. Only PLA can be printed.
     grams = math.pi * (filament_left.DIAMETER / 2) ** 2 * mm / 1000 * filecheck.GRAMS_PER_CM3["PLA"]
     metres = f"{mm / 1000:.1f}"
+    if nozzle is not None and nozzle > PLA_NOZZLE:
+        return f"{'Under 0.1' if metres == '0.0' else f'About {metres}'} m of filament"
     return (f"{'Under 1' if grams < 1 else f'About {grams:.0f}'} g of filament"
             + ("" if metres == "0.0" else f" ({metres} m)"))
 

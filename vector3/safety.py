@@ -81,12 +81,19 @@ def too_warm(nozzle):
 
 
 class HeaterWatch:
-    """Judges one heater from its readings. No clock or printer of its own."""
+    """Judges one heater from its readings. No clock or printer of its own.
 
-    def __init__(self, name, over, idle, rise, fall, fall_seconds, after_off=None, low=None):
+    `hot` holds the rules of [hot] in limits.toml. They go by the heat that was really set, never
+    by the plastic chosen: up to hot["over"] nothing here is any different.
+    """
+
+    def __init__(self, name, over, idle, rise, fall, fall_seconds, after_off=None, hot=None,
+                 low=None):
         self.name, self.over, self.idle = name, over, idle
         (self.step, self.window), self.fall, self.fall_seconds = rise, fall, fall_seconds
         self.after_off = after_off      # limits for the time just after switching off
+        self.hot = hot
+        self.was_hot = False            # it was set to a hot one, and has not cooled since
         self.off_at = None              # when that was, while it is still recent
         self.low = low                  # the [watchdog] rules, if _check_low() is for this heater
         self.sagging_since = self.down_at = None
@@ -105,9 +112,12 @@ class HeaterWatch:
         self.missing = 0
         if target != self.target:
             just_off = self.after_off and self.target and target <= 0
+            # Turned down first, then off: still hot, and perhaps still on its way up.
+            self.was_hot = self._is_hot(self.target) or (
+                self.was_hot and reading > self.hot["over"])
             self.off_at, self.off_from, self.peak = now if just_off else None, reading, reading
             self.target = target
-            self.lowest = self.best = reading
+            self.lowest = self.best = self.top = reading
             self.best_at, self.low_since, self.reached = now, None, False
             self.sagging_since = None
             self.down_at = now if reading > target else None    # turned down
@@ -115,16 +125,28 @@ class HeaterWatch:
         self.lowest = min(self.lowest, reading)
         if self.off_at is not None:
             return self._check_after_off(now, reading)
-        if reading > max(target, self.lowest, self.idle) + self.over:
+        hot = self._is_hot(target)
+        over = min(self.over, self.hot["nozzle_over"]) if hot else self.over
+        if reading > max(target, self.lowest, self.idle) + over:
             return f"The {self.name} is too hot: {reading} C when set to {target:g} C."
         if target <= 0:
             return None
+        if hot and not self.reached:
+            # Heating slowly is allowed up there, so a sensor that slips out must show at once.
+            self.top = max(self.top, reading)
+            if reading <= self.top - self.hot["drop"]:
+                return (f"The {self.name} reading fell from {self.top} C to {reading} C while it was "
+                        "heating. The sensor may be loose.")
+        slow = hot and self.best >= self.hot["slow_from"]
+        step, window = self.hot["nozzle_rise"] if slow else (self.step, self.window)
         if not self.reached:
             if reading >= target - 3:
                 self.reached = True
-            elif reading >= self.best + self.step:
+            elif reading >= self.best + step:
                 self.best, self.best_at = reading, now
-            elif now - self.best_at > self.window:
+            elif now - self.best_at > window:
+                if hot:
+                    return f"The {self.name} only got to {self.top} C, not to {target:g} C."
                 return f"The {self.name} is not heating up properly ({reading} C)."
         elif reading >= target - self.fall:
             self.low_since = None
@@ -152,6 +174,9 @@ class HeaterWatch:
                     "you know why.")
         return None
 
+    def _is_hot(self, target):
+        return bool(self.hot and target and target > self.hot["over"])
+
     def _check_after_off(self, now, reading):
         """Just switched off: heat on its way to the sensor may still raise the reading.
 
@@ -159,7 +184,8 @@ class HeaterWatch:
         that is stuck on looks the same at first, but does not stop climbing.
         """
         rules, since = self.after_off, now - self.off_at
-        most = min(self.off_from + rules["rise"], max(rules["highest"], self.off_from))
+        highest = self.hot["highest"] if self.was_hot else rules["highest"]
+        most = min(self.off_from + rules["rise"], max(highest, self.off_from))
         wrong = reading > max(most, self.idle + self.over)
         if since <= rules["stop_climbing"]:
             self.peak = max(self.peak, reading)
@@ -205,8 +231,8 @@ class Supervisor:
         self._watches = [
             HeaterWatch(name, limits.cutoff[f"{name}_over"], limits.cutoff[f"{name}_idle"],
                         self._rules[f"{name}_rise"], self._rules[f"{name}_fall"],
-                        self._rules["fall_seconds"], limits.after_off if name == "nozzle" else None,
-                        self._rules if name == "nozzle" else None)
+                        self._rules["fall_seconds"],
+                        *((limits.after_off, limits.hot, self._rules) if name == "nozzle" else ()))
             for name in ("nozzle", "bed")]
         self._session = threading.Lock()    # one connect() or close() at a time
         self._stopping = threading.Lock()   # held while the port changes hands, too

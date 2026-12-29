@@ -10,7 +10,7 @@ from PySide6.QtWidgets import QPushButton
 from test_cooling import cool_down, says
 from test_printing_panel import at, begin, ended, ready  # noqa: F401  (a fixture)
 
-from vector3 import cooling, places
+from vector3 import cooling, places, plastics
 from vector3 import link as L
 from vector3 import printjob as P
 from vector3.panels import bed as B
@@ -419,3 +419,17 @@ def test_stop_and_the_page_in_the_smallest_window(ready):  # noqa: F811
     assert window.rect().contains(where(window, window.stop))
     for each in (panel.ended, panel.ended_detail, panel.press, panel.carry_on):
         assert each.width() <= window._scroll.viewport().width()
+
+
+def test_a_nozzle_that_stayed_too_cool_for_abs_gets_the_advice(window):
+    """The page makes its own sentences: the advice has to find what happened in them."""
+    class Job:
+        name, material = "part.gcode", "ABS"
+    panel = window.printing
+    panel._ending = ending(P.FAILED, reason="The nozzle only got to 225 C, not to 230 C.")
+    for material, advice in (("ABS", plastics.too_cool("ABS", panel._ending.reason)), ("PLA", "")):
+        Job.material, panel._job = material, Job
+        panel._show_ended()
+        said = panel.ended_detail.text().replace("\u200b", "")
+        assert bool(advice) == (material == "ABS") and said.endswith(advice or "from the beginning.")
+    panel._job = panel._ending = None

@@ -11,7 +11,7 @@ What is allowed, and how hot or far, is decided by gate.py and limits.toml.
 import math
 import re
 from array import array
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from . import bed_height
 from .gate import FIRMWARE_Z_CAP, HOMED_Z, WORD, Gate, Limits, Refused, clean
@@ -26,7 +26,9 @@ MOST_SHOWN = 20
 FAR_OUT = 3.0           # mm a wall may stick out over nothing. Prints that went well had 1.9 at
                         # most; in the door that was spoiled without supports it was 5.2
 GRAMS_PER_CM3 = {"PLA": 1.24, "ABS": 1.04}
+TOO_COLD = 10           # C under the most a plastic may be. PLA has its own numbers
 
+TOO_HOT = re.compile(r"(\S+) C is too hot for (.*) C\.")      # as gate.py says it
 NOTE = re.compile(r"\s*;\s*([A-Za-z][\w \[\]()]*?)\s*[=:]\s*(.*?)\s*$")
 NOT_THE_MODEL = {"custom", "skirt/brim", "skirt", "brim"}
 EXTRAS = {*NOT_THE_MODEL, "wipe tower", "prime-tower", "prime tower"}      # and supports
@@ -148,9 +150,63 @@ def check_lines(lines, material, limits=None):
     walk.finish()
 
     refusals, hidden = _gate_refusals(lines, material, limits)
-    refusals += walk.refusals
+    refusals = _or_choose_another(walk, refusals, material, limits)
+    refusals = _other_plastic(walk, material, limits) + refusals + walk.refusals
     return FileCheck(walk.summary(material), tuple(refusals), tuple(walk.warnings), hidden,
                      walk.part())
+
+
+def _other_plastic(walk, material, limits):
+    """The file is for another plastic than the one chosen: say which of the two to change.
+
+    A slicer may name the plastic in the file. If it names none that the app knows, the heat has
+    to do: too hot is refused by the gate, and too cold for anything but PLA is refused here.
+    """
+    chosen = limits.materials.get(material)
+    other = _named(walk, limits)
+    if chosen is None or not chosen.unlocked:
+        return []                       # refused already
+    if other is not None and other is not chosen:
+        change = f"If {other.name} is loaded, choose {other.name} on the Filament page. " \
+            if other.unlocked else ""
+        return [Finding(f"This file was sliced for {other.name}, but {chosen.name} is chosen. {change}"
+                        f"If {chosen.name} is loaded, slice the file again for {chosen.name}.")]
+    hottest, coldest = max(walk.temps["nozzle"], default=0), chosen.nozzle - TOO_COLD
+    if chosen.name != "PLA" and 0 < hottest < coldest:
+        return [Finding(f"This file heats the nozzle to {hottest:g} °C, which is too cold for "
+                        f"{chosen.name}: it needs at least {coldest:g} °C. If PLA is loaded, choose PLA on "
+                        f"the Filament page. If {chosen.name} is loaded, slice the file again for "
+                        f"{chosen.name}.")]
+    return []
+
+
+def _or_choose_another(walk, refusals, material, limits):
+    """Too hot for the plastic chosen, and the file does not say which it is for: it may be for a
+    hotter one. Only the words of the gate's first such refusal change: it stays refused."""
+    chosen = limits.materials.get(material)
+    hotter = [each for each in limits.materials.values()
+              if chosen and each.unlocked and each.nozzle > chosen.nozzle]
+    if not hotter or _named(walk, limits):
+        return refusals
+    hottest = max(walk.temps["nozzle"], default=0)
+    out, advice = [], " ".join(
+        [f"If {each.name} is loaded, choose {each.name} on the Filament page." for each in hotter
+         if each.nozzle - TOO_COLD <= hottest <= each.nozzle     # else that one refuses it too
+         and max(walk.temps["bed"], default=0) <= each.bed]
+        + [f"If {material} is loaded, slice the file again for {material}."])
+    for each in refusals:
+        if found := TOO_HOT.fullmatch(each.message):
+            words = f"{found[1]} °C is too hot for {found[2]} °C."
+            each = replace(each, message=f"{words} {advice}".strip())
+            advice = ""
+        out.append(each)
+    return out
+
+
+def _named(walk, limits):
+    """The plastic that the slicer wrote in the file, if the app knows it."""
+    named = walk.notes.get("filament_type", "").split(";")[0].strip().strip('"').upper()
+    return next((each for name, each in limits.materials.items() if name.upper() == named), None)
 
 
 def _gate_refusals(lines, material, limits):

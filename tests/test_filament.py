@@ -10,6 +10,7 @@ from PySide6.QtCore import QEvent, Qt
 from PySide6.QtGui import QKeyEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QLabel, QLineEdit
+from test_app import abs_locked      # noqa: F401  (a fixture)
 
 from vector3 import style, places
 from vector3.gate import Refused
@@ -124,7 +125,7 @@ def test_cannot_start_until_everything_is_ready(window):
     panel = window.filament
     assert not panel.load.isEnabled() and "Connect" in panel.words.text()
     window.connection.button.click()
-    run_until(lambda: "Choose PLA" in panel.words.text())
+    run_until(lambda: "Choose the plastic first." in panel.words.text())
     assert not panel.load.isEnabled() and not panel.unload.isEnabled()
     choose_pla(window)
     run_until(panel.load.isEnabled)
@@ -274,11 +275,11 @@ def test_walking_away(connected, monkeypatch, step):
 
 
 def test_heating_that_takes_too_long(connected, monkeypatch):
-    monkeypatch.setattr(F, "HEATING_SECONDS", 0.6)
+    monkeypatch.setitem(F.MELTS, "PLA", F.MELTS["PLA"]._replace(seconds=0.6))
     connected.connection.port.speed = 2
     panel = begin(connected)
     ended(connected, "Loading stopped")
-    assert "too long to heat" in panel.words.text() and confirmed_off(connected)
+    assert "too long to heat up: it only got to" in panel.words.text() and confirmed_off(connected)
 
 
 @pytest.mark.parametrize("step", ["heating", "ready", "feeding"])
@@ -442,7 +443,7 @@ def test_space_after_choosing_the_plastic_presses_nothing(window):
     assert not window.worker.link.gate.stopped and window.filament.step == window.filament.CHOOSE
 
 
-def test_abs_cannot_be_chosen_by_mouse_or_key(connected):
+def test_abs_cannot_be_chosen_by_mouse_or_key(abs_locked, connected):
     go(connected, places.FILAMENT)
     pla, locked = (connected.material.buttons[name] for name in ("PLA", "ABS"))
     run_until(lambda: pla.isChecked() and pla.isEnabled())
@@ -456,19 +457,19 @@ def test_abs_cannot_be_chosen_by_mouse_or_key(connected):
     assert connected.worker.link.gate.material.name == "PLA" and not locked.isChecked()
 
 
-def test_abs_unlocked_alone_can_be_chosen_but_not_loaded(connected, monkeypatch):
+def test_a_plastic_unlocked_alone_can_be_chosen_but_not_loaded(connected, monkeypatch):
     """Only limits.toml decides whether it can be chosen. That is not enough to load it."""
     materials = connected.worker.limits.materials
-    monkeypatch.setitem(materials, "ABS", dataclasses.replace(materials["ABS"], unlocked=True))
+    monkeypatch.setitem(materials, "PETG", dataclasses.replace(materials["PLA"], name="PETG"))
     choice = MaterialPanel(connected.worker)
-    assert "not available" not in choice.buttons["ABS"].text() and choice.buttons["ABS"].isEnabled()
-    assert not any("not been tested" in label.text() for label in choice.findChildren(QLabel))
+    assert "not available" not in choice.buttons["PETG"].text() and choice.buttons["PETG"].isEnabled()
     panel = connected.filament
     go(connected, places.FILAMENT)
     run_until(panel.load.isEnabled)
-    choice.buttons["ABS"].click()
-    run_until(lambda: panel._material == "ABS")
-    assert not panel.load.isEnabled() and not panel.unload.isEnabled() and "Choose PLA" in panel.words.text()
+    choice.buttons["PETG"].click()
+    run_until(lambda: panel._material == "PETG")
+    assert not panel.load.isEnabled() and not panel.unload.isEnabled()
+    assert panel.words.text() == "This app cannot load PETG yet."
     panel._prepare(True)                        # even if a press got past the button
     panel.checked.setChecked(True)
     assert not panel.heat.isEnabled()
@@ -478,8 +479,8 @@ def test_abs_unlocked_alone_can_be_chosen_but_not_loaded(connected, monkeypatch)
 
 def test_the_plastic_and_its_heat_are_written_down_once():
     source = Path(F.__file__).read_text()
-    assert source.count("190") == source.count('PLA"') == 1
-    assert "PLA should flow easily at 190 °C" in F.POOR[True]
+    for once in ('"PLA"', '"ABS"', "190", "225", "220"):
+        assert source.count(once) == 1, once
 
 
 @pytest.mark.parametrize("loading", [True, False])
@@ -493,6 +494,7 @@ def test_the_next_step_is_yellow_but_no_answer_is(connected, loading):
     assert yellow() == [panel.heat]
     panel.checked.setChecked(True)
     panel.heat.click()
+    run_until(lambda: printer(connected).nozzle.target)     # else it is hot with no heat set
     with connected.connection.port.lock:
         printer(connected).nozzle.temp = 180
     ready_for_an_answer(panel, panel.READY)

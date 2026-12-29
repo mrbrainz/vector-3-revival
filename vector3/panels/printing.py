@@ -11,7 +11,8 @@ from PySide6.QtWidgets import (QCheckBox, QFileDialog, QFrame, QGroupBox, QHBoxL
                                QProgressBar, QPushButton, QVBoxLayout, QWidget)
 
 from .. import link as L
-from .. import bed_height, cooling, notify, places, print_words, printjob, proof, record, style
+from .. import (bed_height, cooling, notify, places, plastics, print_words, printjob, proof, record,
+                style)
 from ..print_words import breakable, raising_left, short, time_left
 from ..safety import too_warm
 from ..worker import GUARD_GONE, about_guard
@@ -160,8 +161,11 @@ class PrintingPanel(QGroupBox):
         self.details = label()
         self.seen = picture.Canvas()    # before the boxes: is this the right part?
         self.no_picture = label()
+        self.file_bed = label("strong")
+        self.fumes = label()
         self.before = group(self.verdict, self.file, self.facts, self.findings, self.height,
-                            self.seen, self.no_picture, self.accept, self.clear_bed, (self.print, self.why_not),
+                            self.seen, self.no_picture, self.accept, self.clear_bed, self.file_bed,
+                            self.fumes, (self.print, self.why_not),
                             (self.other, self.more, None), self.details)
         for box in (self.accept, self.clear_bed):
             box.toggled.connect(self._refresh)
@@ -418,7 +422,8 @@ class PrintingPanel(QGroupBox):
         self._watch = ""
         self._under_way = self._begun = self._laid = False
         self._clock.stop()
-        self._cooling = cooling.Cooling(self._job.name, self._worker.supervisor.port)
+        self._cooling = cooling.Cooling(self._job.name, self._worker.supervisor.port,
+                                        self._job.material)
         self._kept, self._told, made = None, False, None
         if self._recorder is not None:
             made = record.Record(self._recorder, self._job, self._worker.supervisor.port,
@@ -808,7 +813,8 @@ class PrintingPanel(QGroupBox):
                 ending, self._cooled, self._worker.link.state != L.DISCONNECTED, self._off_late,
                 self._watch, self._cooled and self._bed_up)),
                 "the app stopped the print")
-        self.ended_detail.setText(breakable(words))
+        advice = plastics.too_cool(self._job.material, words) if self._job else ""
+        self.ended_detail.setText(breakable("\n".join(filter(None, (words, advice)))))
 
     def _show_page(self):
         page, cool = self._page(), self._heat is not None
@@ -869,6 +875,11 @@ class PrintingPanel(QGroupBox):
         self.accept.setText(print_words.anyway(warnings))
         self.accept.setVisible(bool(ok and warnings))
         self.clear_bed.setVisible(ok)
+        self.file_bed.setText(plastics.file_bed(
+            job.material, max(job.check.summary.bed_temps, default=0)) if job else "")
+        self.fumes.setText(plastics.fumes(job.material) if job else "")
+        for widget in (self.file_bed, self.fumes):
+            widget.setVisible(bool(ok and widget.text()))
         self.more.setVisible(job is not None)
         self.details.setText(print_words.details(job.name, job.check) if job else "")
         if not job:

@@ -4,6 +4,8 @@ from pathlib import Path
 
 import pytest
 
+from test_gate import locked
+
 from vector3 import bed_height
 from vector3.filecheck import check_file, check_lines
 from vector3.gate import Gate, Limits, clean
@@ -130,7 +132,7 @@ def test_several_temperatures_are_shown_as_a_range():
 # ---- refusals --------------------------------------------------------------
 @pytest.mark.parametrize("old, new, line, words", [
     ("M109 S190", "M109 S245", 11, "too hot for PLA"),
-    ("M190 S50", "M190 S70", 10, "the bed limit is 60 C"),
+    ("M190 S50", "M190 S70", 10, "too hot for PLA: the bed limit is 60 °C"),
     ("G1 X50 E2", "G1 X141 E2", 19, "off the bed"),
     ("G1 Y40 E4", "G1 Y141 E4", 23, "off the bed"),
     ("G1 Z0.3 F150", "G1 Z-1 F150", 14, "into the nozzle"),
@@ -162,8 +164,8 @@ def test_too_tall():
     assert check(("G1 Z10.3", "G1 Z120")).ok
 
 
-def test_locked_or_unknown_material():
-    only_refusal(check(material="ABS"), None, "locked")
+def test_locked_or_unknown_material(tmp_path):
+    only_refusal(check_lines(GOOD.splitlines(), "ABS", locked(tmp_path)), None, "locked")
     only_refusal(check(material="Cheese"), None, "Unknown material")
 
 

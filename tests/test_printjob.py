@@ -548,7 +548,16 @@ def test_a_heater_that_stops_just_short(tmp_path, port, boss, monkeypatch):
     running = Running(boss, job_from(tmp_path))
     at_nozzle(port, running)
     port.printer.nozzle.stuck_at = 187
-    fails(running, port, "did not reach 190 C")
+    fails(running, port, "did not reach 190 C and stay there in 2 minutes. The last reading was 187 C.")
+
+
+def test_a_reading_that_cannot_be_trusted_is_left_out_of_the_words(
+        tmp_path, port, boss, monkeypatch):
+    monkeypatch.setitem(boss.gate.limits.watchdog, "unused_minutes", 2)
+    read = P.PrintRun._read
+    monkeypatch.setattr(P.PrintRun, "_read", lambda self: replace(read(self), bed=None))
+    ending = Running(boss, job_from(tmp_path)).wait()
+    assert "The bed did not reach 50 C and stay there in 2 minutes. Heaters" in ending.detail
 
 
 def test_a_mistake_in_the_app(tmp_path, port, boss):

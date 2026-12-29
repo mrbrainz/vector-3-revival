@@ -10,12 +10,9 @@ bed = 60
 unlocked = true
 
 [materials.ABS]
-nozzle = 260        # from the manual (240-260 nozzle, 90-100 bed)
-bed = 100
-unlocked = false    # never tested with this app. Some print heads have a PTFE lining that can
-                    # give off harmful fumes from about 240. Keep it locked until you know yours
-                    # has none, the nozzle does not leak, the room is aired and Stop works, and
-                    # it has been tested hotter in small steps with somebody beside it.
+nozzle = 230        # the manual says 240-260, but the print head may have a PTFE lining, which can
+bed = 80            # give off harmful fumes from about 240-250. The manual says 90-100 for the bed, but we
+unlocked = true     # do not know what the plate is made of (the manual says acrylic, see docs/guide.md)
 
 [cutoff]            # used by the heater watchdog: degrees above the target
 nozzle_over = 15    # a normal first heat-up overshoots by about 8 (one printer)
@@ -27,7 +24,7 @@ bed_idle = 40
                     # climbing after the heater is off: stopped at 52 C, the nozzle of
                     # one printer went on to 84 C in 23 s
 rise = 60           # most it may climb from where it was switched off...
-highest = 225       # ...and never past this (for PLA; ABS needs its own number before it is unlocked)
+highest = 225       # ...and never past this. See [hot] for a nozzle set hotter than PLA may be
 stop_climbing = 40  # seconds until it must have stopped climbing
 start_falling = 60  # seconds until it must be cooling
 
@@ -44,6 +41,15 @@ low_up_to = 210             # only for targets up to this. Above, one printer's 
 low_waits = 120             # after turning down, a healthy nozzle first dips: wait this long
 silence_seconds = 15        # heat on and no temperature reply for this long
 unused_minutes = 15         # heat on but nothing sent for this long
+
+[hot]               # only while the nozzle is, or was last, set above `over`, whatever plastic is
+                    # chosen. Up to there nothing changes
+over = 210          # the most that PLA may be
+nozzle_over = 10    # cut off this far above the setting, instead of [cutoff]
+highest = 250       # after the heat is off, instead of [after_off]
+slow_from = 200     # from this reading on, one printer heats too slowly for [watchdog]: set to
+nozzle_rise = [3, 60]       # 225, it took about 30 s or more for each 5 C. So 3 C every 60 s...
+drop = 15           # ...but a reading that falls this far while heating is a fault at once
 
 [feeding]
 min_nozzle_target = 170     # no pushing filament through a cold nozzle

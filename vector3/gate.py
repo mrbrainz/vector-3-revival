@@ -91,6 +91,7 @@ class Limits:
         self.cutoff = data["cutoff"]
         self.watchdog = data["watchdog"]
         self.after_off = data["after_off"]
+        self.hot = data.get("hot")      # rules for a nozzle set hotter than PLA ever is, or None
         self.min_nozzle_target = data["feeding"]["min_nozzle_target"]
         self.max_feed = data["feeding"]["max_per_command"]
         self.x_max = data["space"]["x_max"]

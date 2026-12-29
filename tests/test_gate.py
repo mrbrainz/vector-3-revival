@@ -31,7 +31,7 @@ def test_agreed_limits():
     limits = Limits()
     pla, abs_ = limits.materials["PLA"], limits.materials["ABS"]
     assert (pla.nozzle, pla.bed, pla.unlocked) == (210, 60, True)
-    assert (abs_.nozzle, abs_.bed, abs_.unlocked) == (260, 100, False)
+    assert (abs_.nozzle, abs_.bed, abs_.unlocked) == (230, 80, True)
 
 
 @pytest.mark.parametrize("good, bad", [("M104 S210", "M104 S211"), ("M109 S190", "M109 S210.1"),
@@ -47,18 +47,27 @@ def test_no_heat_without_a_material_but_off_always_works():
     run(gate, "M104 S0", "M140 S0")
 
 
-def test_abs_is_locked(gate):
+def locked(tmp_path):
+    """The limits with a plastic that is locked. None is now, but the lock must still work."""
+    text = LIMITS_FILE.read_text()
+    path = tmp_path / "locked.toml"
+    path.write_text(text.replace("unlocked = true     #", "unlocked = false    #"))
+    assert path.read_text() != text
+    return Limits(path)
+
+
+def test_a_locked_plastic_is_refused(tmp_path):
+    gate = Gate(locked(tmp_path))
+    gate.choose_material("PLA")
     with pytest.raises(Refused, match="locked"):
         gate.choose_material("ABS")
     assert gate.material.name == "PLA"
 
 
-def test_unlocking_abs_is_only_a_settings_change(tmp_path):
-    text = LIMITS_FILE.read_text().replace("unlocked = false", "unlocked = true")
-    (tmp_path / "limits.toml").write_text(text)
-    gate = Gate(Limits(tmp_path / "limits.toml"))
+def test_pla_cannot_be_chosen_while_it_is_set_hotter_than_pla_may_be():
+    gate = Gate()
     gate.choose_material("ABS")
-    run(gate, "M104 S250")
+    run(gate, "M104 S230")
     with pytest.raises(Refused, match="Turn the heat down"):
         gate.choose_material("PLA")
 

@@ -12,7 +12,7 @@ from app_helpers import asked, go, heat, printer, run_until, slow_heat
 from PySide6.QtCore import QTimer
 
 from vector3 import link as L
-from vector3 import places
+from vector3 import gate, places
 from vector3.app import only_copy
 from vector3.fake_printer import FakePort
 
@@ -69,7 +69,14 @@ def test_stays_responsive_during_m109(connected):
     assert len(shown) > 10                              # and the numbers kept moving
 
 
-def test_abs_is_shown_locked_and_choice_matches_the_gate(connected):
+@pytest.fixture
+def abs_locked(tmp_path, monkeypatch):
+    path = tmp_path / "limits.toml"
+    path.write_text(gate.LIMITS_FILE.read_text().replace("unlocked = true     #", "unlocked = false    #"))
+    monkeypatch.setattr(gate, "LIMITS_FILE", path)
+
+
+def test_a_locked_plastic_is_shown_and_the_choice_matches_the_gate(abs_locked, connected):
     locked = connected.material.buttons["ABS"]
     assert not locked.isEnabled() and "not available" in locked.text()
     done = connected.worker.choose_material("ABS")      # even if something got past the button

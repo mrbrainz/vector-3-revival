@@ -244,7 +244,8 @@ def test_a_bed_that_never_gets_warm_names_the_chosen_temperature(
     monkeypatch.setitem(boss.gate.limits.watchdog, "unused_minutes", 2)
     ending = nozzle_waits(port, boss, tmp_path, temp=20, power=0.06).wait()
     assert ending.kind == P.FAILED and ending.heaters_off
-    assert "The bed did not reach 50 C" in ending.detail
+    assert re.search(r"The bed did not reach 50 C and stay there in 2 minutes. The last reading was "
+                     r"\d\d C\.", ending.detail)
     assert "M104 S190" not in map(plain, port.printer.executed)
     assert port.printer.nozzle.target == port.printer.bed.target == 0
 

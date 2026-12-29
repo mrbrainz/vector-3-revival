@@ -86,8 +86,9 @@ class Sensor:
 class Cooling:
     """One print's bed and nozzle. Give it every reading from the start of the print on."""
 
-    def __init__(self, name, port):
+    def __init__(self, name, port, plastic="PLA"):
         self.name, self.port = name, port
+        self.timed = f" {TIMED}" if plastic == "PLA" else ""    # another starts from a hotter bed
         self.bed = Sensor(BED_COOL, slack=5, fall=4, rise=60)
         self.nozzle = Sensor(NOZZLE_COOL, slack=30, fall=90, rise=300)
         self.announced = False      # the person has been told it can come off
@@ -138,7 +139,7 @@ class Cooling:
                         f"{NOZZLE_COOL} °C before you lift the hood. {HOOD}")
         return Heat(WAITING, f"Not yet: the bed is at {bed.degrees} °C",
                     f"The part can come off when the bed is under {BED_COOL} °C and the nozzle, now at "
-                    f"{nozzle.degrees} °C, is under {NOZZLE_COOL} °C. {HOOD} {TIMED}")
+                    f"{nozzle.degrees} °C, is under {NOZZLE_COOL} °C. {HOOD}{self.timed}")
 
     def _last(self, now):
         seen = [f"{name} {sensor.degrees} °C, {ago(now - sensor.at)}"

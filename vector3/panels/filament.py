@@ -7,6 +7,7 @@ out of that goes through _leave(), which turns it off and checks that it did.
 If that fails, or the cable comes out, the app's own Stop takes over.
 """
 import time
+from typing import NamedTuple
 
 from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QKeySequence, QShortcut
@@ -14,20 +15,36 @@ from PySide6.QtWidgets import (QCheckBox, QGroupBox, QLabel, QPushButton, QScrol
                                QVBoxLayout)
 
 from .. import link as L
-from .. import places, proof, style
+from .. import places, plastics, proof, style
 from ..gate import Refused
 from ..safety import too_warm
 from ..worker import GUARD_GONE, about_guard, in_plain_words
 
-# What can be loaded, and how hot for it. The words and the work both take it from here. Another
-# plastic needs its own heat: unlocking one in limits.toml is not enough to load it.
-PLASTIC, HEAT_TO = "PLA", 190
-HOT_ENOUGH = HEAT_TO - 3    # the watchdog calls this "reached" too
-COLDEST_FEED = 180      # measured just before each feed, not just asked for
+
+class Melt(NamedTuple):
+    """How one plastic is loaded and unloaded. The words and the work both take it from here."""
+    plastic: str
+    heat_to: int        # never above what limits.toml allows: the safety gate sees to that
+    hot_enough: int     # to begin feeding
+    coldest: int        # measured just before each feed, not just asked for
+    seconds: int        # to get there, or the heat goes off
+    takes: str
+    again: str = ""     # what to do if the nozzle did not get hot enough
+
+
+# Only what is in here can be loaded: unlocking a plastic in limits.toml is not enough.
+MELTS = {each.plastic: each for each in (
+    Melt("PLA", 190, 187, 180, 240, "about a minute and a half"),   # one real nozzle took about 90 s
+    # Up there the sensor of one printer hops 4 or 5 at a time. That took 2.6 to 3.2 minutes, and set
+    # any hotter the nozzle may not get there. The watchdog also counts 3 under the setting as hot.
+    Melt("ABS", 225, 222, 220, 360, "about three minutes",
+         "Try once more. If it happens again, this nozzle may not get hot enough for ABS."),
+)}
+
+
 FEED_MM = 5
 FEED_SPEED = 60         # mm a minute: slow, so each feed takes about 5 seconds
 MOST_FEEDS = 20         # 100 mm. A guess: the real distance is not measured yet
-HEATING_SECONDS = 240   # one real nozzle took about 90
 WAIT_SECONDS = 180      # hot, with nobody pressing anything
 OFF_SECONDS = 15        # for the printer to confirm the heat is off
 SETTLE_SECONDS = 0.5    # a second press in a hurry must not answer a question nobody has read
@@ -66,8 +83,8 @@ POOR = {
     True: "The heat is off. Do not try a hotter nozzle: it will not fix this. "
           f"{COOL_FIRST}. Then take the filament out, cut the end at a slant again and push it "
           "fully into the feeder, turning it as you push. Check that it is not bent or worn, and "
-          f"can turn freely on its reel. {PLASTIC} should flow easily at {HEAT_TO} °C. If "
-          f"it still does not, the filament may not be {PLASTIC}, or the nozzle may be blocked.",
+          "can turn freely on its reel. {plastic} should flow easily at {heat_to} °C. If "
+          "it still does not, the filament may not be {plastic}, or the nozzle may be blocked.",
     False: "The heat is off. Do not try a hotter nozzle, and do not pull hard. "
            f"{COOL_FIRST}. Then check that nothing is holding the filament.",
 }
@@ -78,6 +95,7 @@ class Run:
 
     def __init__(self, loading):
         self.loading = loading
+        self.melt = None                # how it goes for the plastic it began with, whatever comes
         self.over = False
         self.feeds = 0
         self.good = False               # the person saw that it worked
@@ -86,11 +104,14 @@ class Run:
 
 def heat_work(run):
     def work(printer):
+        chosen = printer.link.gate.material
+        if not run.over and (chosen is None or chosen.name != run.melt.plastic):
+            raise Refused("The plastic was changed, so nothing was heated.")
         if not run.over:
             # The printer starts with the nozzle fan on, which held one at 182 C.
             printer.link.ask("M107")
         if not run.over:
-            printer.link.ask(f"M104 S{HEAT_TO}")
+            printer.link.ask(f"M104 S{run.melt.heat_to}")
     return work
 
 
@@ -104,7 +125,7 @@ def feed_work(run):
         if time.monotonic() - clicked > STALE_SECONDS:
             raise Refused("The printer was busy for too long after your click, so nothing was fed.")
         nozzle = link.temperatures().nozzle
-        coldest = max(COLDEST_FEED, link.gate.limits.min_nozzle_target)
+        coldest = max(run.melt.coldest, link.gate.limits.min_nozzle_target)
         if nozzle < coldest:
             raise Refused(f"The nozzle is only at {nozzle} °C. It must be at least {coldest:g} °C "
                           "to move filament, so nothing was fed.")
@@ -149,14 +170,17 @@ class FilamentPanel(QGroupBox):
         self.note = QLabel()
         self.time_left = style.role(QLabel(), "strong")
         self.so_far = QLabel()              # how much has moved
+        self.fumes = style.role(QLabel(), "strong")     # just above the button that heats
         self.checked = QCheckBox("I have done all of this, and I will stay with the printer.")
         self.checked.toggled.connect(self._refresh)
         layout = QVBoxLayout(self)
-        for label in (self.heading, self.words, self.note, self.time_left, self.so_far):
+        for label in (self.heading, self.words, self.note, self.time_left, self.so_far,
+                      self.fumes):
             label.setWordWrap(True)
             label.setTextFormat(Qt.TextFormat.PlainText)
         # The time left comes before anything that can be longer or shorter, so it stays in one spot.
-        for widget in (self.heading, self.time_left, self.words, self.checked, self.so_far):
+        for widget in (self.heading, self.time_left, self.words, self.fumes, self.checked,
+                       self.so_far):
             layout.addWidget(widget)
 
         def button(pressed):
@@ -187,7 +211,6 @@ class FilamentPanel(QGroupBox):
         self.load.setText("Load filament")
         self.unload.setText("Unload filament")
         style.role(self.heat, "main")
-        self.heat.setText(f"Heat the nozzle to {HEAT_TO} °C")
 
         self._finished.connect(self._job_finished, Qt.ConnectionType.QueuedConnection)
         worker.reading.connect(self._show_reading)
@@ -236,7 +259,8 @@ class FilamentPanel(QGroupBox):
             self._claim = self._worker.claim("The filament change")
             if self._claim is None:
                 return
-            self._go(self.HEATING, HEATING_SECONDS)
+            self.run.melt = MELTS[self._material]
+            self._go(self.HEATING, self.run.melt.seconds)
             self._submit(heat_work(self.run), "Heating the nozzle")
 
     def _feed(self):
@@ -253,7 +277,8 @@ class FilamentPanel(QGroupBox):
 
     def _poor(self):
         if self.step == self.ASK:
-            self._leave(f"{self.run.name} stopped", POOR[self.run.loading])
+            self._leave(f"{self.run.name} stopped",
+                        POOR[self.run.loading].format_map(self.run.melt._asdict()))
 
     def _leave_early(self):
         if self.step in self.HOT:
@@ -302,8 +327,9 @@ class FilamentPanel(QGroupBox):
         elif self.step == self.COOLING:
             self._stop_instead("The printer did not confirm that the heat is off.")
         elif self.step == self.HEATING:
-            self._leave(f"{self.run.name} stopped", "The nozzle took too long to heat up. The heat "
-                        f"is off. {COOL_FIRST}.")
+            got = "" if self._nozzle is None else f": it only got to {self._nozzle} °C"
+            self._leave(f"{self.run.name} stopped", f"The nozzle took too long to heat up{got}. "
+                        f"The heat is off. {COOL_FIRST}. {self.run.melt.again}".strip())
         else:
             self._leave(f"{self.run.name} stopped", "Nobody pressed anything for a while, so the "
                         f"app turned the heat off. {COOL_FIRST}.")
@@ -336,12 +362,12 @@ class FilamentPanel(QGroupBox):
     def _show_reading(self, reading):
         self._nozzle = reading.nozzle
         if self.step in (self.READY, self.FEEDING, self.ASK) \
-                and self._worker.link.gate.state.nozzle_target != HEAT_TO:
+                and self._worker.link.gate.state.nozzle_target != self.run.melt.heat_to:
             self._leave(f"{self.run.name} stopped", "Something else in the app changed the nozzle's "
                         f"heat, so it has been turned off. {COOL_FIRST}.")
         elif self.step == self.HEATING:
-            if self._worker.link.gate.state.nozzle_target == HEAT_TO \
-                    and reading.nozzle >= HOT_ENOUGH and not self._busy:
+            if self._worker.link.gate.state.nozzle_target == self.run.melt.heat_to \
+                    and reading.nozzle >= self.run.melt.hot_enough and not self._busy:
                 self._go(self.READY, WAIT_SECONDS)
             else:
                 self._refresh(nozzle=reading.nozzle)
@@ -362,11 +388,14 @@ class FilamentPanel(QGroupBox):
         self._refresh()
 
     def _show_material(self, name):
+        another = name != self._material    # it also comes when the same one is clicked again
         if bool(name) != bool(self._material):
             self._material = name
             self._place_choice()
         self._material = name
-        if name != PLASTIC and self.step in self.HOT:
+        if another and self.step == self.PREPARE:
+            self.checked.setChecked(False)      # the card may say something else now
+        if self.step in self.HOT and name != self.run.melt.plastic:
             self._leave(f"{self.run.name} stopped",
                         f"The plastic was changed. The heat is off. {COOL_FIRST}.")
         self._refresh()
@@ -377,10 +406,18 @@ class FilamentPanel(QGroupBox):
 
     def _stopped(self, result):
         if self.step == self.ENDED and self._by_stop:
-            self._ending = self._ending[0], about_guard(result.message)
+            self._ending = self._ending[0], f"{about_guard(result.message)} {self._what_now(result)}".strip()
             # What ended it stays. Until the heat is known to be off, later news counts too.
             self._by_stop = not result.heaters_off
         self._refresh()
+
+    def _what_now(self, result):
+        """What to do about the reason, if this page knows more than the watchdog that gave it."""
+        if "while it was heating" in result.reason:
+            return ("Switch the printer off and let it cool before you look at it. Do not heat it again "
+                    "until the sensor is fixed.")
+        cool = "nozzle only got to" in result.reason and result.heaters_off
+        return self.run.melt.again if cool and self.run and self.run.melt else ""
 
     # ---- inside --------------------------------------------------------------
     def _submit(self, work, doing):
@@ -436,8 +473,10 @@ class FilamentPanel(QGroupBox):
         locked = proof.why_not_heat(self._worker.supervisor.port, self._worker.limits)
         if locked:
             return locked
-        if self._material != PLASTIC:
-            return f"Choose {PLASTIC} first. Only {PLASTIC} can be loaded for now."
+        if not self._material:
+            return "Choose the plastic first."
+        if self._material not in MELTS:
+            return f"This app cannot load {self._material} yet."
         if self._busy:
             return "Wait until the printer has finished what it is doing."
         if link.gate.state.heating:
@@ -457,7 +496,8 @@ class FilamentPanel(QGroupBox):
         step, loading = self.step, self.run is None or self.run.loading
         why_not = self._why_not() if step in (self.CHOOSE, self.PREPARE) else ""
         left = MOST_FEEDS - self.run.feeds if self.run else MOST_FEEDS
-        note, so_far, shown = "", "", []
+        note, so_far, fumes, shown = "", "", "", []
+        going = self.run.melt if self.run and self.run.melt else MELTS.get(self._material)
         if step == self.CHOOSE:
             heading = "Load or unload"
             words = places.not_said_yet(why_not) or ("The app heats the nozzle, moves the filament a little at a time, "
@@ -466,10 +506,11 @@ class FilamentPanel(QGroupBox):
         elif step == self.PREPARE:
             heading = "Before loading" if loading else "Before unloading"
             words, note = BEFORE[loading], places.not_said_yet(why_not)
+            fumes = plastics.fumes(self._material)
             shown = [self.heat, self.back]
         elif step == self.HEATING:
-            heading = f"Heating the nozzle to {HEAT_TO} °C"
-            words = "This usually takes about a minute and a half. Keep the hood closed."
+            heading = f"Heating the nozzle to {going.heat_to} °C"
+            words = f"This usually takes {going.takes}. Keep the hood closed."
             if nozzle is None and self.words.text().startswith(words):
                 words = self.words.text()       # keep showing the last reading
             elif nozzle is not None:
@@ -509,6 +550,10 @@ class FilamentPanel(QGroupBox):
         self.words.setText(words)
         self.note.setText(note)
         self.note.setVisible(bool(note))
+        self.fumes.setText(fumes)
+        self.fumes.setVisible(bool(fumes))
+        if going:
+            self.heat.setText(f"Heat the nozzle to {going.heat_to} °C")
         self.so_far.setText(so_far)
         self.so_far.setVisible(bool(so_far))
         if self._choice is not None:

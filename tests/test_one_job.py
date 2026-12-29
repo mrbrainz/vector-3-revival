@@ -348,7 +348,7 @@ def test_controls_come_back_however_it_ends(ready, monkeypatch, job, way):
             run_until(lambda: not paper._moving)
         assert not paper.running
     elif way == "failed":
-        monkeypatch.setattr(F, "COLDEST_FEED", 500)
+        filament.run.melt = filament.run.melt._replace(coldest=500)
         filament.feed.click()
     elif way == "finished" and job == FILAMENT:
         filament.feed.click()

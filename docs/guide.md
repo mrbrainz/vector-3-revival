@@ -11,7 +11,7 @@ A short guide to the Eaglemoss Vector 3 for someone new to 3D printing. Yours ma
 ## Before anything else
 
 - **The power switch is the only real emergency stop.** Know where it is, and keep it in reach. No button in an app replaces it. [Our advice]
-- The nozzle runs at about 190 °C and the bed at about 50 °C. Never leave the printer alone while it is heating or printing. [Our advice]
+- The nozzle runs at about 190 °C and the bed at about 50 °C. Never leave the printer alone while it is heating or printing. The app cannot notice every stuck temperature sensor, and the printer can then get much hotter than it shows. That is so for PLA and for ABS. That is why somebody should stay near it. If you see smoke or smell something sharp, use the printer's power switch. [Our advice]
 - **Do not count on the printer to notice a heating fault.** It stops heating if the nozzle sensor is unplugged or reads far too hot, but its check for a nozzle that is not heating properly is switched off. It also does not turn the heat off by itself if the computer goes quiet, so a sleeping Mac or a loose USB cable can leave the heaters on. [Firmware]
 - Switch off and unplug before touching any wiring or the parts inside. [Our advice]
 
@@ -60,7 +60,7 @@ Do these in order, with the printer cold: tape, level, paper test. Tape changes 
 2. Lay flat strips side by side, touching but **not overlapping**. Fold the ends under. [Manual]
 3. Keep nozzle moves away from the **front centre** when the bed is close. A metal clip there stands above the plate. [One printer]
 
-The manual says the plate is acrylic (p43). When it is cold, wipe it with a damp cloth. Do not use alcohol or acetone.
+The manual says the plate is acrylic (p43). When it is cold, wipe it with a damp cloth. Do not use alcohol or acetone. Tips for ABS often mention acetone: it ruins acrylic, so keep it away from the plate until you know what yours is made of.
 
 ### 2. Level the bed
 
@@ -109,14 +109,22 @@ The app keeps a height for each printer you choose, and will not print on a real
 |---|---|---|---|
 | PLA, to start with | 190 °C | 50 °C | Manual, p44 |
 | PLA, most the app allows | 210 °C | 60 °C | Our advice |
-| ABS | 240 to 260 °C | 90 to 100 °C | Manual, p26. **Not tested by this project, and locked in the app** |
+| ABS, what the manual says | 240 to 260 °C | 90 to 100 °C | Manual, p26 |
+| ABS, most the app allows | 230 °C | 80 °C | Our advice, see below |
 
 - Heating the nozzle to 190 °C takes about a minute and a half. It can go about 8 °C too high at first, then settle. [One printer]
-- The app cuts the heat at 15 °C over the nozzle setting, or 10 °C over the bed setting. Other programs may have no such limit. [Our advice]
+- The app cuts the heat at 15 °C over the nozzle setting, or 10 °C over the bed setting. Above 210 °C, so for ABS, it is 10 °C over the nozzle setting too. Other programs may have no such limit. [Our advice]
 - The nozzle can keep getting hotter for about half a minute after the heat goes off. [One printer]
 - **Let it cool below 100 °C before heating it again.** Reheating from about 160 °C or more can make it cool down for half a minute first, which looks like a fault. [One printer, and it fits the Firmware]
 - **Keep the room aired while the printer is hot.** We have not measured any fumes. [Our advice]
-- **Do not try ABS just because the manual lists it.** Some print heads have a plastic (PTFE) lining that can give off harmful fumes from about 240 to 250 °C. We do not know whether this one does. [Our advice]
+- **Look at the reel before you buy ABS.** It must allow 230 °C or less for the nozzle and 80 °C or less for the bed. Many need more. [Our advice]
+- **ABS gives off fumes.** Air the room, keep the hood closed and stay with the printer. If you see smoke or smell something sharp, use the printer's power switch. The manual (p47) also says that ABS can catch fire. [Manual, and Our advice]
+- **What we do not know about ABS on this printer.** Nobody in this project has printed it yet. The print head may have a plastic (PTFE) lining, which can break down and give off harmful fumes from about 240 to 250 °C. The manual says the build plate is acrylic (p43), which goes soft at about 90 to 100 °C, but on one printer it is a dark board with small holes, and we do not know what that is made of. That is why the app stays under the manual's numbers. ABS may stick less well that way, and large parts may curl. [Our advice]
+- **Keep the bed at 60 °C or lower for ABS until you know what your plate is made of.** If you cannot tell, treat it as acrylic. The app allows 80 °C, but an acrylic plate can bend when it gets too hot. Larger ABS parts will probably curl at 60 °C. [Our advice]
+- **Slicing for ABS.** The app's profile is for PLA. In PrusaSlicer, start from "Vector 3 PLA" and change these in Filament Settings: Filament type "ABS", Nozzle 230 °C and Bed 60 °C, both in both boxes, and under Cooling switch off "Enable auto cooling" and set "Bridges fan speed" to 0. Save it under a new name, such as "Vector 3 ABS". Slice again, and choose ABS in the app. The bed may go to 80 °C only once you know that the plate can stand it. [Our advice]
+- **If the nozzle does not get to 230 °C,** the app turns the heat off and says how hot it got. If it got to 225 °C or more and the reel allows it, slice again with the nozzle at 225 °C. If it stayed below that, this nozzle may not get hot enough for ABS. [Our advice]
+- **What to look for the first few times.** Plastic coming from above the nozzle, brown or soft plastic near the nozzle, and, once it is cold, a plate that is no longer flat. If you see any of these, stop and do not use ABS again until you know why. [Our advice]
+- **From ABS back to PLA.** Stay on ABS: unload the ABS, load the PLA, and push it through until it runs clean. If the app stops at 100 mm and it is not clean yet, load once more. Then choose PLA. The heat for PLA does not melt ABS, so what is left would block the nozzle. [Our advice]
 
 ## Loading filament
 

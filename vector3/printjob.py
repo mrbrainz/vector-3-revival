@@ -522,8 +522,9 @@ class PrintRun:
             if hits >= 2 or (close_since is not None and now - close_since >= NEARLY_FOR):
                 break
             if now - began > most:
-                raise LinkError(f"The {step.waits} did not reach {step.target:g} C "
-                                f"in {most / 60:.0f} minutes.")
+                last = "" if degrees is None else f" The last reading was {degrees:g} C."
+                raise LinkError(f"The {step.waits} did not reach {step.target:g} C and stay there "
+                                f"in {most / 60:.0f} minutes.{last}")
             self._pause_for_a_poll()
         if self._began is not None:
             self._waited += self.clock() - began
