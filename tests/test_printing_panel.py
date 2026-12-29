@@ -8,6 +8,7 @@ from PySide6.QtTest import QTest
 from test_printjob import BODY, CUBE, END, START
 
 from vector3 import link as L
+from vector3 import print_words
 from vector3 import printjob as P
 from vector3.panels.printing import LID, time_left
 
@@ -262,6 +263,16 @@ def test_closing_by_signal_never_asks(ready, question_open):
     (36 * 60, "About 35 min left"), (3600, "About 1 h left"), (5000, "About 1 h 25 min left")])
 def test_time_left_is_never_too_exact(seconds, words):
     assert time_left(seconds) == words
+
+
+@pytest.mark.parametrize("seconds, words, short", [
+    (None, "", ""), (30, "A few minutes left", "A few minutes left"),
+    (119, "At least 1 min left", "1+ min left"), (19.9 * 60, "At least 19 min left", "19+ min left"),
+    (39.9 * 60, "At least 35 min left", "35+ min left"), (3600, "At least 1 h left", "1+ h left"),
+    (5390, "At least 1 h 25 min left", "1 h 25+ min left")])
+def test_a_time_that_is_not_sure_promises_nothing(seconds, words, short):
+    assert time_left(seconds, sure=False) == words
+    assert print_words.in_the_list(words) == short
 
 
 def test_waits_until_a_warm_nozzle_has_cooled(ready, monkeypatch):

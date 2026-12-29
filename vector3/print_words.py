@@ -23,17 +23,28 @@ def short(name, most=40):
     return name if len(name) <= most else f"{name[:most - 15]}…{name[-14:]}"
 
 
-def time_left(seconds):
-    """An estimate, so never more exact than it deserves."""
+def time_left(seconds, sure=True):
+    """An estimate, so never more exact than it deserves. Not sure: it is likely to take longer,
+    so it is rounded down, to promise nothing."""
     if seconds is None:
         return ""
     minutes = seconds / 60
     if minutes < 1:
-        return "Less than a minute left"
-    minutes = round(minutes) if minutes < 20 else 5 * round(minutes / 5)
+        return "Less than a minute left" if sure else "A few minutes left"
+    whole = round if sure else int
+    minutes = whole(minutes) if minutes < 20 else 5 * whole(minutes / 5)
     hours, rest = divmod(minutes, 60)
     words = " ".join(filter(None, (f"{hours} h" if hours else "", f"{rest} min" if rest else "")))
-    return f"About {words} left"
+    return f"{'About' if sure else 'At least'} {words} left"
+
+
+def in_the_list(left):
+    """The same time, as short as the list of places needs it."""
+    if left.startswith("Less"):
+        return "Under 1 min left"
+    if left.startswith("At least "):        # the plus goes with the last number
+        return re.sub(r"(\d+)(\D*)$", r"\1+\2", left.removeprefix("At least "))
+    return left.removeprefix("About ")
 
 
 def raising_left(seconds):

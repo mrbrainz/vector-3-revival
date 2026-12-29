@@ -355,14 +355,15 @@ class PrintingPanel(QGroupBox):
         self.phase.setText(progress.phase)
         self.bar.setValue(progress.percent)
         printing = progress.phase == printjob.PRINTING
-        left = time_left(progress.seconds_left)
+        left = time_left(progress.seconds_left, progress.left_is_sure)
         self.left.setText(left if printing else "")
         self.left.setVisible(bool(self.left.text()))
         self.phase.setVisible(not self.left.text())     # the time says enough
         if progress.part:
             words = f"{self._warming(progress)} {left.replace(' left', '')} of printing to go."
         elif printing:
-            words = "This is an estimate and gets better as the print goes on." if left else ""
+            words = ("" if not left else "This is an estimate." if progress.left_is_sure else
+                     "The app gets a better idea as the print goes on.")
         else:
             words = {printjob.HOMING: "The head and the bed move to their end positions.",
                      printjob.RAISING: raising_left(progress.raising)}.get(progress.phase, "")
@@ -539,9 +540,7 @@ class PrintingPanel(QGroupBox):
         if self.running:
             if self.phase.text() == STOPPING:
                 return "Cancelling"
-            left = self.left.text()
-            return ("Printing" if not left else "Under 1 min left" if left.startswith("Less") else
-                    left.replace("About ", ""))
+            return print_words.in_the_list(self.left.text()) or "Printing"
         if (self._page() == COOL_DOWN and (self._heat.kind == cooling.WAITING or self._heat is FIRST_LOOK)
                 and not self._printer_not_ready()):
             return "Cooling down"

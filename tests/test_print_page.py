@@ -455,7 +455,7 @@ def test_printing_never_starts_before_both_are_warm(steps, words):
 def test_the_words_follow_the_real_order(at_print):
     window, _ = at_print
     panel, said = window.printing, []
-    panel.progressed.connect(lambda: said.append(panel.detail.text().split(". About")[0] + ".")
+    panel.progressed.connect(lambda: said.append(panel.detail.text().split(". At least")[0] + ".")
                              if panel.running and "Warming" in panel.phase.text() else None)
     begin(at_print)
     at(panel, P.PRINTING)
@@ -513,6 +513,33 @@ def test_no_time_is_said_once_it_is_being_cancelled(at_print, monkeypatch):
     run_until(lambda: not window.strip.isVisible() and button.status != "Cancelling")
 
 
+def test_the_words_change_once_the_time_is_sure(at_print):
+    window, _ = at_print
+    panel = begin(at_print)
+    at(panel, P.PRINTING)
+    panel._run, run = object(), panel._run              # no more news from the real print
+    window.worker.busy_changed.disconnect(panel._show_doing)
+    panel._progressed.disconnect(panel._show_progress)
+    try:
+        for sure, left, under, status, strip in (
+                (False, "At least 35 min left", "The app gets a better idea as the print goes on.",
+                 "35+ min left", "Printing, at least 35 min left"),
+                (True, "About 40 min left", "This is an estimate.", "40 min left",
+                 "Printing, about 40 min left"),
+                (True, "About 45 min left", "This is an estimate.", "45 min left",     # slower: it shows
+                 "Printing, about 45 min left")):
+            seconds = 44 * 60 if "45" in left else 38 * 60
+            panel._show_progress(P.Progress(P.PRINTING, 20, seconds, left_is_sure=sure))
+            assert (panel.left.text(), panel.detail.text(), panel.standing, panel.going_on) == (
+                left, under, status, strip)
+        panel._show_progress(P.Progress(P.PRINTING, 20, 38 * 60, "nozzle", 195, left_is_sure=False))
+        assert panel.detail.text().endswith("At least 35 min of printing to go.")
+    finally:
+        panel._run = run
+        panel._progressed.connect(panel._show_progress)
+    ended(panel)
+
+
 def test_no_time_is_said_while_it_warms_up(at_print):
     window, _ = at_print
     panel = begin(at_print)
@@ -526,10 +553,11 @@ def test_every_time_fits_in_the_list(window):
     _, line = button.fonts()
     panel._run = object()
     try:
-        for seconds in (10, 60, 35 * 60, 5000, 12 * 3600 + 55 * 60, 99 * 3600 + 55 * 60):
-            panel.left.setText(print_words.time_left(seconds))
-            assert QFontMetrics(line).horizontalAdvance(panel.standing) <= button.WIDE - 15, panel.standing
-        assert panel.standing == "99 h 55 min left"
+        for sure, last in ((True, "99 h 55 min left"), (False, "99 h 55+ min left")):
+            for seconds in (10, 60, 35 * 60, 5000, 12 * 3600 + 55 * 60, 99 * 3600 + 55 * 60):
+                panel.left.setText(print_words.time_left(seconds, sure))
+                assert QFontMetrics(line).horizontalAdvance(panel.standing) <= button.WIDE - 15, panel.standing
+            assert panel.standing == last
     finally:
         panel._run = None
     assert QFontMetrics(line).horizontalAdvance("Cooling down") <= button.WIDE - 15
