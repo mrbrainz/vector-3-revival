@@ -24,6 +24,9 @@
   note() and delete() give False if they could not be done. Say so, and carry on.
 - `unreadable` is how many could not be read this time (1 if it is the whole folder), so an
   empty list with unreadable > 0 does not mean that nothing was ever printed.
+- put_aside() is how many damaged ones have been put aside since the app was opened, whoever
+  found them: read(), or begin(), add(), answer() or note(). `unreadable` counts one only in the
+  read() that finds it, so don't add the two up.
 
 Each print has its own small file in the settings folder, prints/<key>.json, so damage to
 one never costs another. A damaged one is renamed to end in .damaged, and left there.
@@ -47,6 +50,7 @@ GOOD, NOT_RIGHT, NO_ANSWER = "good", "not right", ""
 KEY = re.compile(r"\d{8}T\d{6}Z-[0-9a-f]{8}")
 
 _one_at_a_time = threading.RLock()
+_aside = set()                  # the keys of those put aside since the app was opened
 
 
 @dataclass(frozen=True)
@@ -126,6 +130,11 @@ def read():
     return Past(sorted(prints, key=lambda one: one.start, reverse=True), unreadable)
 
 
+def put_aside():
+    """How many prints were damaged and put aside since the app was opened. Never waits."""
+    return len(_aside)
+
+
 def answer(key, turned_out):
     """How it turned out: GOOD, NOT_RIGHT or NO_ANSWER. It can be changed later."""
     return _change(key, turned_out=turned_out)
@@ -191,6 +200,7 @@ def _load(key):
             number += 1
             aside = path.with_name(f"{path.name}.{number}.damaged")
         os.rename(path, aside)
+        _aside.add(key)
         return None
 
 

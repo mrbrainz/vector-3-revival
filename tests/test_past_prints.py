@@ -231,6 +231,60 @@ def test_nothing_writes_over_a_damaged_one(do):
     assert len(P.read().prints) == 1
 
 
+# ---- how many were put aside -----------------------------------------------------------
+@pytest.fixture
+def newly_opened(monkeypatch):
+    """As when the app has just been opened."""
+    monkeypatch.setattr(P, "_aside", set())
+
+
+FINDING = {"reading": lambda key: P.read(), "answering": lambda key: P.answer(key, P.GOOD),
+           "a note": lambda key: P.note(key, "Hi"),
+           "beginning": lambda key: P.begin(**AT_THE_START),
+           "saving": lambda key: add()}
+
+
+@pytest.mark.parametrize("find", FINDING.values(), ids=FINDING)
+def test_one_put_aside_is_counted_once_whoever_finds_it(newly_opened, find):
+    key, other = add(), add(1)
+    assert P.put_aside() == 0
+    file(key).write_bytes(b"broken")
+    assert P.put_aside() == 0                           # nobody has found it yet
+    find(key)
+    assert P.put_aside() == 1
+    for again in FINDING.values():
+        again(key)
+    assert P.put_aside() == 1
+    file(other).write_bytes(b"broken")
+    assert P.read().unreadable == 1 and P.put_aside() == 2
+
+
+def test_the_same_print_damaged_twice_counts_as_one(newly_opened):
+    for _ in 1, 2:
+        file(add()).write_bytes(b"broken")
+        P.read()
+    assert len([name for name in names() if name.endswith(".damaged")]) == 2
+    assert P.put_aside() == 1
+
+
+def test_one_from_an_earlier_time_or_that_cannot_be_moved_is_not_counted(newly_opened, locked):
+    P.FOLDER.mkdir(parents=True)
+    (P.FOLDER / "20261218T130509Z-00000000.json.damaged").write_bytes(b"broken")
+    broken = add()
+    file(broken).write_bytes(b"broken")
+    locked()
+    assert P.read().unreadable == 1 and not P.answer(broken, P.GOOD)
+    assert P.put_aside() == 0
+
+
+def test_found_by_many_at_once_it_is_still_one(newly_opened):
+    key = add()
+    file(key).write_bytes(b"broken")
+    with ThreadPoolExecutor(8) as pool:
+        list(pool.map(lambda n: list(FINDING.values())[n % 3](key), range(48)))
+    assert P.put_aside() == 1
+
+
 def test_a_folder_that_cannot_be_written_still_shows_its_prints(locked):
     key, broken = add(), add(1)
     file(broken).write_bytes(b"broken")
