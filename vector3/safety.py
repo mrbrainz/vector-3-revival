@@ -83,16 +83,18 @@ def too_warm(nozzle):
 class HeaterWatch:
     """Judges one heater from its readings. No clock or printer of its own."""
 
-    def __init__(self, name, over, idle, rise, fall, fall_seconds, after_off=None):
+    def __init__(self, name, over, idle, rise, fall, fall_seconds, after_off=None, low=None):
         self.name, self.over, self.idle = name, over, idle
         (self.step, self.window), self.fall, self.fall_seconds = rise, fall, fall_seconds
         self.after_off = after_off      # limits for the time just after switching off
         self.off_at = None              # when that was, while it is still recent
+        self.low = low                  # the [watchdog] rules, if _check_low() is for this heater
+        self.sagging_since = self.down_at = None
         self.target = None
         self.missing = 0
 
-    def check(self, now, reading, target):
-        """A description of the problem, or None."""
+    def check(self, now, reading, target, fan=True):
+        """A description of the problem, or None. `fan`: the part fan is on, or may be."""
         # First, so that nothing is ever judged by a reading that is not real.
         # After a restart the first one is often 2 C, however hot it is.
         if reading < 5:
@@ -107,6 +109,8 @@ class HeaterWatch:
             self.target = target
             self.lowest = self.best = reading
             self.best_at, self.low_since, self.reached = now, None, False
+            self.sagging_since = None
+            self.down_at = now if reading > target else None    # turned down
         # After turning down, the reading only has to fall, not be there already.
         self.lowest = min(self.lowest, reading)
         if self.off_at is not None:
@@ -128,6 +132,24 @@ class HeaterWatch:
             self.low_since = now
         elif now - self.low_since > self.fall_seconds:
             return f"The {self.name} has cooled to {reading} C when set to {target:g} C."
+        return self._check_low(now, reading, fan) if self.low else None
+
+    def _check_low(self, now, reading, fan):
+        """A little too low for too long. The sensor may be stuck there while the nozzle gets
+        hotter and hotter. The part fan cools a healthy nozzle that far, so only without it."""
+        rules, below = self.low, self.target - reading
+        on_its_way = not self.reached or (self.down_at is not None
+                                          and now - self.down_at < rules["low_waits"])
+        if fan or on_its_way or below < rules["nozzle_low"] or self.target > rules["low_up_to"]:
+            self.sagging_since = None
+        elif self.sagging_since is None:
+            self.sagging_since = now
+        elif now - self.sagging_since >= rules["low_seconds"]:
+            # Whether the heat is off is said after this, once it is known: see Stopped.
+            return (f"The {self.name} read {reading} °C, {below:g} below its setting, for "
+                    f"{rules['low_seconds']} seconds. The sensor may be loose or the heater weak. "
+                    "Look at them once everything is cold. If it happens again, do not print until "
+                    "you know why.")
         return None
 
     def _check_after_off(self, now, reading):
@@ -183,7 +205,8 @@ class Supervisor:
         self._watches = [
             HeaterWatch(name, limits.cutoff[f"{name}_over"], limits.cutoff[f"{name}_idle"],
                         self._rules[f"{name}_rise"], self._rules[f"{name}_fall"],
-                        self._rules["fall_seconds"], limits.after_off if name == "nozzle" else None)
+                        self._rules["fall_seconds"], limits.after_off if name == "nozzle" else None,
+                        self._rules if name == "nozzle" else None)
             for name in ("nozzle", "bed")]
         self._session = threading.Lock()    # one connect() or close() at a time
         self._stopping = threading.Lock()   # held while the port changes hands, too
@@ -562,7 +585,7 @@ class Supervisor:
                                        (self._watches[1], temps.bed, state.bed_target)):
             if reading is None:
                 continue
-            problem = watch.check(now, reading, target)
+            problem = watch.check(now, reading, target, state.fan)
             if problem and (heating or reading >= 5):
                 return problem
         if heating:

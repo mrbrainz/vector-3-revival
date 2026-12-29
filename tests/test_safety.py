@@ -337,6 +337,106 @@ def test_too_hot():
     assert "too hot" in w.check(2, 206, 190)
 
 
+def low_watch(target=190):
+    """One that has just reached its heat, 100 seconds after it was switched on."""
+    w = HeaterWatch("nozzle", 15, 45, [5, 45], 15, 20, low=Gate().limits.watchdog)
+    assert w.check(0, 20, target, False) is None and w.check(40, target - 3, target, False) is None
+    assert w.check(100, target, target, False) is None
+    return w
+
+
+def alarm(w, readings, target=190, fan=False, start=101):
+    """(seconds, words) of the first alarm, one reading a second. None if there is none."""
+    for now, reading in enumerate(readings):
+        words = w.check(start + now, reading, target, fan)
+        if words:
+            return now, words
+    return None
+
+
+@pytest.mark.parametrize("target", [180, 190, 210])
+@pytest.mark.parametrize("below", [6, 9, 14])
+def test_a_sensor_stuck_a_little_low_is_noticed(target, below):
+    seconds, words = alarm(low_watch(target), [target - below] * 200, target)
+    assert seconds == 60
+    assert words == (
+        f"The nozzle read {target - below} °C, {below} below its setting, for 60 seconds. The "
+        "sensor may be loose or the heater weak. Look at them once everything is cold. If it happens "
+        "again, do not print until you know why.")
+
+
+def test_a_sensor_that_sinks_slowly_is_noticed():
+    assert alarm(low_watch(), [190 - now // 10 for now in range(300)])[0] == 120
+
+
+def test_a_little_low_is_no_alarm_when_it_is_ordinary():
+    assert alarm(low_watch(), [185] * 2000) is None                         # only 5 below
+    assert alarm(low_watch(), ([184] * 59 + [185]) * 20) is None            # never for 60 s
+    assert alarm(low_watch(), [181] * 2000, fan=True) is None               # the fan does that
+    assert alarm(low_watch(225), [215] * 2000, 225) is None                 # not for ABS
+
+
+def test_low_counts_from_when_the_fan_goes_off():
+    w = low_watch()
+    assert alarm(w, [181] * 500, fan=True) is None
+    assert alarm(w, [181] * 200, start=601)[0] == 60
+    w = low_watch()
+    for start in range(101, 1001, 60):      # never off for long enough
+        assert alarm(w, [181] * 59, start=start) is None
+        assert w.check(start + 59, 181, 190, True) is None
+
+
+def test_a_new_setting_is_not_too_low_while_the_nozzle_is_on_its_way():
+    w = low_watch()
+    assert alarm(w, [190 + now // 8 for now in range(140)], 210) is None    # slowly up
+    assert alarm(w, [210] * 50 + [204] * 59 + [210], 210, start=241) is None
+    # Turned down, a healthy nozzle dips. 74 s was the longest that was calculated.
+    w = low_watch(210)
+    dip = [210 - now * 2 for now in range(10)] + [190] * 56 + [183] * 74 + [190] * 100
+    assert alarm(w, dip, 190) is None
+    # But a sensor that is stuck there is noticed all the same.
+    w = low_watch(210)
+    assert alarm(w, dip[:70] + [183] * 300, 190)[0] == 120 + 60
+
+
+def test_the_old_limit_is_no_weaker():
+    """15 or more below for 20 s, with the fan on or off."""
+    for fan in (True, False):
+        seconds, words = alarm(low_watch(), [175] * 21 + [174] * 30, fan=fan)
+        assert seconds == 21 + 21 and "has cooled to 174 C" in words
+
+
+def test_the_app_notices_a_stuck_sensor_with_the_fan_off(boss, port, events):
+    boss.link.ask("M107")
+    heat(boss, port, 185)
+    wait_for(lambda: boss._watches[0].reached)
+    port.printer.nozzle.stuck_at = 182
+    wait_for(lambda: stops(events))
+    assert stops(events)[0].reason.startswith("The nozzle read 182 °C, 8 below its setting, for 60 s")
+    assert stops(events)[0].heaters_off and is_off(port)
+
+
+def test_the_app_leaves_the_same_reading_alone_with_the_fan_on(boss, port, events):
+    boss.link.ask("M107")
+    heat(boss, port, 185)
+    wait_for(lambda: boss._watches[0].reached)
+    boss.link.ask("M106 S255")
+    port.printer.nozzle.stuck_at = 182
+    since = boss.clock()
+    wait_for(lambda: boss.clock() > since + 90)
+    assert not stops(events) and boss._watches[0].reached
+
+
+def test_the_printer_starts_with_its_fan_on(boss):
+    assert boss.gate.state.fan
+    for command, on in (("M107", False), ("M106 S90", True), ("M106 S0", False), ("M106", True)):
+        boss.link.ask(command)
+        assert boss.gate.state.fan == on, command
+    boss.link.ask("M107")
+    boss.gate.reset()                       # as after a restart
+    assert boss.gate.state.fan
+
+
 def test_one_missing_reading_is_forgiven():
     w = watch()
     assert w.check(0, 100, 190) is None and w.check(1, 0, 190) is None

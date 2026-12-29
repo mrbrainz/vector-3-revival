@@ -37,6 +37,11 @@ bed_rise = [3, 120]
 nozzle_fall = 15            # once hot, dropping this far below the target...
 bed_fall = 10
 fall_seconds = 20           # ...for this long is a fault
+nozzle_low = 6              # with the part fan off, even this far below the target...
+low_seconds = 60            # ...for this long is a fault: a stuck or loose sensor. In 14 real hours
+                            # it was 24 s at most. With the fan on, a healthy nozzle can stay lower
+low_up_to = 210             # only for targets up to this. Above, one printer's sensor hops 4 or 5
+low_waits = 120             # after turning down, a healthy nozzle first dips: wait this long
 silence_seconds = 15        # heat on and no temperature reply for this long
 unused_minutes = 15         # heat on but nothing sent for this long
 

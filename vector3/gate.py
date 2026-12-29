@@ -117,6 +117,7 @@ class State:
     nozzle_target: float = 0.0
     bed_target: float = 0.0
     too_high: bool = False      # the last height asked for was beyond reach
+    fan: bool = True            # the part fan: the board turns it on by itself when it starts
 
     @property
     def heating(self):
@@ -248,8 +249,11 @@ class Gate:
             return replace(s, homed=frozenset())
         if name == "G4" and (values.get("S") or 0) + (values.get("P") or 0) / 1000 > 60:
             raise Refused("Pauses over a minute are refused: Stop could not cut in.")
-        if name == "M106" and not 0 <= (values.get("S") or 0) <= 255:
-            raise Refused("Fan speed must be between 0 and 255.")
+        if name in ("M106", "M107"):
+            speed = values.get("S", 255) if name == "M106" else 0
+            if not 0 <= speed <= 255:
+                raise Refused("Fan speed must be between 0 and 255.")
+            return replace(s, fan=speed > 0)
         if name == "M110" and values.get("N") != -1:
             raise Refused("Only Printrun's own line-number reset is allowed.")
         return s
