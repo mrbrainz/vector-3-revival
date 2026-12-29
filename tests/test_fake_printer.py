@@ -2,6 +2,9 @@
 import errno
 import os
 import pty
+import signal
+import subprocess
+import sys
 import termios
 import time
 import tty
@@ -330,7 +333,7 @@ def test_a_port_that_could_not_be_made_is_tried_again(monkeypatch, no_waiting, m
     calls = failing(monkeypatch, module, name, 3 * each, problem)
     with FakePort(speed=50) as port:
         assert len(calls) == 3 * each + 1
-        assert files_open() == before + 1               # only the one that works
+        assert files_open() == before + 2       # only the one that works, and the lock
         with serial.Serial(port.path, 115200, timeout=5) as link:
             assert link.readline()                      # it starts up, so the port works
 
@@ -366,3 +369,90 @@ def test_it_can_be_plugged_in_later_if_that_failed(monkeypatch, no_waiting):
         port.plug_in()
         with serial.Serial(port.path, 115200, timeout=5) as link:
             assert link.readline()
+
+
+# ---- a program that was killed leaves its guard and its link -----------------------
+MAKES_A_PORT = """
+import time
+import no_real_ports
+from vector3.fake_printer import FakePort
+port = FakePort()
+print(port.path, flush=True)
+time.sleep(60)
+"""
+
+
+@pytest.fixture
+def other_program():
+    folders = os.pathsep.join([os.getcwd(), os.path.dirname(__file__)])
+    program = subprocess.Popen([sys.executable, "-c", MAKES_A_PORT], text=True,
+                               stdout=subprocess.PIPE, env={**os.environ, "PYTHONPATH": folders})
+    program.path = program.stdout.readline().strip()
+    assert os.path.islink(program.path)
+    yield program
+    program.kill()
+    program.wait()
+    program.stdout.close()
+
+
+def test_the_link_of_a_killed_program_goes_when_the_next_port_is_made(other_program):
+    other_program.kill()
+    other_program.wait()
+    with FakePort():
+        assert not os.path.lexists(os.path.dirname(other_program.path))
+
+
+def test_nor_can_its_guard_reach_a_port_with_the_same_number(other_program, monkeypatch):
+    """It must be gone before the new port is ready, or the guard could just be in time."""
+    number = os.readlink(other_program.path)
+    other_program.kill()
+    other_program.wait()
+    seen, link = [], os.symlink
+    monkeypatch.setattr(os, "symlink", lambda name, path: (
+        seen.append((name, os.path.lexists(other_program.path))), link(name, path)))
+    ports = [FakePort() for _ in range(5)]
+    for port in ports:
+        port.close()
+    assert not any(there for _, there in seen)
+    if number not in dict(seen):
+        pytest.skip("the Mac gave that number to another program")
+
+
+@pytest.mark.parametrize("frozen", [False, True])
+def test_the_link_of_a_living_program_stays(other_program, frozen):
+    if frozen:
+        other_program.send_signal(signal.SIGSTOP)
+    with FakePort() as port:
+        fake_printer.forget_dead_ports()
+        assert os.path.islink(other_program.path) and os.path.islink(port.path)
+    assert os.path.islink(other_program.path)
+
+
+def test_a_link_nobody_can_vouch_for_is_left_alone(tmp_path, monkeypatch):
+    """Made by an older copy of the app, or not one of ours at all."""
+    monkeypatch.setattr(fake_printer.tempfile, "tempdir", str(tmp_path))
+    old, other = tmp_path / "fake-vector3-old", tmp_path / "something-else"
+    for folder in (old, other):
+        folder.mkdir()
+        (folder / "port").symlink_to("/dev/ttys999")
+    (other / fake_printer.IN_USE).touch()
+    fake_printer.forget_dead_ports()
+    assert (old / "port").is_symlink() and (other / "port").is_symlink()
+
+
+def test_a_port_that_is_only_just_being_made_is_left_alone(tmp_path, monkeypatch):
+    monkeypatch.setattr(fake_printer.tempfile, "tempdir", str(tmp_path))
+    new = tmp_path / "fake-vector3-new"
+    new.mkdir()
+    (new / fake_printer.IN_USE).touch()                 # made, but not locked yet
+    fake_printer.forget_dead_ports()
+    assert (new / fake_printer.IN_USE).exists()
+
+
+def test_closing_leaves_nothing():
+    before = files_open()
+    port = FakePort()
+    port.unplug()
+    port.plug_in()
+    port.close()
+    assert files_open() == before and not os.path.exists(os.path.dirname(port.path))

@@ -14,10 +14,14 @@ Two layers:
 Try it by hand:  python -m vector3.fake_printer --speed 10
 """
 import argparse
+import contextlib
+import fcntl
+import glob
 import os
 import pty
 import re
 import select
+import shutil
 import sys
 import tempfile
 import termios
@@ -483,6 +487,27 @@ class FakePrinter:
             self.actual[axis] = min(FRAME, max(0.0, where))
 
 
+FOLDER, IN_USE = "fake-vector3-", "in-use"
+
+
+def forget_dead_ports():
+    """Take away the links of pretend ports whose program was killed.
+
+    The crash guard of such a program goes on trying its link, for up to 10 minutes. The Mac
+    gives the port's number out again, so the guard would restart somebody else's pretend
+    printer. Each FakePort keeps a lock for as long as its program lives, frozen or not.
+    Without a lock file it cannot be known, so that one is left alone.
+    """
+    for mark in glob.glob(os.path.join(glob.escape(tempfile.gettempdir()), f"{FOLDER}*", IN_USE)):
+        folder = os.path.dirname(mark)
+        link = os.path.join(folder, "port")
+        with contextlib.suppress(OSError), open(mark) as file:
+            fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)        # fails while it is in use
+            if os.path.islink(link):        # none yet: it is only just being made
+                os.unlink(link)
+                shutil.rmtree(folder, ignore_errors=True)
+
+
 class FakePort:
     """Runs a FakePrinter behind a virtual serial port at `.path`.
 
@@ -493,14 +518,20 @@ class FakePort:
     def __init__(self, printer=None, speed=1.0):
         self.printer = printer or FakePrinter()
         self.speed = speed
-        self._folder = tempfile.TemporaryDirectory(prefix="fake-vector3-")
+        self._folder = tempfile.TemporaryDirectory(prefix=FOLDER)
+        self._in_use = open(os.path.join(self._folder.name, IN_USE), "w")
+        fcntl.flock(self._in_use, fcntl.LOCK_EX)
         self.path = os.path.join(self._folder.name, "port")
         self.lock = threading.RLock()   # hold this to inspect the printer safely
         self.connections = 0
         self._master = None
         self._connected = False
         self._stop = threading.Event()
-        self.plug_in()
+        try:
+            self.plug_in()
+        except OSError:
+            self._in_use.close()
+            raise
         self._thread = threading.Thread(target=self._loop, daemon=True)
         self._thread.start()
 
@@ -527,6 +558,7 @@ class FakePort:
             tty.setraw(slave)
             os.set_blocking(master, False)
             name = self._name(slave)
+            forget_dead_ports()     # now, as one of them may have had this very number
             if os.path.islink(self.path):
                 os.unlink(self.path)
             os.symlink(name, self.path)
@@ -562,6 +594,7 @@ class FakePort:
         self._thread.join(2)
         self.unplug()
         self._folder.cleanup()
+        self._in_use.close()
 
     def __enter__(self):
         return self
