@@ -346,22 +346,32 @@ def test_stop_while_the_printer_is_busy(connected, busy):
 
 
 def test_stop_while_stopping(connected, monkeypatch):
-    heat(connected, "M104 S190")
-    real, stops = connected.worker.supervisor.stop, []
+    heat(connected, "M104 S190", "M140 S50")
+    supervisor = connected.worker.supervisor
+    # A watchdog that never saw the heat on takes the warmth left after Stop for a fault.
+    run_until(lambda: supervisor._watches[0].target == 190)
+    real, stops, pressed = supervisor.stop, [], threading.Event()
 
-    def slow(reason):
-        stops.append(reason)
-        time.sleep(0.4)
+    def held(reason):
+        """No stop is over before the last press, however slow the Mac is. One that the
+        watchdog adds by itself is no press, so it is not counted."""
+        if reason == "Stopped by you.":
+            stops.append(reason)
+            pressed.wait(20)
         return real(reason)
-    monkeypatch.setattr(connected.worker.supervisor, "stop", slow)
-    for _ in range(10):
-        assert stop_is_ready(connected)
-        connected.stop.click()
-        run_until(lambda: bool(stops))
+    monkeypatch.setattr(supervisor, "stop", held)
+    try:
+        for _ in range(10):
+            assert stop_is_ready(connected)
+            connected.stop.click()
+            run_until(lambda: bool(stops))
+        assert len(stops) == 1                  # never two at once
+    finally:
+        pressed.set()
     run_until(lambda: connected.worker._stop_thread is None)
     assert len(stops) == 2                      # one more, not ten
     run_until(connected.halted.isVisible)
-    assert printer(connected).nozzle.target == 0
+    assert printer(connected).nozzle.target == 0 and printer(connected).bed.target == 0
 
 
 def test_stop_with_nothing_connected(window):
