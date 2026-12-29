@@ -707,6 +707,91 @@ def test_the_time_left_is_true_on_the_pretend_printer(tmp_path, port, boss):
     assert not sure[0] and sure[-1] and sure == sorted(sure)
 
 
+# ---- filament used ----------------------------------------------------------
+def filament_out(commands):
+    """The most filament that was out, worked out from what the printer ran."""
+    relative = relative_e = False
+    count = out = most = 0.0
+    for command in commands:
+        name, *words = command.split()
+        e = next((float(word[1:]) for word in words if word[0] == "E"), None)
+        if name in ("G90", "G91"):
+            relative = name == "G91"
+        elif name in ("M82", "M83"):
+            relative_e = name == "M83"
+        elif name == "G92" and e is not None:
+            count = e
+        elif name == "G1" and e is not None:
+            fed = e if relative or relative_e else e - count
+            count, out = count + fed, out + fed
+            most = max(most, out)
+    return most
+
+
+def pulls_back(at, relative):
+    """0.1 mm a move, and now and then a pull-back, a push and a new count."""
+    e = at / 10
+    if at % 40:
+        return "" if at % 40 in (1, 2) else f"G1 X{20 + at % 2 * 40} E{0.1 if relative else e % 4:.1f} F3000\n"
+    return "G1 E-1.5 F1800\nG1 E1.5\n" if relative else "G1 E2.4 F1800\nG1 E3.9\nG92 E0.2\n"
+
+
+ABSOLUTE, RELATIVE = (("M83\n" if relative else "") + "".join(
+    pulls_back(at, relative) for at in range(3, 1200)) for relative in (False, True))
+in_both_ways = pytest.mark.parametrize("body", [ABSOLUTE, RELATIVE], ids=["absolute", "relative"])
+
+
+@in_both_ways
+def test_filament_of_a_finished_print(tmp_path, port, boss, body):
+    body = body[:len(body) // 6].rpartition("\n")[0] + "\n"
+    running = Running(boss, job_from(tmp_path, START + body + END))
+    assert running.run.fed_mm == 0
+    assert running.wait().kind == P.FINISHED
+    ran = filament_out(carried_out(port.printer))
+    assert ran > 10 and running.run.fed_mm == pytest.approx(ran, abs=0.01)
+    assert running.run.fed_mm == pytest.approx(running.run.job.check.summary.filament_mm)
+
+
+@in_both_ways
+@pytest.mark.parametrize("how", ["cancelled", "stopped", "unplugged", "restarted"])
+def test_filament_of_a_print_that_did_not_finish(tmp_path, port, boss, body, how):
+    job = job_from(tmp_path, START + body + END)
+    printer, ran = port.printer, []
+    run_line = printer._run
+    printer._run = lambda line: (ran.append(plain(line)), run_line(line))[1]
+    running = Running(boss, job)
+    wait_for(lambda: running.run.fed_mm > 12)
+    if how == "restarted":
+        with port.lock:
+            printer.reset()
+    else:
+        {"cancelled": running.run.cancel, "stopped": boss.stop, "unplugged": port.unplug}[how]()
+    kind = {"cancelled": P.CANCELLED, "stopped": P.STOPPED}.get(how, P.FAILED)
+    assert running.wait().kind == kind
+    used = running.run.fed_mm
+    assert used == pytest.approx(filament_out(ran), abs=1)
+    assert 12 < used < job.check.summary.filament_mm - 5
+    time.sleep(0.2)
+    assert running.run.fed_mm == used
+
+
+def test_no_filament_before_the_first_plastic(tmp_path, port, boss):
+    running = Running(boss, job_from(tmp_path))
+    at_homing(port, running)
+    boss.stop()
+    assert running.wait().kind == P.STOPPED and running.run.fed_mm == 0
+
+
+def test_a_damaged_line_counts_once(tmp_path, port, boss):
+    running = Running(boss, job_from(tmp_path))
+    at_printing(port, running)
+    for _ in range(4):
+        port.printer.corrupt_next = True
+        wait_for(lambda: not port.printer.corrupt_next)     # it has been damaged
+    assert running.wait().kind == P.FINISHED
+    assert running.run.fed_mm == pytest.approx(running.run.job.check.summary.filament_mm)
+
+
 def test_heat_off_in_the_file_does_not_end_the_print_early(tmp_path, port, boss):
     """The watchdog has heat-off confirmed itself, but must wait for the print to end."""
     after = "".join(f"G1 X{20 + at % 2 * 80} F3000\n" for at in range(60))

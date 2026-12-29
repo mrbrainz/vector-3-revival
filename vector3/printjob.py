@@ -4,6 +4,7 @@
     run = PrintRun(supervisor, job, warnings_accepted=True)
     ending = run.run()                      # blocks until the print has ended
     run.cancel()                            # from another thread
+    run.fed_mm                              # filament used, also after it was stopped
 
 Only what was checked is sent: the file is never read again. Three things differ
 from the file. As it is read, before the check, the current bed height is put in
@@ -81,6 +82,7 @@ class Step(NamedTuple):
     waits: str = OTHER      # "nozzle" or "bed"
     target: float = 0.0
     raises: bool = False    # brings the bed up towards the nozzle
+    feed_mm: float = 0.0    # filament pushed out; below 0 when it is pulled back
 
 
 @dataclass(frozen=True)
@@ -177,7 +179,8 @@ def _steps(lines, material, limits):
             for word in words:
                 if word[0] == "F":
                     speed = float(word[1:])
-            feeds = after.position[3] > before.position[3]
+            feed_mm = after.position[3] - before.position[3]
+            feeds = feed_mm > 0
             if first_move is None:
                 first_move = len(steps)
             if feeds and cold:
@@ -189,7 +192,7 @@ def _steps(lines, material, limits):
                                                     target=_target(after, part)))
                 cold.clear()
             steps.append(Step(number, command, _move_seconds(before, after, speed), feeds,
-                              raises=after.position[2] < before.position[2] - 1))
+                              raises=after.position[2] < before.position[2] - 1, feed_mm=feed_mm))
             continue
         part, plain = WAIT_FOR.get(name, (OTHER, name))
         steps.append(Step(number, " ".join([plain, *words]), _other_seconds(name, words)))
@@ -267,6 +270,8 @@ class PrintRun:
         self._phase = None
         self._done = 0.0            # seconds of movement sent
         self._line = 0              # the last line of the job that was sent
+        self._out = 0.0             # mm of filament out just now, after pulling some back
+        self.fed_mm = 0.0           # the most that was out: what this print has used so far
         self._total = sum(step.seconds for step in job.steps) or 1.0
         self._began = None          # when the first plastic was laid down
         self._before = 0.0          # seconds of movement before then
@@ -351,6 +356,8 @@ class PrintRun:
             self._tell(phase)
             self._send(step.command, step.seconds)
             self._done, self._line = self._done + step.seconds, step.line
+            self._out += step.feed_mm
+            self.fed_mm = max(self.fed_mm, self._out)
             if self.job.early:
                 self._bed_waits = step.line == self.job.early.last or (
                     self._bed_waits and not _moves(step.command))
