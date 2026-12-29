@@ -1,9 +1,15 @@
 """Each quirk of the real Vector 3, checked on the pretend one."""
+import errno
+import os
+import pty
+import termios
 import time
+import tty
 
 import pytest
 import serial
 
+from vector3 import fake_printer
 from vector3.fake_printer import BED_BOTTOM, FakePort, FakePrinter
 
 
@@ -286,3 +292,77 @@ def test_usb_cable_pulled_and_put_back(port):
     port.plug_in()
     with serial.Serial(port.path, 115200, timeout=0.05) as link:
         read_until(link, b"start")
+
+
+# ---- when the Mac cannot make a port (seen with many tests at once) ---------------
+@pytest.fixture
+def no_waiting(monkeypatch):
+    monkeypatch.setattr(fake_printer, "PORT_WAITS", (0, 0, 0))
+
+
+def files_open():
+    return len(os.listdir("/dev/fd"))
+
+
+def failing(monkeypatch, module, name, times, problem):
+    """The first `times` calls fail. Returns the list of calls."""
+    calls, real = [], getattr(module, name)
+
+    def sometimes(*arguments):
+        calls.append(arguments)
+        if len(calls) <= times:
+            raise problem
+        return real(*arguments)
+    monkeypatch.setattr(module, name, sometimes)
+    return calls
+
+
+FAULTS = [(os, "ttyname", OSError(errno.ERANGE, "Result too large")),
+          (pty, "openpty", OSError("out of pty devices")),
+          (tty, "setraw", termios.error(errno.EIO, "Input/output error"))]
+
+
+@pytest.mark.parametrize("module, name, problem", FAULTS, ids=[fault[1] for fault in FAULTS])
+def test_a_port_that_could_not_be_made_is_tried_again(monkeypatch, no_waiting, module, name,
+                                                       problem):
+    before = files_open()
+    each = fake_printer.NAME_TRIES if name == "ttyname" else 1     # calls in one try
+    calls = failing(monkeypatch, module, name, 3 * each, problem)
+    with FakePort(speed=50) as port:
+        assert len(calls) == 3 * each + 1
+        assert files_open() == before + 1               # only the one that works
+        with serial.Serial(port.path, 115200, timeout=5) as link:
+            assert link.readline()                      # it starts up, so the port works
+
+
+@pytest.mark.parametrize("module, name, problem", FAULTS, ids=[fault[1] for fault in FAULTS])
+def test_a_port_that_can_never_be_made_says_so_and_leaves_nothing_open(monkeypatch, no_waiting,
+                                                                        module, name, problem):
+    before = files_open()
+    calls = failing(monkeypatch, module, name, 99, problem)
+    with pytest.raises(OSError, match="could not make a port for the pretend printer, in 4 tries"):
+        FakePort()
+    assert len(calls) == 4 * (fake_printer.NAME_TRIES if name == "ttyname" else 1)
+    assert files_open() == before
+
+
+def test_a_name_that_is_not_known_yet_is_asked_for_again_on_the_same_port(monkeypatch):
+    waits = []
+    monkeypatch.setattr(fake_printer.time, "sleep", waits.append)
+    names = failing(monkeypatch, os, "ttyname", 2, FAULTS[0][2])
+    ports = failing(monkeypatch, pty, "openpty", 0, None)
+    with FakePort():
+        assert (len(names), len(ports), waits) == (3, 1, [])
+
+
+def test_it_can_be_plugged_in_later_if_that_failed(monkeypatch, no_waiting):
+    with FakePort(speed=50) as port:
+        port.unplug()
+        with monkeypatch.context() as patch:
+            failing(patch, os, "ttyname", 99, FAULTS[0][2])
+            with pytest.raises(OSError):
+                port.plug_in()
+        assert not os.path.lexists(port.path)
+        port.plug_in()
+        with serial.Serial(port.path, 115200, timeout=5) as link:
+            assert link.readline()

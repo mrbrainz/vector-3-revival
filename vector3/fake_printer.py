@@ -20,6 +20,7 @@ import re
 import select
 import sys
 import tempfile
+import termios
 import threading
 import time
 import tty
@@ -37,6 +38,8 @@ MAX_FEED = dict(X=3000, Y=3000, Z=350, E=10000)  # [source] mm/min
 SOFT_MAX = dict(X=140, Y=140, Z=130)             # [source] checked on every move
 HOMED_Z = 120.0                 # [seen] what the firmware calls the bottom
 BED_BOTTOM = 134.1              # [seen] true gap between nozzle and bed there
+PORT_WAITS = 0.05, 0.1, 0.2, 0.4, 0.8     # seconds before each new try at making a port
+NAME_TRIES = 5                  # at asking the Mac what it called a new port
 FRAME = 140.0                   # [source] X/Y travel
 COLD = 170.0                    # [guess] below this PLA does not flow
 
@@ -505,13 +508,45 @@ class FakePort:
         with self.lock:
             if self._master is not None:
                 return
-            self._master, slave = pty.openpty()
+            # The Mac now and then fails at this when many are made at once.
+            for wait in (*PORT_WAITS, None):
+                try:
+                    self._master = self._make_port()
+                    return
+                except (OSError, termios.error) as problem:
+                    if wait is None:
+                        raise OSError("The Mac could not make a port for the pretend printer, in "
+                                      f"{len(PORT_WAITS) + 1} tries. Close other programs and try "
+                                      f"again. ({problem})") from problem
+                    time.sleep(wait)
+
+    def _make_port(self):
+        """One try. Returns our end of it, or raises and leaves nothing open."""
+        master, slave = pty.openpty()
+        try:
             tty.setraw(slave)
-            os.set_blocking(self._master, False)
+            os.set_blocking(master, False)
+            name = self._name(slave)
             if os.path.islink(self.path):
                 os.unlink(self.path)
-            os.symlink(os.ttyname(slave), self.path)
+            os.symlink(name, self.path)
+        except BaseException:
+            os.close(master)
+            raise
+        finally:
             os.close(slave)
+        return master
+
+    @staticmethod
+    def _name(slave):
+        """With many programs making ports, the Mac may not know the name at first (Errno 34),
+        but does when asked again at once."""
+        for _ in range(NAME_TRIES - 1):
+            try:
+                return os.ttyname(slave)
+            except OSError:
+                pass
+        return os.ttyname(slave)
 
     def unplug(self):
         """Pull the USB cable out. The printer itself stays powered."""
