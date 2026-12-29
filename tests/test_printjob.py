@@ -620,20 +620,91 @@ def test_the_mac_stays_awake_while_printing(tmp_path, port, boss):
     assert running.wait().kind == P.FINISHED
 
 
-def test_time_left_starts_with_the_slicer_and_learns(tmp_path, boss):
-    job = job_from(tmp_path, START + BODY * 40 + "; estimated printing time (normal mode) = 50m 0s\n")
-    assert job.seconds == 3000
+def clocked(tmp_path, boss, total=2000.0, slicer=3000, before=0.0):
+    """A print by a clock of our own: at(seconds since the first plastic, seconds of
+    movement done) is what it says of the time left, and whether it is sure."""
     now = [0.0]
-    run = P.PrintRun(boss, job, True, clock=lambda: now[0])
-    run._tell(P.GETTING_READY)
-    assert run._seconds_left(0, 0) == 3000
-    run._began, run._phase = 0.0, P.PRINTING
-    run._total = 2000.0                         # the slicer says 1.5 times that
-    assert run._seconds_left(0, 0) == 3000
-    now[0] = 2000.0                             # really going at half the speed
-    assert run._seconds_left(1000.0, 0.5) == pytest.approx(2000)
+    minutes = f"; estimated printing time (normal mode) = {slicer // 60}m {slicer % 60}s\n"
+    run = P.PrintRun(boss, job_from(tmp_path, START + BODY + minutes), True, clock=lambda: now[0])
+    run._total, run._began, run._before, run._phase = total, 0.0, before, P.PRINTING
+
+    def at(seconds, done):
+        now[0] = seconds
+        return run._time_left(done)
+    return run, at
+
+
+def test_time_left_starts_with_the_slicer_and_learns(tmp_path, boss):
+    run, at = clocked(tmp_path, boss)
+    run._began, run._phase = None, P.GETTING_READY
+    assert at(0, 0) == (3000, False)
+    run._began, run._phase = 0.0, P.PRINTING    # the slicer says 1.5 times what we worked out
+    assert at(0, 0) == (3000, False)
+    assert at(2000, 1000)[0] == pytest.approx(2000)     # really going at half the speed
     run._waited = 1000.0                        # unless half of it was spent warming up
-    assert run._seconds_left(1000.0, 0.5) == pytest.approx(1000)
+    assert at(2000, 1000)[0] == pytest.approx(1000)
+    run._phase = P.FINISHING
+    assert at(3000, 2000) == (None, False)
+
+
+@pytest.mark.parametrize("before", (0, 100, 400))
+def test_moves_before_the_first_plastic_do_not_make_it_look_fast(tmp_path, boss, before):
+    """The clock starts with the plastic, so those moves say nothing about the pace."""
+    _, at = clocked(tmp_path, boss, 2000 + before, 2000 + before, before)
+    for printed in range(0, 2000, 100):
+        assert at(printed, before + printed)[0] == pytest.approx(2000 - printed)
+
+
+def test_it_is_sure_once_it_knows_the_pace(tmp_path, boss):
+    _, as_planned = clocked(tmp_path, boss, 3000)
+    assert not as_planned(290, 290)[1]                  # not in the first tenth
+    assert as_planned(310, 310)[1]
+    _, slow = clocked(tmp_path, boss, 3000)
+    assert not slow(1.3 * 590, 590)[1]                  # far from what the slicer said...
+    assert slow(1.3 * 610, 610)[1]                      # ...until ten minutes of it
+    _, short = clocked(tmp_path, boss, 600, 600)
+    assert not short(1.3 * 290, 290)[1]
+    assert short(1.3 * 310, 310)[1]                     # or half of a short print
+
+
+def test_it_stays_sure(tmp_path, boss):
+    _, at = clocked(tmp_path, boss, 3000)
+    assert at(310, 310)[1]
+    assert at(600, 320)[1]                              # even if it then goes slowly
+
+
+def test_the_time_left_does_not_wobble_up_but_a_slow_print_shows(tmp_path, boss):
+    _, at = clocked(tmp_path, boss, 3000)
+    first = at(1000, 1000)[0]
+    assert first == pytest.approx(2000)
+    assert at(1020, 1001)[0] == first                   # 2 % more is only wobble
+    assert at(1200, 1010)[0] == pytest.approx(1200 / 1010 * 1990)
+    assert at(1210, 1100)[0] == pytest.approx(1.1 * 1900)
+
+
+def test_the_time_left_is_true_on_the_pretend_printer(tmp_path, port, boss):
+    now, told, ends = boss.clock, [], []
+    send = boss.link.print_line
+
+    def print_line(command, *options, **more):
+        if command.startswith("M84"):   # comes after a homing, which is waited for
+            ends.append(now())
+        return send(command, *options, **more)
+    boss.link.print_line = print_line
+    running = Running(boss, job_from(tmp_path, START + moves(1, 500) + END))
+    running.run.on_progress = lambda news: told.append((now(), news))
+    assert running.wait(60).kind == P.FINISHED
+    end = ends[0]
+    judged = [(end - at, news) for at, news in told
+              if news.phase == P.PRINTING and news.percent >= 10 and end - at > 60]
+    assert len(judged) > 10
+    for left, news in judged:
+        if news.left_is_sure:
+            assert news.seconds_left == pytest.approx(left, rel=0.15, abs=20), news
+        else:                                           # "at least": never too much
+            assert 0.8 * left <= news.seconds_left <= left + 5, news
+    sure = [news.left_is_sure for _, news in told if news.phase == P.PRINTING]
+    assert not sure[0] and sure[-1] and sure == sorted(sure)
 
 
 def test_heat_off_in_the_file_does_not_end_the_print_early(tmp_path, port, boss):

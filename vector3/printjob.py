@@ -53,6 +53,11 @@ NEARLY_FOR = 30.0       # ...if it stays that close for this many seconds
 MOTORS_HOLD = 300.0
 BACKS_OFF = 3.0         # mm: homing ends by raising the bed 2 mm from its switch and back
 
+# The time left.
+SETTLED = 600.0         # seconds of printing after which only the real pace counts
+CLOSE = 0.15            # or it is sure already when the slicer was as close as this
+WOBBLE = 0.05
+
 GETTING_READY = "Getting ready"
 HOMING = "Finding the start position"
 RAISING = "Raising the bed"
@@ -231,6 +236,7 @@ class Progress:
     target: float = 0.0                 # ...and how hot it must get
     raising: float | None = None        # seconds until the bed is up, while it comes up
     line: int = 0                       # the last one sent, counted as in the lines checked
+    left_is_sure: bool = False          # else it is likely to take longer: say "at least"
 
 
 @dataclass(frozen=True)
@@ -263,7 +269,9 @@ class PrintRun:
         self._line = 0              # the last line of the job that was sent
         self._total = sum(step.seconds for step in job.steps) or 1.0
         self._began = None          # when the first plastic was laid down
+        self._before = 0.0          # seconds of movement before then
         self._waited = 0.0          # time spent waiting for heat since then
+        self._left, self._sure = 0.0, False     # what was last said about the time left
         self._moved = False         # the printer has been told to move
         self._last_moved = 0.0      # when the last move sent should be over
         self._bed_waits = False     # the bed is up, and waits for the heat
@@ -333,7 +341,7 @@ class PrintRun:
                 continue
             self._let_moves_catch_up()
             if step.feeds and self._began is None:
-                self._began = self.clock()
+                self._began, self._before = self.clock(), self._done - self._moving_for()
             if at > last_feed:
                 phase = FINISHING
             elif self._began is not None:
@@ -523,22 +531,35 @@ class PrintRun:
         # 100 % is kept for the end, when the heaters are off as well.
         percent = min(99, int(share * 100))
         raising = max(0.0, self._raised_at - self.clock()) if phase == RAISING else None
-        self.on_progress(Progress(phase, percent, self._seconds_left(done, share), part, target,
-                                  raising, self._line))
+        seconds, sure = self._time_left(done)
+        self.on_progress(Progress(phase, percent, seconds, part, target,
+                                  raising, self._line, sure))
 
-    def _seconds_left(self, done, share):
-        """The slicer's estimate at first, and more and more the real pace so far."""
+    def _time_left(self, done):
+        """(seconds, sure): the slicer's estimate at first, and more and more the real pace.
+
+        Checked against eight real prints. Early on it is a little short, so until the pace is
+        known it is not sure. Once it is, it stays sure: the words must not change to and fro.
+        """
         if self._phase in (CANCELLING, FINISHING):
-            return None
+            return None, False
         expected = self.job.seconds or self._total
         if self._began is None:
-            return expected
+            return expected, False
         spent = self.clock() - self._began - self._waited
         pace = expected / self._total           # real seconds for each worked-out second
-        trust = min(1.0, done / 600)            # ten minutes of printing settles it
-        if done > 0:
-            pace = (1 - trust) * pace + trust * spent / done
-        return (self._total - done) * pace
+        printed = done - self._before           # the clock did not run before that
+        if printed > 0:
+            real, share = spent / printed, done / self._total
+            settled = printed >= SETTLED or abs(real / pace - 1) <= CLOSE
+            self._sure = self._sure or share >= 0.5 or share >= 0.1 and settled
+            trust = min(1.0, printed / SETTLED)
+            pace = (1 - trust) * pace + trust * real
+        left = (self._total - done) * pace
+        # A little more than last time is only wobble. Really slower counts.
+        if not self._left <= left <= self._left * (1 + WOBBLE):
+            self._left = left
+        return self._left, self._sure
 
 
 def _moves(command):
