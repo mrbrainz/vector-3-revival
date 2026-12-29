@@ -218,7 +218,7 @@ def test_the_screen_shows_the_height_and_checks_again_if_it_changes(files, ready
     panel.accept.setChecked(True), panel.clear_bed.setChecked(True)
     measure(133.26, gate)                       # between opening and printing
     panel._start()
-    assert not panel.running and "bed height has changed" in panel.why_not.text()
+    assert not panel.running and "bed height has changed" in panel.note.text()
     run_until(lambda: panel._job is not None and not panel._doing)
     assert "the app will use 133.26 mm" in panel.height.text()
     assert not panel.accept.isChecked() and not panel.clear_bed.isChecked()

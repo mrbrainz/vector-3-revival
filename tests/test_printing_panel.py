@@ -54,12 +54,13 @@ def ended(panel, limit=40):
 
 def test_says_what_is_missing_first(window):
     panel = window.printing
-    assert not panel.print.isEnabled() and "Choose a file" in panel.why_not.text()
+    assert panel.ready.isVisibleTo(panel) and "Connect" in panel.first.text()      # before any file
+    assert not panel.print.isEnabled() and not panel.print.isVisibleTo(panel)
     panel.load(str(CUBE))
     assert "material first" in panel.why_not.text()
     window.material.buttons["PLA"].click()      # the check follows the material by itself
     run_until(lambda: panel._job is not None)
-    assert "Line 25" in panel.findings.text() and "37 min" in panel.findings.text()
+    assert "Line 25" in panel.details.text() and "37 min" in panel.facts.text()
     assert "Connect" in panel.why_not.text() and not panel.print.isEnabled()
 
 
@@ -68,8 +69,10 @@ def test_both_boxes_must_be_ticked(ready):
     panel = window.printing
     choose(window, path)
     assert "no brim" in panel.findings.text() or "Could not tell" in panel.findings.text()
-    assert "warnings" in panel.why_not.text()
-    panel.accept.click()
+    assert panel.why_not.text() == "Tick both boxes first."
+    panel.clear_bed.click()
+    assert "warnings" in panel.why_not.text() and not panel.print.isEnabled()
+    panel.clear_bed.click(), panel.accept.click()
     assert "Check the printer" in panel.why_not.text() and not panel.print.isEnabled()
     panel.clear_bed.click()
     assert panel.print.isEnabled() and panel.lid.text() == LID and panel.lid.isVisibleTo(panel)
@@ -91,14 +94,15 @@ def test_prints_to_the_end(ready):
     panel = begin(ready)
     assert not panel.choose.isEnabled()
     at(panel, P.WARMING["bed"])
-    assert "reaches 50 °C" in panel.detail.text() and "bed" in panel.temperatures.text().lower()
+    assert panel.detail.text().startswith(
+        "Warming up the bed to 50 °C. Then the nozzle heats up, and printing starts.")
     assert not window.material.buttons["PLA"].isEnabled()
     at(panel, P.PRINTING)
     run_until(lambda: panel.bar.value() > 5)
-    assert "left" in panel.detail.text() and "set to 190 °C" in panel.temperatures.text()
+    assert "left" in panel.left.text() and window.temperatures.nozzle.target.text() == "Heating to 190 °C"
     assert ended(panel).kind == P.FINISHED
     assert printer(window).nozzle.target == printer(window).bed.target == 0
-    assert panel.choose.isEnabled() and not panel.print.isEnabled()     # tick the boxes again
+    assert panel.again.isEnabled() and not panel.print.isEnabled()     # tick the boxes again
 
 
 def test_cancel_asks_first(ready):
@@ -149,7 +153,7 @@ def test_a_changed_file_is_checked_again_not_printed(ready):
     path.write_text(START.replace("S190", "S250") + BODY + END)
     panel.accept.click(), panel.clear_bed.click()
     panel.print.click()
-    assert panel._run is None and "changed" in panel.why_not.text()
+    assert panel._run is None and "changed" in panel.note.text()
     run_until(lambda: panel._job is not None)
     assert not panel._job.check.ok
     assert printer(window).nozzle.target == 0

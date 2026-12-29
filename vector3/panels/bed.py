@@ -114,7 +114,7 @@ class BedPanel(QGroupBox):
         for button in self.distances.values():
             button.setEnabled(not reason)
         if reason:
-            text = reason
+            text = places.not_said_yet(reason)
         elif self._doing:
             text = f"{self._doing}..."
         elif link.state == L.DISCONNECTED or link.state == L.STARTING:
@@ -135,6 +135,7 @@ class BedPanel(QGroupBox):
             elif gap - mm < CLOSEST - 0.001:
                 text += f" These buttons keep it at least {CLOSEST:g} mm away."
         self.place.setText(text)
+        self.place.setVisible(bool(text))
 
 
 PANEL, ORDER, PLACE = BedPanel, 30, places.BED

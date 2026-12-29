@@ -48,8 +48,8 @@ class MaterialPanel(QGroupBox):
 
     def _refresh(self, *_):
         reason = self._worker.in_the_way()
-        self.reason.setText(reason)
-        self.reason.setVisible(bool(reason))
+        self.reason.setText(places.not_said_yet(reason))
+        self.reason.setVisible(bool(self.reason.text()))
         for name, button in self.buttons.items():
             button.setEnabled(not self._doing and not reason
                               and self._worker.limits.materials[name].unlocked)

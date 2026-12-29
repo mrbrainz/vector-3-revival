@@ -3,12 +3,13 @@
 Stop, the temperatures and the messages are outside the places, so they always show. The
 panels are found by themselves: see panels/__init__.py to add one.
 """
-from PySide6.QtCore import QPoint, Qt, QTimer, Signal
+from PySide6.QtCore import QPoint, QRect, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QMainWindow, QMessageBox,
                                QPushButton, QScrollArea, QVBoxLayout, QWidget)
 
 from . import link as L
-from . import bed_height, places, ports, style
+from . import bed_height, chooser, places, ports, style
 from .fake_printer import FakePort
 from .panels import find_panels
 from .panels.connection import ConnectionPanel
@@ -16,6 +17,14 @@ from .panels.temperatures import Temperatures
 
 EMERGENCY = "Stop can take 15 seconds or more. Emergency: use the printer's power switch."
 PRACTICE = "PRACTICE on the pretend printer. Nothing real heats or moves."
+# What a print keeps from being used, in each place. Everything can still be read.
+IN_USE = {
+    places.SET_UP: "The Stop test comes back when the print is done.",
+    places.FILAMENT: "The nozzle is in use. Loading, unloading and changing the material come back "
+                     "when the print is done.",
+    places.BED: "The bed is in use. The paper test, levelling and moving the bed come back when the "
+                "print is done.",
+}
 SWITCH_OFF = "Switch the printer off at its power switch now."
 
 
@@ -61,6 +70,39 @@ class LeaveQuestion(QFrame):
         layout.addWidget(words)
         layout.addLayout(buttons)
         self.hide()
+
+
+class JobStrip(QFrame):
+    """Above the page, in the other places: what is going on, and the way back to it."""
+    back = Signal(str)                  # the place to go to
+
+    def __init__(self):
+        super().__init__()
+        self._place = ""
+        self.doing = style.role(QLabel(), "strong")
+        self.why = QLabel()
+        for label in (self.doing, self.why):
+            label.setWordWrap(True)
+            label.setTextFormat(Qt.TextFormat.PlainText)
+        self.button = QPushButton()
+        self.button.setAutoDefault(False)
+        self.button.clicked.connect(lambda: self.back.emit(self._place))
+        top = QHBoxLayout()
+        top.addWidget(self.doing, 1)
+        top.addWidget(self.button)
+        layout = QVBoxLayout(self)
+        layout.addLayout(top)
+        layout.addWidget(self.why)
+        self.hide()
+
+    def say(self, doing, why, button, place):
+        """`why`: what cannot be used here meanwhile, or ""."""
+        self._place = place
+        self.doing.setText(doing)
+        self.why.setText(why)
+        self.why.setVisible(bool(why))
+        self.button.setText(button)
+        self.show()
 
 
 class PlaceList(QWidget):
@@ -130,7 +172,11 @@ class MainWindow(QMainWindow):
         self.leaving = LeaveQuestion()
         self.leaving.stay.clicked.connect(self._stay)
         self.leaving.leave.clicked.connect(self._leave)
+        self.strip = JobStrip()
+        self.strip.back.connect(self.open_place)
+        self.setAcceptDrops(True)       # print files, on the Print page only
         right = QVBoxLayout()
+        right.addWidget(self.strip)
         right.addWidget(self.leaving)
         right.addWidget(scroll, 1)
         middle = QHBoxLayout()
@@ -166,6 +212,7 @@ class MainWindow(QMainWindow):
         worker.closed.connect(self._printer_closed)
         self.printing.print_ended.connect(self._print_ended)
         self.printing.guide_wanted.connect(self.show_guide)
+        self.printing.chooser_opened.connect(self._place_chooser)
         self.setup.guide_wanted.connect(self.show_guide)
         self.setup.carry_on_wanted.connect(self._carry_on)
         self.setup.go_to.connect(lambda name: self.show_panel(getattr(self, name)))
@@ -178,7 +225,7 @@ class MainWindow(QMainWindow):
         self._status_soon.timeout.connect(self._show_statuses)
         for news in (worker.reading, worker.state_changed, worker.busy_changed, worker.claimed,
                      worker.material_changed, worker.stopping, worker.stopped, worker.restarted,
-                     worker.closed, self.setup.progressed):
+                     worker.closed, self.setup.progressed, self.printing.progressed):
             news.connect(self._statuses_changed)
         self._show_statuses()
         for news in (worker.state_changed, worker.stopping, worker.stopped, worker.closed):
@@ -254,6 +301,7 @@ class MainWindow(QMainWindow):
         self.place = name if name != places.SET_UP else self.place_of(self.setup)
         self.pages[self.place].show()
         self.places.mark(self.place)
+        self._show_strip()
         self._scroll.verticalScrollBar().setValue(0)
 
     def _settle_setup(self):
@@ -279,6 +327,39 @@ class MainWindow(QMainWindow):
                              (places.BED, "Measured" if bed_height.is_measured() else "Not measured"),
                              (places.PRINTER, self.connection.standing)):
             self.places.buttons[name].say(status)
+        self._show_strip()
+
+    def _show_strip(self):
+        """One strip and one sentence, not a reason in every panel. Only during a print."""
+        if not self.printing.running or self.place == places.PRINT:
+            self.strip.hide()
+            return
+        here = places.SET_UP if self.place == self.place_of(self.setup) else self.place
+        self.strip.say(self.printing.going_on, IN_USE.get(here, ""), "Back to the print", places.PRINT)
+
+    # ---- a print file dragged on to the Print page ---------------------------
+    def _dragged(self, event):
+        files = [url.toLocalFile() for url in event.mimeData().urls()]
+        return files if self.place == places.PRINT and self.printing.can_take(files) else []
+
+    def dragEnterEvent(self, event):
+        self._take(event)
+
+    def dragMoveEvent(self, event):
+        self._take(event)
+
+    def _take(self, event):
+        if self._dragged(event):
+            event.setDropAction(Qt.DropAction.CopyAction)
+            event.accept()
+        else:
+            event.ignore()              # the Mac shows it going back
+
+    def dropEvent(self, event):
+        files = self._dragged(event)
+        self._take(event)
+        if files:
+            self.printing.drop(files)
 
     def _stay(self):
         self._wanted = None
@@ -392,16 +473,27 @@ class MainWindow(QMainWindow):
         self._question.setInformativeText(warning)
         self._show_below_bar(self._question)
 
+    def _clear_spot(self, size):
+        """Where a box of this size is not over Stop."""
+        def on_screen(widget):
+            return QRect(widget.mapToGlobal(QPoint(0, 0)), widget.size())
+        return chooser.clear_spot(size, self.screen().availableGeometry(), self.frameGeometry(),
+                                  on_screen(self.bar), on_screen(self.stop))
+
     def _show_below_bar(self, box):
         """The Mac puts it in the middle, which in a small window is over Stop."""
         box.show()
-        frame, bar = box.frameGeometry(), self.bar
-        under = bar.mapToGlobal(QPoint(0, bar.height() + 8))
-        screen = self.screen().availableGeometry()
-        left = under.x() + (bar.width() - frame.width()) // 2
-        if under.y() + frame.height() > screen.bottom():        # no room there: above the window
-            under.setY(max(screen.top(), self.frameGeometry().top() - frame.height()))
-        box.move(max(screen.left(), min(left, screen.right() - frame.width())), under.y())
+        box.move(self._clear_spot(box.frameGeometry().size()))
+
+    def _place_chooser(self, dialog, tries=60):
+        """The file chooser opens a moment later, and only then can it be moved."""
+        def where(width, height):
+            spot = self._clear_spot(QSize(width, height))
+            return spot.x(), spot.y()
+        if QGuiApplication.platformName() != "cocoa":       # Qt's own chooser does as it is told
+            dialog.move(self._clear_spot(dialog.frameGeometry().size()))
+        elif not chooser.move_native(where, QGuiApplication.primaryScreen().geometry().height()) and tries:
+            QTimer.singleShot(20, dialog, lambda: self._place_chooser(dialog, tries - 1))
 
     def _make_question(self):
         box = QMessageBox(self)

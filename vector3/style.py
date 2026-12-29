@@ -11,7 +11,8 @@ from pathlib import Path
 
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QGuiApplication, QIcon, QPainter, QPalette, QPen, QPixmap, QPolygonF
-from PySide6.QtWidgets import QFrame, QPushButton, QStyle, QStyleOptionButton, QStylePainter, QWidget
+from PySide6.QtWidgets import (QFrame, QLabel, QPushButton, QSizePolicy, QStyle, QStyleOptionButton,
+                               QStylePainter, QWidget)
 
 TICK = (Path(__file__).parent / "assets" / "tick.svg").as_posix()
 TEXT_FONT, TITLE_FONT = "Avenir Next", "DIN Condensed"      # both come with macOS
@@ -134,6 +135,8 @@ def sheet(c):
     QPushButton[role="place"]:checked {{ background: {c['accent']}; border-color: {c['accent']}; color: {INK}; }}
     QPushButton[role="place"]:checked:focus {{ border-color: {c['text']}; }}
 
+    QFrame[role="drop"] {{ border: 2px dashed {c['edge']}; border-radius: 8px; padding: 14px; }}
+    JobStrip {{ background: {c['panel']}; border: 2px solid {c['accent']}; border-radius: 6px; }}
     LeaveQuestion {{ background: {c['panel']}; border: 3px solid {c['accent']}; border-radius: 6px; }}
     """
 
@@ -196,6 +199,24 @@ class PlaceButton(QPushButton):
             painter.setPen(QColor(INK if self.isChecked() else c["soft"]))
             painter.setFont(line)
             painter.drawText(area, left | Qt.AlignmentFlag.AlignBottom, self.status)
+
+
+class ShortLabel(QLabel):
+    """One line that leaves out its middle if there is no room, so a file name keeps its
+    start and its ending. It never asks for room, however long the text is."""
+
+    def __init__(self):
+        super().__init__()
+        self.setTextFormat(Qt.TextFormat.PlainText)
+        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+
+    def shown(self):
+        return self.fontMetrics().elidedText(self.text(), Qt.TextElideMode.ElideMiddle, self.width())
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setPen(self.palette().color(self.foregroundRole()))
+        painter.drawText(self.rect(), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, self.shown())
 
 
 class TopBar(QFrame):

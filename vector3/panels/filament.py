@@ -406,12 +406,12 @@ class FilamentPanel(QGroupBox):
         note, shown = "", []
         if step == self.CHOOSE:
             heading = "Load or unload"
-            words = why_not or ("The app heats the nozzle, moves the filament a little at a time, "
+            words = places.not_said_yet(why_not) or ("The app heats the nozzle, moves the filament a little at a time, "
                                 "then turns the heat off.")
             shown = [self.load, self.unload]
         elif step == self.PREPARE:
             heading = "Before loading" if loading else "Before unloading"
-            words, note = BEFORE[loading], why_not
+            words, note = BEFORE[loading], places.not_said_yet(why_not)
             shown = [self.heat, self.back]
         elif step == self.HEATING:
             heading = f"Heating the nozzle to {HEAT_TO} °C"

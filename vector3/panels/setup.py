@@ -486,6 +486,7 @@ class SetupPanel(QGroupBox):
         self.text.setVisible(opened)
         checking = opened and self.test is None and step in (BEFORE, STOP, READY)
         self.check.setVisible(checking and not (step == READY and not self._can_repeat()))
+        status = places.not_said_yet(status)
         self.status.setText(status)
         self.status.setVisible(opened and bool(status))
         for at, button in enumerate((self.main, self.other)):

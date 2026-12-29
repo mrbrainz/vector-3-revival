@@ -268,13 +268,22 @@ def test_nothing_else_can_be_used_during_a_job(ready, job):
     assert all(each.isEnabled() for each in controls(window))
     start(window, job)
     run_until(lambda: not any(each.isEnabled() for each in controls(window, job)))
-    assert job in window.bed.place.text() and job in window.material.reason.text()
-    if job != FILAMENT:
-        assert job in window.filament.words.text()
-    if job != PAPER:
-        assert job in window.paper_test.status.text()
-    if job != PRINT:
+    if job == PRINT:                            # one strip and one sentence, in every place
+        for place, words in ((places.BED, "bed is in use"), (places.FILAMENT, "nozzle is in use")):
+            go(window, place)
+            assert window.strip.isVisible() and words in window.strip.why.text()
+            for text in (window.bed.place, window.material.reason, window.filament.words,
+                         window.paper_test.status, window.paper_test.tuned, window.setup.status):
+                assert job not in text.text()
+    else:
+        go(window, places.BED)
+        assert not window.strip.isVisible()
+        assert job in window.bed.place.text() and job in window.material.reason.text()
         assert job in window.printing.why_not.text()
+        if job != FILAMENT:
+            assert job in window.filament.words.text()
+        if job != PAPER:
+            assert job in window.paper_test.status.text()
     assert window.stop.isEnabled()
 
     before = len(printer(window).executed)

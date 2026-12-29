@@ -336,7 +336,7 @@ class PaperTestPanel(QGroupBox):
             return
         why_not, raised = self._why_not_tune(), self._raised()
         if why_not:
-            self.tuned.setText(why_not)
+            self.tuned.setText(places.not_said_yet(why_not))
         else:
             now = "as the paper test found it" if not raised else \
                 f"{abs(raised):g} mm {'higher' if raised > 0 else 'lower'} than the paper test found"
@@ -429,6 +429,7 @@ class PaperTestPanel(QGroupBox):
             self.heading.setText("Set the bed height with a sheet of paper")
             status = self._why_not_start()
             ready = ready and not status
+            status = places.not_said_yet(status)
         elif not self._moving and (link.state == L.NOT_ANSWERING or self._hood):
             status = "The printer is not answering. Close the hood fully, then press your answer."
         levelling = isinstance(run, Levelling)
