@@ -111,7 +111,7 @@ def test_says_so_if_heat_off_failed_and_stays_open(connected):
     run_until(lambda: asked(connected), limit=15)
     assert "could not turn the heaters off" in connected._question.text()
     assert "power switch" in connected._question.informativeText().lower()
-    assert "may still be on" in connected.danger.label.text()
+    assert "may still be on" in connected.danger.how.text()
     connected.keep_open.click()
     assert connected.isVisible() and not asked(connected)
     run_until(lambda: not connected.worker.close_in_progress(), limit=15)
@@ -197,7 +197,7 @@ def test_lost_cable_while_hot_warns_until_heat_is_off(connected):
     heat(connected, "M104 S190")
     connected.connection.port.unplug()
     run_until(connected.danger.isVisible)
-    assert "power switch" in connected.danger.label.text().lower()
+    assert "power switch" in connected.danger.how.text() and connected.danger.trying.isVisible()
     run_until(lambda: "keeps trying" in connected.connection.detail.text())
     assert not connected.connection.button.isVisible()
     connected.connection.port.plug_in()                 # it reconnects by itself

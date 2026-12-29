@@ -1,6 +1,6 @@
 """When the part can come off: the rules, then the window with the pretend printer."""
 import pytest
-from app_helpers import go, printer, run_until
+from app_helpers import carry_on, go, printer, run_until
 from test_printing_panel import at, begin, choose, ended, ready  # noqa: F401  (a fixture)
 
 from vector3 import cooling as C
@@ -130,7 +130,7 @@ def cool_down(window, bed=24, nozzle=24):
 def says(window, words):
     if window.place != places.PRINT:
         go(window, places.PRINT)
-    run_until(lambda: words in window.printing.cool.text() and window.printing.cool.isVisibleTo(window))
+    run_until(lambda: words in window.printing.cool.text() and window.printing.cool.isVisibleTo(window.printing))
 
 
 def finished(ready):
@@ -208,8 +208,12 @@ def test_your_own_stop_is_no_failure_but_still_counts_down(ready, told):
     assert ended(panel).kind == P.STOPPED
     says(window, "Not yet")
     cool_down(window)
+    says(window, "Lower the bed first")             # it stopped in the middle, in the print
+    assert titles(told) == ["The print has cooled"] and "Lower the bed" in told[0][1]
+    carry_on(window)
+    window.bed.bottom.click()
     says(window, C.CAN_COME_OFF)
-    assert titles(told) == [C.CAN_COME_OFF]
+    assert titles(told) == ["The print has cooled", C.CAN_COME_OFF]
 
 
 def test_cancelled_before_any_plastic_has_no_part(ready, told):

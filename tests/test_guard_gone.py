@@ -5,7 +5,7 @@ That nothing heats without it is decided, and tested, in safety.py. This is abou
 import pytest
 import test_filament as filament
 import test_setup as setup
-from app_helpers import go, printer, run_until
+from app_helpers import carry_on, carry_on_shown, go, printer, run_until
 from test_printing_panel import at, begin, choose, ended, ready  # noqa: F401  (a fixture)
 from test_setup import fast  # noqa: F401  (a fixture)
 
@@ -94,8 +94,8 @@ def test_just_as_print_is_pressed(ready, monkeypatch):  # noqa: F811
     assert plain(window.printing.ended_detail) == GUARD_BACK.format("the print did not start")
 
 
-@pytest.mark.parametrize("carry_on", [False, True])
-def test_during_a_print(ready, carry_on):  # noqa: F811
+@pytest.mark.parametrize("carry_on_first", [False, True])
+def test_during_a_print(ready, carry_on_first):  # noqa: F811
     """The strip says "Carry on", the page says "Printer". Either may be done first."""
     window, _ = ready
     go(window, places.PRINT)
@@ -107,10 +107,10 @@ def test_during_a_print(ready, carry_on):  # noqa: F811
     assert ending.detail.startswith(f"{GUARD_GONE}\n\nHeaters are off.") and ending.heaters_off
     assert "The bed was not lowered" in ending.detail and P.START_AGAIN in ending.detail
     assert heaters_off(window)
-    run_until(window.halted.isVisible)
-    if carry_on:
-        window.halted.button.click()
-        run_until(lambda: not window.halted.isVisible() and not window.worker.link.gate.stopped)
+    run_until(lambda: carry_on_shown(window))
+    if carry_on_first:
+        carry_on(window)
+        run_until(lambda: not carry_on_shown(window) and not window.worker.link.gate.stopped)
     page = panel.ended_detail
     run_until(lambda: plain(page).startswith(GUARD_GONE))
     do_what_it_says(window, lambda: run_until(lambda: plain(page).startswith(GUARD_NEXT)))

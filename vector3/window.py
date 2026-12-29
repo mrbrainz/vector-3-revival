@@ -5,15 +5,17 @@ panels are found by themselves: see panels/__init__.py to add one.
 """
 from PySide6.QtCore import QPoint, QRect, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QGuiApplication
-from PySide6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QMainWindow, QMessageBox,
+from PySide6.QtWidgets import (QFileDialog, QFrame, QHBoxLayout, QLabel, QMainWindow, QMessageBox,
                                QPushButton, QScrollArea, QVBoxLayout, QWidget)
 
 from . import link as L
-from . import chooser, places, ports, style
+from . import chooser, places, ports, print_words, style
 from .fake_printer import FakePort
 from .panels import find_panels
 from .panels.connection import ConnectionPanel
 from .panels.temperatures import Temperatures
+from .panels.trouble import WATCH_IT, DangerPage
+from .record import CLOSING
 
 EMERGENCY = "Stop can take 15 seconds or more. Emergency: use the printer's power switch."
 PRACTICE = "PRACTICE on the pretend printer. Nothing real heats or moves."
@@ -25,6 +27,11 @@ IN_USE = {
     places.BED: "The bed is in use. The paper test, levelling and moving the bed come back when the "
                 "print is done.",
 }
+THE_PRINT_WAS = ("The print was stopped. The Print page says what happened. Press Carry on to use the "
+                 "printer again.")
+UNTIL_CARRY_ON = "Nothing more happens until you press Carry on."
+OFF_NOW = "The heaters are off now."
+NOT_ANY_MORE = "The printer is not connected any more. Its heaters were off."
 SWITCH_OFF = "Switch the printer off at its power switch now."
 
 
@@ -136,16 +143,21 @@ class MainWindow(QMainWindow):
         self.worker = worker
         self.safe_to_close = False      # heaters confirmed off, or the owner chose to
         self._closing = False
+        self._halted_by = ""            # why nothing more happens until Carry on, if so
+        self._halted_short = ""         # the same without the heat, if the page says that
+        self._still_on = ""             # why the heat had to go off, while that has not worked yet
         self._question = None           # about heaters that may still be on
         self._print_question = None     # about ending a print
 
-        self.danger = Banner("danger")
+        self.danger = DangerPage(worker)
+        self.danger.connect_wanted.connect(self._connect_again)
         self.halted = Banner("halted", "Carry on")
         self.halted.button.clicked.connect(self._carry_on)
         self.notice = Banner("notice", "OK")
         self.notice.button.clicked.connect(self.notice.hide)
         self.connection = ConnectionPanel(worker, make_port, look)
         self.temperatures = Temperatures(worker)
+        self.connection.another_printer.connect(self.temperatures.forget)
         self.panels = [self.connection]
         self.pages = {name: QWidget() for name in places.PLACES}
         for page in self.pages.values():
@@ -184,16 +196,18 @@ class MainWindow(QMainWindow):
         right.addWidget(self.strip)
         right.addWidget(self.leaving)
         right.addWidget(scroll, 1)
-        middle = QHBoxLayout()
+        self.below = QWidget()          # all that makes room for the danger page
+        middle = QHBoxLayout(self.below)
+        middle.setContentsMargins(0, 0, 0, 0)
         middle.addWidget(self.places)
         middle.addLayout(right, 1)
         whole = style.Bench()
         layout = QVBoxLayout(whole)
         layout.addWidget(self._make_bar())
-        layout.addWidget(self.danger)
+        layout.addWidget(self.danger, 1)
         layout.addWidget(self.halted)
         layout.addWidget(self.notice)
-        layout.addLayout(middle, 1)
+        layout.addWidget(self.below, 1)
         self.setCentralWidget(whole)
         self.printing.record_with(self.past.recorder)
         self.printing.past_wanted.connect(self._open_past)
@@ -203,7 +217,7 @@ class MainWindow(QMainWindow):
         self._show_place(places.PRINT if self.setup.finished else places.SET_UP)
         # Never so narrow that the right-hand side is cut off, in any place. Places that
         # have not been shown yet do not know their fonts until they are polished.
-        for each in inside.findChildren(QWidget):
+        for each in (*inside.findChildren(QWidget), *self.danger.findChildren(QWidget)):
             each.ensurePolished()
         widest = max(page.minimumSizeHint().width() for page in self.pages.values())
         margins = column.contentsMargins()
@@ -211,17 +225,19 @@ class MainWindow(QMainWindow):
 
         self._patience = QTimer(self, singleShot=True, interval=int(close_wait * 1000))
         self._patience.timeout.connect(self._closing_is_slow)
-        worker.problem.connect(self.notice.say)
+        worker.problem.connect(self._tell)
         worker.state_changed.connect(self._state_changed)
         worker.stopping.connect(self._stopping)
         worker.stopped.connect(self._stopped)
-        worker.restarted.connect(self._halt)
+        worker.restarted.connect(self._restarted)
         worker.closed.connect(self._printer_closed)
         self.printing.print_ended.connect(self._print_ended)
         self.printing.guide_wanted.connect(self.show_guide)
         self.printing.chooser_opened.connect(self._place_chooser)
         self.setup.guide_wanted.connect(self.show_guide)
         self.setup.carry_on_wanted.connect(self._carry_on)
+        self.printing.carry_on_wanted.connect(self._carry_on)
+        self.printing.progressed.connect(self._show_halted)
         self.setup.go_to.connect(lambda name: self.show_panel(getattr(self, name)))
         self.setup.progressed.connect(self._setup_progressed)
         self.paper_test.levelled.connect(self.setup.levelled)
@@ -316,6 +332,7 @@ class MainWindow(QMainWindow):
         self.pages[self.place].show()
         self.places.mark(self.place)
         self._show_strip()
+        self._show_halted()
         self._scroll.verticalScrollBar().setValue(0)
 
     def _settle_setup(self):
@@ -357,7 +374,7 @@ class MainWindow(QMainWindow):
     # ---- a print file dragged on to the Print page ---------------------------
     def _dragged(self, event):
         files = [url.toLocalFile() for url in event.mimeData().urls()]
-        return files if self.place == places.PRINT and self.printing.can_take(files) else []
+        return files if self.below.isVisible() and self.place == places.PRINT and self.printing.can_take(files) else []
 
     def dragEnterEvent(self, event):
         self._take(event)
@@ -437,8 +454,8 @@ class MainWindow(QMainWindow):
         self._closing = True
         if self._print_question is not None:
             self._print_question.hide()
-        self.halted.hide()
-        self.notice.say("Turning the heaters off before closing. This can take half a minute.")
+        self._halt("")
+        self._tell("Turning the heaters off before closing. This can take half a minute.")
         self._patience.start()
         self.worker.close_printer()
 
@@ -469,7 +486,12 @@ class MainWindow(QMainWindow):
         """Stay open: closing now could hide how the print went."""
         if self._print_question is not None and self._print_question.isVisible():
             self._print_question.hide()
-            self.notice.say("The print has ended, so the app stayed open. You can close it now.")
+            self._tell("The print has ended, so the app stayed open. You can close it now.")
+        if self.printing.went_wrong and not self._closing:
+            self.open_place(places.PRINT)       # what happened, and what to do with the plastic
+            if not self.danger.isVisible():
+                self.printing.ended.setFocus()  # so that Space and Return press nothing
+        self._show_halted()
 
     def _printer_closed(self, warning):
         """Also arrives late, after the owner chose to keep the window open."""
@@ -477,18 +499,19 @@ class MainWindow(QMainWindow):
         if warning:
             self._heat_not_off(warning)
             return
-        self.danger.hide()
+        self._danger_over()
         if self._closing:
             self._close_now()
         else:
-            self.notice.say("The heaters are now off, and the printer is disconnected.")
+            self._tell("The heaters are now off, and the printer is disconnected.")
 
     def _closing_is_slow(self):
         self._heat_not_off(f"The printer has not confirmed it yet. {SWITCH_OFF}")
 
     def _heat_not_off(self, warning):
         self.notice.hide()
-        self.danger.say(f"The heaters may still be on. {SWITCH_OFF}")
+        self._still_on = self._still_on or CLOSING
+        self._show_danger()
         if not self._closing:
             return
         if self._question is None:
@@ -537,6 +560,7 @@ class MainWindow(QMainWindow):
             self._close_now()
         else:
             self._closing = False
+            self.danger.tell("")                # it said that the app was closing
             self.worker.stay_open()
 
     def _close_now(self):
@@ -545,10 +569,51 @@ class MainWindow(QMainWindow):
             self._question.hide()
         self.close()
 
+    # ---- heat that may still be on ----------------------------------------
+    def _tell(self, news):
+        if self.danger.isVisible():
+            self.danger.tell(news)
+        else:
+            self.notice.say(news)
+
+    def _show_danger(self):
+        """Only this page and the top bar, until the heat is known to be off."""
+        first = "" if self._still_on == CLOSING else print_words.what_happened(self._still_on)
+        if self.danger.isVisible():
+            self.danger.say(first)
+            return
+        self._stay()                            # the questions, which mean nothing now
+        if self._print_question is not None:
+            self._print_question.hide()
+        for chooser_box in self.findChildren(QFileDialog):
+            chooser_box.reject()
+        self.notice.hide()
+        self.halted.hide()
+        self.danger.setMinimumSize(self.below.minimumSizeHint())    # the window keeps its size
+        self.bar.setFocus()
+        self.below.hide()                       # first, or the window grows to hold both
+        self.danger.say(first)
+        self.danger.heading.setFocus()          # so that Space and Return press nothing
+
+    def _danger_over(self):
+        """The same place as before, with everything in it."""
+        if self.below.isHidden():
+            if self.danger.was_stuck and self.printing.tells_stop:
+                self.printing.watch_the_heat(WATCH_IT)      # else the strip or the notice says it
+            self.bar.setFocus()                 # not a button, as above
+            self.danger.hide()
+            self.below.show()
+            self._show_halted()
+
+    def _connect_again(self):
+        why_not = self.connection.connect_again()
+        if why_not:
+            self.danger.tell(why_not)
+
     # ---- stops, whoever caused them --------------------------------------
     def _stopping(self, reason):
         if not (self._closing or self.danger.isVisible()):
-            self.notice.say(f"{reason} Turning the heaters off. This can take 15 seconds or more.")
+            self._tell(f"{reason} Turning the heaters off. This can take 15 seconds or more.")
 
     def _stopped(self, result):
         if self._closing:
@@ -557,29 +622,74 @@ class MainWindow(QMainWindow):
                 self._printer_closed("")
             return
         self.notice.hide()
-        if result.heaters_off:
-            self.danger.hide()
-            if self.worker.link.state == L.DISCONNECTED:
-                self.halted.hide()
-                self.notice.say(f"{result.message} The printer is not connected.")
-            else:
-                self._halt(result.message)
-        else:
-            self.halted.hide()
-            self.danger.say(result.message)
+        if not result.heaters_off:
+            self._halt("")
+            self._still_on = self._still_on or result.reason
+            self._show_danger()
+            return
+        why, short = result.message, result.reason
+        if self._still_on:
+            why = short = self._off_at_last()
+        self._danger_over()
+        if self.worker.link.state != L.DISCONNECTED:
+            self._halt(why, short)
+            return
+        self._halt("")
+        if not (self.printing.running or self.printing.tells_stop):     # else that page says it
+            self._tell(f"{why} The printer is not connected.")
 
-    def _halt(self, why):
-        self.halted.say(f"{why} Nothing more happens until you press Carry on.")
+    def _off_at_last(self):
+        """Not the reason of the last try, which was only that the heat was still on."""
+        if self.danger.was_stuck:
+            self._still_on = ""
+            return WATCH_IT
+        first, self._still_on = print_words.what_happened(self._still_on), ""
+        if first == CLOSING:
+            return OFF_NOW
+        return f"{OFF_NOW} What happened: {first[:1].lower()}{first[1:]}"
+
+    def _restarted(self, why):
+        if not (self.printing.running or self.printing.same_restart() or self.printing.lost_by_restart):
+            self.printing.carried_on()          # news since that print
+        self._halt(why)
+
+    def _halt(self, why, short=""):
+        self._halted_by, self._halted_short = why, short or why
+        self._show_halted()
+
+    def _show_halted(self):
+        """Said once: on the Print page if a print ended by it, else in the strip."""
+        by_print = self.printing.running or self.printing.tells_stop
+        on_page = bool(self._halted_by and self.printing.tells_stop and not self.printing.running
+                       and self.place == places.PRINT)
+        self.printing.hold(on_page)
+        if not self._halted_by or on_page or self.danger.isVisible():
+            self.halted.hide()
+        else:
+            twice = self.place == places.PRINT and self.printing.says_heat_is_off
+            why = self._halted_short if twice else self._halted_by
+            self.halted.say(THE_PRINT_WAS if by_print else f"{why} {UNTIL_CARRY_ON}")
 
     def _carry_on(self):
         if self.worker.carry_on():
-            self.halted.hide()
+            self.printing.carried_on()
+            self._halt("")
 
     def _state_changed(self, state):
-        if state == L.DISCONNECTED and self.halted.isVisible():
-            self.halted.hide()                  # there is nothing to carry on with
-            self.notice.say("The printer is not connected any more. Its heaters were off.")
+        if state == L.DISCONNECTED and self._halted_by:
+            on_page = self.printing.tells_stop and self.place == places.PRINT
+            self._halt("")                      # there is nothing to carry on with
+            if not on_page:                     # which says it too
+                self._tell(NOT_ANY_MORE)
+        if state == L.READY and not self.worker.link.gate.stopped:
+            self.printing.carried_on()          # connecting again did the same
+            self._still_on = ""
         # Connecting again restarts the printer, which settles an old warning.
         if state == L.READY and not (self.worker.supervisor.danger
                                      or self.worker.close_in_progress()):
-            self.danger.hide()
+            watch = self.danger.isVisible() and self.danger.was_stuck
+            self._danger_over()
+            if watch and not self.worker.link.gate.stopped:
+                self.notice.say(WATCH_IT)       # the person has connected: nothing to carry on
+            if self.notice.label.text() == NOT_ANY_MORE:
+                self.notice.hide()              # no longer so, and nothing is left to do

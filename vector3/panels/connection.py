@@ -22,6 +22,7 @@ WHICH = ("Which of these is your Vector 3? If you are not sure, and nothing is p
          "the printer's USB cable: the one that goes from this list is the printer. Then put the "
          "cable back.")
 SWITCHED_OFF = "The real printer is switched off in this copy of the app."
+NOT_FOUND = "Not found. Check the USB cable, and that the printer is switched on."
 
 
 def label(role=""):
@@ -31,6 +32,7 @@ def label(role=""):
 
 
 class ConnectionPanel(QGroupBox):
+    another_printer = Signal()      # what the last one said is of no use now
     _looked = Signal(object)
 
     def __init__(self, worker, make_port=FakePort, look=ports.look):
@@ -126,7 +128,22 @@ class ConnectionPanel(QGroupBox):
         if ports.REAL_PRINTER_ALLOWED and self._found and self._found.port:
             self._connect(self._found.port, real=True)
 
+    def connect_again(self):
+        """To the one that was connected last. Returns why that cannot be done now, or ""."""
+        if not self._real:
+            self.start()
+            return ""
+        found = self._found
+        if not (ports.REAL_PRINTER_ALLOWED and found and found.port):
+            return NOT_FOUND
+        if found.used_by or found.unsure:
+            return self._real_words()
+        self.connect_real()
+        return ""
+
     def _connect(self, port, real):
+        if real != self._real:
+            self.another_printer.emit()
         self._real, self._failure = real, ""
         self._refresh()
         self.choices.setEnabled(False)          # until busy_changed says otherwise
@@ -155,6 +172,7 @@ class ConnectionPanel(QGroupBox):
             self._refresh()
             return
         self._choose_again, self._failure, self._found = False, "", None
+        self.another_printer.emit()
         self._worker.use_chosen_height()
         self._refresh()
         self.look_for_printer(at_once=True)
@@ -210,7 +228,7 @@ class ConnectionPanel(QGroupBox):
                     "switched on. If one of the devices below is the printer you want to use now, "
                     "choose it.")
         if self._found.port is None:
-            return "Not found. Check the USB cable, and that the printer is switched on."
+            return NOT_FOUND
         if self._found.used_by:
             return ports.in_use_message(self._found.used_by)
         if self._found.unsure:

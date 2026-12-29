@@ -86,3 +86,15 @@ def slow_heat(window):
 
 def asked(window):
     return window._question is not None and window._question.isVisible()
+
+
+def carry_on_shown(window):
+    """In the strip or, after a print, on the Print page. Never on both."""
+    strip, page = window.halted.button.isVisible(), window.printing.carry_on.isVisible()
+    assert not (strip and page)
+    return strip or page
+
+
+def carry_on(window, limit=20):
+    run_until(lambda: carry_on_shown(window), limit)
+    (window.halted.button if window.halted.isVisible() else window.printing.carry_on).click()

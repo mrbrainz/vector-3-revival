@@ -15,8 +15,7 @@ WAITING, UNKNOWN, COOL = "waiting", "unknown", "cool"
 CANNOT_TELL = "The app cannot tell how hot it is now"
 CAN_COME_OFF = "The part can come off now"
 HOOD = "Keep the hood down until then: the printer does not answer while it is up."
-HOOD_UP = ("The printer is not answering. It does that while the hood is up. Close the hood and it "
-           "answers again.")
+HOOD_UP = "The printer is not answering. Close the hood and it answers again."
 LIFTED = "The printer is not answering. If you lifted the hood to take the part off, that is normal."
 HANDS_OFF = "Treat the nozzle and the bed as hot."
 TIMED = "On the one print we timed, the bed took 33 minutes. Yours may differ."
@@ -115,7 +114,7 @@ class Cooling:
             self.lost()             # needs new readings once it is over
             if trouble == HOOD_UP and self.announced:       # told to lift it, so do not alarm
                 return Heat(UNKNOWN, CANNOT_TELL, f"{LIFTED}{self._last(now)}")
-            return Heat(UNKNOWN, CANNOT_TELL, f"{trouble} {HANDS_OFF}{self._last(now)}")
+            return Heat(UNKNOWN, CANNOT_TELL, f"{HANDS_OFF} {trouble}{self._last(now)}")
         for name, sensor in ("bed", bed), ("nozzle", nozzle):
             if not sensor.known(now):
                 why = (f"The {name} reading does not look right." if sensor.odd and sensor.fresh

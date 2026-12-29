@@ -32,10 +32,10 @@ def test_opens_without_a_printer_and_leaves_stop_in_sight(window):
         window._scroll.verticalScrollBar().setValue(0)
         button.click()
         run_until(lambda: guide.is_open and at_guide(window))
-    window.danger.say("The heaters may still be on.")
+    window._halt("The printer is stopped.")
     QApplication.processEvents()
     whole = window.centralWidget().rect()
-    for outside in (window.stop, window.danger):
+    for outside in (window.stop, window.halted):
         assert outside.isVisible() and whole.contains(where(window, outside))
         assert not where(window, outside).intersects(where(window, window._scroll))
     assert window.stop.isEnabled() and QApplication.activeModalWidget() is None

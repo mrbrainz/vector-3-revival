@@ -113,6 +113,7 @@ class PrinterWorker(QObject):
     stopping = Signal(str)              # a stop has begun, and why
     stopped = Signal(object)            # it ended: has .heaters_off and .message
     restarted = Signal(str)             # the printer restarted by itself
+    bed_lowered = Signal()              # the printer has confirmed that the bed is at the bottom
     claimed = Signal(str)               # the job that has the printer to itself, "" for none
     closed = Signal(str)                # "" if the heaters are off, else a warning
 
@@ -158,6 +159,12 @@ class PrinterWorker(QObject):
     def retrying(self):
         """The heaters may be on, and the supervisor keeps trying to reach them."""
         return self._open and self.supervisor.danger
+
+    @property
+    def heater_stuck(self):
+        """It gets hotter although it is set to off, so no command helps. The supervisor then
+        tries nothing more until the USB link is gone. Only for what the pages say."""
+        return self.retrying and self.supervisor._still_heating
 
     @property
     def guard_gone(self):
@@ -430,6 +437,11 @@ class PrinterWorker(QObject):
                 self._tell(self.state_changed, self.link.state)     # what may be done has changed
         elif kind in ("stopping", "stopped", "restarted"):
             self._tell(getattr(self, kind), detail)
+        elif kind == "bed lowered":
+            try:
+                self.bed_lowered.emit()
+            except RuntimeError:
+                pass                        # the window is already gone
         elif kind == "identified":
             self._tell(self.state_changed, self.link.state)     # what may be done has changed
 

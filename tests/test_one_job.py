@@ -4,7 +4,7 @@ import time
 from types import SimpleNamespace
 
 import pytest
-from app_helpers import asked, go, heat, printer, run_until
+from app_helpers import asked, carry_on, carry_on_shown, go, heat, printer, run_until
 from test_bed_height import files  # noqa: F401  (temporary copies of everything saved)
 from test_printjob import BODY, END, START
 
@@ -124,9 +124,9 @@ def test_always_let_go(connected, way, state):
         window.connection.port.plug_in()
         connect_again(window)
     else:
-        run_until(window.halted.isVisible, limit=20)
+        run_until(lambda: carry_on_shown(window), limit=20)
         assert worker.claim("Stopped") is None
-        window.halted.button.click()
+        carry_on(window)
     idle(worker)
     again = worker.claim("The next job")
     assert again is not None
@@ -305,8 +305,7 @@ def test_nothing_else_can_be_used_during_a_job(ready, job):
     assert window.worker._claim.name == job
 
     window.stop.click()                         # always works
-    run_until(window.halted.isVisible, limit=20)
-    window.halted.button.click()
+    carry_on(window)
     run_until(lambda: controls_back(window), limit=20)
     assert worker_is_free(window.worker)
     assert printer(window).nozzle.target == printer(window).bed.target == 0
@@ -367,8 +366,8 @@ def test_controls_come_back_however_it_ends(ready, monkeypatch, job, way):
         # A print notices it as well as the watchdog. Wait for both before carrying on.
         run_until(lambda: worker._claim is None and worker.link.restarts == 1
                   and worker.supervisor._restarts_seen == 1, limit=20)
-        run_until(lambda: worker.link.gate.stopped and window.halted.isVisible(), limit=20)
-        window.halted.button.click()
+        run_until(lambda: worker.link.gate.stopped and carry_on_shown(window), limit=20)
+        carry_on(window)
     elif way == "cable":
         window.connection.port.unplug()
         run_until(lambda: worker._claim is None, limit=20)
@@ -377,8 +376,8 @@ def test_controls_come_back_however_it_ends(ready, monkeypatch, job, way):
         if job == PAPER:                        # cold, so nothing reconnects by itself
             connect_again(window)
         else:
-            run_until(lambda: window.halted.isVisible() and not window.danger.isVisible(), limit=30)
-            window.halted.button.click()
+            run_until(lambda: carry_on_shown(window) and not window.danger.isVisible(), limit=30)
+            carry_on(window)
     elif way == "close, then keep open":
         window._patience.setInterval(100)       # says at once that it is slow
         real = worker.supervisor.close

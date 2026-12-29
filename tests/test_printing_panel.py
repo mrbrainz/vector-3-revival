@@ -2,7 +2,7 @@
 import time
 
 import pytest
-from app_helpers import choose_pla, printer, run_until
+from app_helpers import carry_on, choose_pla, printer, run_until
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
 from test_printjob import BODY, CUBE, END, START
@@ -100,7 +100,7 @@ def test_prints_to_the_end(ready):
     assert not window.material.buttons["PLA"].isEnabled()
     at(panel, P.PRINTING)
     run_until(lambda: panel.bar.value() > 5)
-    assert "left" in panel.left.text() and window.temperatures.nozzle.target.text() == "Heating to 190 °C"
+    assert "left" in panel.left.text() and window.temperatures.nozzle.target.text() == "Set to 190 °C"
     assert ended(panel).kind == P.FINISHED
     assert printer(window).nozzle.target == printer(window).bed.target == 0
     assert panel.again.isEnabled() and not panel.print.isEnabled()     # tick the boxes again
@@ -127,8 +127,7 @@ def test_stop_button_ends_the_print(ready):
     at(panel, P.PRINTING)
     window.stop.click()
     assert ended(panel).kind == P.STOPPED
-    run_until(window.halted.isVisible)
-    window.halted.button.click()
+    carry_on(window)
     run_until(lambda: "Carry on" not in panel.why_not.text())
     assert panel._run is None and printer(window).nozzle.target == 0
 
@@ -139,12 +138,12 @@ def test_cable_out_then_back(ready):
     at(panel, P.WARMING["bed"])
     window.connection.port.unplug()
     ending = ended(panel)
-    assert ending.kind == P.FAILED and "POWER SWITCH" in panel.ended_detail.text()
-    assert "cannot be continued" in panel.ended_detail.text()
+    assert ending.kind == P.FAILED and "may still be on" in panel.ended_detail.text()
+    assert "Nothing was printed." in panel.ended_detail.text()
     window.connection.port.plug_in()
     run_until(lambda: panel._ending.heaters_off, 20)
     assert "heaters are off now" in panel.ended_detail.text()
-    assert "cannot be continued" in panel.ended_detail.text()
+    assert "Nothing was printed." in panel.ended_detail.text()
 
 
 def test_a_changed_file_is_checked_again_not_printed(ready):

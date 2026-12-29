@@ -322,8 +322,7 @@ def test_the_smallest_window_has_room_for_every_place(window, monkeypatch):
     QApplication.processEvents()
     assert window.height() == height                    # it never grows when one comes back
     window.places.buttons[places.SET_UP].show()
-    window.danger.say("The heaters may still be on. Switch the printer off at its power switch now.")
-    window.halted.say("The printer is stopped.")
+    window._halt("The printer is stopped.")
     window.notice.say("The heaters are now off, and the printer is disconnected.")
     window.strip.say("Printing, at least 35 min left", "The bed is in use.", "Back to the print", places.PRINT)
     window.practice.show()

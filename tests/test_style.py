@@ -61,8 +61,7 @@ def test_follows_the_mac_between_light_and_dark(window, monkeypatch):
 
 
 def test_stop_stays_in_sight_in_the_smallest_window(window):
-    window.danger.say("The heaters may still be on. " * 4)
-    window.halted.say("The printer is stopped. " * 4)
+    window._halt("The printer is stopped. " * 4)
     window.notice.say("Something went wrong. " * 4)
     window.resize(1, 1)
     QApplication.processEvents()

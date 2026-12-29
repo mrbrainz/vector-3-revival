@@ -387,13 +387,13 @@ def test_failed_stop_warns_until_resolved(connected):
     printer(connected).silent = True
     connected.stop.click()
     run_until(connected.danger.isVisible, limit=15)
-    assert "POWER SWITCH" in connected.danger.label.text()
+    assert "Use its own power switch." in connected.danger.how.text() and connected.danger.how.isVisible()
     assert heading(connected) == "Heaters may still be on" and stop_is_ready(connected)
     connected.notice.button.click()             # dismissing other news changes nothing
     soon = time.monotonic() + 1
     run_until(lambda: time.monotonic() > soon)
     assert connected.danger.isVisible() and not connected.halted.isVisible()
-    assert "pretend" in connected.connection.which.text() and connected.connection.which.isVisible()
+    assert "pretend" in connected.connection.which.text() and not connected.below.isVisible()
     printer(connected).silent = False
     run_until(lambda: not connected.danger.isVisible(), limit=15)
     run_until(connected.halted.isVisible)
@@ -413,8 +413,9 @@ def test_stop_stays_in_reach_when_closing_failed(connected):
 
 
 def test_stop_stays_in_reach_with_every_banner_in_a_small_window(window):
-    for banner in (window.danger, window.halted, window.notice):
-        banner.say("A long message that needs more than one line to fit. " * 3)
+    long = "A long message that needs more than one line to fit. " * 3
+    window._halt(long)
+    window.notice.say(long)
     window.resize(window.minimumSizeHint())
     run_until(lambda: True)
     assert stop_is_ready(window)

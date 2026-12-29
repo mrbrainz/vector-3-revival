@@ -3,6 +3,8 @@ whether a file may be printed, or when."""
 import re
 from itertools import takewhile
 
+from . import printjob
+
 LONG_WORD = re.compile(r"\S{16,}")
 NO_BRIM = "This file has no brim"               # how filecheck.py begins these two warnings
 MAYBE_NO_BRIM = "Could not tell whether this file has a brim"
@@ -120,3 +122,54 @@ def anyway(warnings):
         if warnings[0].message.startswith(MAYBE_NO_BRIM):
             return "Print it, even if there is no brim"
     return READ_THEM
+
+
+def what_happened(reason):
+    """In the words for a page. safety.py says "Stopped by you."."""
+    return "You pressed STOP." if reason.startswith("Stopped by you") else reason
+
+
+LOWER_FIRST = "Lower the bed first"
+
+
+def lower_first(stopped):
+    """What to do before the part comes off, if the bed is still up. `stopped`: Carry on is
+    needed before the app moves anything."""
+    return (f"{'First press Carry on. ' if stopped else ''}The nozzle may be touching the print. Keep the hood "
+            "closed, open Bed and press \"Bed to bottom\". Then lift the hood and ease the part off.")
+
+
+MAY_TOUCH = ("The nozzle may be touching the print. Ease the part off carefully, and do not push it "
+             "against the nozzle.")
+
+
+def how_it_ended(ending, cooled=False, connected=True, off_late=False, watch="", lower=False):
+    """What the page says under the heading of a print that was cancelled, stopped or failed.
+    Made from what is known, so that it leaves out what no longer holds. Not sure where the
+    bed is counts as not lowered. `off_late`: the heat could only be turned off afterwards.
+    `watch`: said in place of that, if a heater had stayed on by itself.
+    `lower`: the bed has to go down first, so nothing here asks for the part."""
+    first = what_happened(ending.reason)
+    heat = ("The heaters may still be on." if not ending.heaters_off else
+            watch if watch else "" if cooled else
+            f"The heaters are off{' now' if off_late else ''}. The nozzle and bed stay hot for a while.")
+    if ending.complete:
+        bed = "The part was already finished. The app was only moving the bed."
+    else:
+        bed = "The bed has been lowered to the bottom." if ending.bed == printjob.LOWERED else ""
+    if ending.bed != printjob.LOWERED and (ending.plastic or ending.bed != printjob.NOT_MOVED):
+        how = "moved" if ending.bed == printjob.NOT_MOVED else "lowered"
+        bed = f"{bed} The bed was not {how}, so the nozzle may be touching the print.".strip()
+    cable = "" if connected else ("Connecting again restarts the printer, and it then no longer knows "
+                                  "where the nozzle is.")
+    if not ending.plastic:
+        then = "Nothing was printed. Check that the bed is empty, then print again from the beginning."
+    elif ending.complete:
+        then = ""
+    elif lower:
+        then = "This print cannot be continued."
+    else:
+        then = ("This print cannot be continued. "
+                + ("Take" if cooled else "Let everything cool, take")
+                + " the plastic off the bed, then print again from the beginning.")
+    return "\n".join(filter(None, (first, heat, " ".join(filter(None, (bed, cable))), then)))

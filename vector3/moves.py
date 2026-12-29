@@ -55,6 +55,8 @@ def home(printer, axes="Z"):
     printer.link.ask("M114", 3)             # is the hood down?
     printer.expect_busy(HOMING_SECONDS)
     printer.link.ask(f"G28 {axes}", HOMING_SECONDS)
+    if "Z" in axes:
+        printer.on_event("bed lowered", None)       # the printer has confirmed it, not only got it
 
 
 def _move(printer, command, seconds):

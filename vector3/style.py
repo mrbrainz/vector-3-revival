@@ -130,6 +130,11 @@ def sheet(c):
     QScrollBar::add-line, QScrollBar::sub-line, QScrollBar::add-page, QScrollBar::sub-page {{
         width: 0; height: 0; background: transparent; }}
 
+    DangerPage {{ background: {BANNERS['danger']}; border-radius: 6px; }}
+    DangerPage QLabel {{ color: white; font-size: 15px; }}
+    DangerPage QLabel[role="alarm"] {{ font-family: "{TITLE_FONT}"; font-size: 36px; font-weight: bold; }}
+    DangerPage QPushButton {{ background: white; border-color: white; color: {INK}; }}
+    DangerPage QPushButton:disabled {{ background: transparent; border-color: white; color: white; }}
     Banner {{ border-radius: 6px; }} {banners}
     Banner QLabel {{ color: white; font-weight: bold; }}
     Banner QPushButton {{ background: white; border-color: white; color: {INK}; }}

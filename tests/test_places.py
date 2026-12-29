@@ -75,8 +75,7 @@ def test_setup_leads_to_the_right_place(window, name):
 
 
 def test_the_fixed_parts_show_everywhere_in_the_smallest_window(connected):
-    connected.danger.say("The heaters may still be on. " * 3)
-    connected.halted.say("The printer is stopped. " * 3)
+    connected._halt("The printer is stopped. " * 3)
     connected.notice.say("Something went wrong. " * 3)
     for size in ((1, 1), (1000, 900)):
         connected.resize(*size)
@@ -85,7 +84,7 @@ def test_the_fixed_parts_show_everywhere_in_the_smallest_window(connected):
             for _ in range(3):
                 QApplication.processEvents()
             for part in (connected.stop, connected.temperatures.nozzle, connected.temperatures.bed,
-                         connected.practice, connected.danger, connected.halted, connected.notice,
+                         connected.practice, connected.halted, connected.notice,
                          *connected.places.buttons.values()):
                 assert on_top(connected, part), (name, part)
             assert connected.stop.isEnabled()
@@ -434,14 +433,17 @@ def test_leaving_during_the_hot_part_of_the_stop_test(fast):  # noqa: F811
 # ---- nothing over Stop, and words that are true ------------------------------------------
 def test_questions_about_closing_are_not_over_stop(window):
     window.resize(1, 1)
+    def clear_of_stop(box):
+        stop = window.stop.rect().translated(window.stop.mapToGlobal(QPoint(0, 0)))
+        return box.isVisible() and not box.frameGeometry().intersects(stop)
     window._ask_about_print()
-    window._heat_not_off("x")                       # not closing: only the message
+    assert clear_of_stop(window._print_question)
+    window._heat_not_off("x")                       # not closing: only the danger page
+    assert not window._print_question.isVisible() and window._question is None
     window._closing = True
     window._heat_not_off("The printer has not confirmed it yet.")
-    stop = window.stop.rect().translated(window.stop.mapToGlobal(QPoint(0, 0)))
-    for box in (window._print_question, window._question):
-        assert box.isVisible() and not box.frameGeometry().intersects(stop)
-        box.hide()
+    assert clear_of_stop(window._question)
+    window._question.hide()
     window._closing = False
 
 

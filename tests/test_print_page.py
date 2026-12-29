@@ -2,7 +2,7 @@
 import threading
 
 import pytest
-from app_helpers import go, heat, printer, run_until, where
+from app_helpers import carry_on, go, heat, printer, run_until, where
 from PySide6.QtCore import QMimeData, QPoint, QRect, QSize, Qt, QUrl
 from PySide6.QtGui import QDragEnterEvent, QDropEvent, QFontMetrics
 from PySide6.QtWidgets import QApplication
@@ -34,8 +34,8 @@ def at_print(ready):  # noqa: F811
 def showing(panel):
     """The one page that shows."""
     pages = {page.READY: panel.ready, page.CHECK: panel.before, page.PRINT: panel.during,
-             "ended": panel.after}
-    found = [name for name, widget in pages.items() if widget.isVisible()]
+             "ended": panel.ended}
+    found = [name for name, widget in pages.items() if widget.isVisibleTo(panel)]
     assert len(found) == 1, found
     return panel._page() if found == ["ended"] else found[0]
 
@@ -79,7 +79,7 @@ def test_other_endings_say_so_and_never_finished(at_print, how, kind):
     assert showing(panel) == page.COOL_DOWN
     assert "finished" not in panel.ended.text() and panel.ended.property("role") == "heading"
     if how == "cable":
-        assert "POWER SWITCH" in panel.ended_detail.text() and panel.ended_detail.isVisible()
+        assert "may still be on" in panel.ended_detail.text() and panel.ended_detail.isVisibleTo(panel)
         window.connection.port.plug_in()
         run_until(lambda: panel._ending.heaters_off)
 
@@ -100,8 +100,7 @@ def test_how_it_ended_stays_until_the_person_goes_on(at_print):
     at(panel, P.PRINTING)
     window.stop.click()
     ended(panel)
-    run_until(window.halted.isVisible)
-    window.halted.button.click()
+    carry_on(window)
     window.worker.material_changed.emit("ABS")
     window.worker.claimed.emit("")
     panel._stamp = (*panel._stamp[:-1], "another height")
@@ -225,7 +224,9 @@ def test_what_stops_a_print_is_said_before_a_file_is_chosen(connected, monkeypat
         connected.worker.link.gate.material = None
     if wrong in ("proof", "warm", "material"):
         panel._refresh()
-    run_until(lambda: panel.first.isVisible() and why in panel.first.text())
+    # The danger page covers it, but the page behind it has to be right as well.
+    run_until(lambda: panel.first.isVisibleTo(panel) and why in panel.first.text())
+    assert panel.isVisible() == (wrong != "danger")
     assert panel.heading.text() == "Not ready to print yet"
     run_until(lambda: connected.places.buttons[places.PRINT].status == "Not ready")
     if wrong == "danger":
