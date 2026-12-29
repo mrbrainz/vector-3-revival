@@ -86,8 +86,10 @@ window.BACKLOG = {
   "B49",
   "B50",
   "B55",
+  "B56",
   "B63",
-  "B64"
+  "B64",
+  "B76"
  ],
  "activities": [
   {
@@ -127,45 +129,12 @@ window.BACKLOG = {
    "note": "Zeppo built it; Shemp passed it in the Zeppo copy on 2026-12-29 (1001 tests, all passed). Waiting to be joined into the team copy at the next pause in Curly's work, then for B52. Larry judges B52 and B72 together."
   },
   {
-   "id": "B56",
-   "order": 103,
-   "phase": "A5",
-   "size": "S",
-   "status": "In progress",
-   "depends": [],
-   "read": [
-    "vector3/filecheck.py",
-    "tests/test_filecheck.py",
-    "docs/guide.md"
-   ],
-   "title": "Warn when a print needs supports and has none",
-   "description": "PrusaSlicer's \"For support enforcers only\" setting makes no supports unless the person has painted some on, but looks as if supports are on. Warn before printing if supports are set to \"For support enforcers only\" and the file holds none. Also warn if walls start in mid-air: compare each layer with the one below. Say what to choose in PrusaSlicer. A warning only, as small overhangs print well.",
-   "done_when": "The Game Gear door file sliced without supports gives a warning that says what to change, the same door with supports does not, and the cube and Benchy files give no false warning. No warning tells the person to choose a setting they already have.",
-   "note": "Groucho built it; Shemp passed round 2 in the Groucho copy on 2026-12-29 (987 tests, 0 failed, 1 shaky that passed alone and stopped before any file was opened). Larry's rule for small overhangs is in. Waiting to be joined into the team copy, then Larry's word."
-  },
-  {
-   "id": "B76",
-   "order": 104,
-   "phase": "A2",
-   "size": "XS",
-   "status": "In progress",
-   "depends": [],
-   "read": [
-    "vector3/fake_printer.py",
-    "../vector-3/team/reports/B63.md"
-   ],
-   "title": "Pretend printer: try again when the Mac cannot make a port",
-   "description": "Tests now and then time out because the Mac sometimes fails to make a pretend port when many are made at once (OSError 34 from os.ttyname, or \"out of pty devices\"). Let plug_in() in fake_printer.py try again a few times, then fail with a clear message. The pretend printer only: nothing that talks to a real printer changes.",
-   "done_when": "A test that makes the first tries fail shows that plug_in() tries again and then works, and that it gives a clear error if every try fails. No port is left open after a failed try. Three full runs have no test that times out for this reason.",
-   "note": "Found by Moe while testing B63. Zeppo built it; Shemp passed it in the Zeppo copy on 2026-12-29: three full runs of 1009 tests, all passed, no time-outs. Waiting to be joined into the team copy, then Larry's word."
-  },
-  {
    "id": "B73",
    "status": "In progress",
    "depends": [
     "B72"
    ],
-   "order": 106,
+   "order": 103,
    "phase": "A5",
    "size": "S",
    "read": [
@@ -179,7 +148,7 @@ window.BACKLOG = {
   },
   {
    "id": "B71",
-   "order": 107,
+   "order": 104,
    "phase": "A9",
    "size": "M",
    "status": "In progress",
@@ -192,14 +161,14 @@ window.BACKLOG = {
    "title": "Preview, picture half: draw the part from the print file",
    "description": "The part of B65 behind the pages. filecheck.py keeps the printing lines as it reads the file, and a new preview.py turns them into a picture on a thread of its own, never the window's or the printer's. It takes a checked file and gives back a picture, whole or filled up to a given point with the rest faint, in light or dark colours, or a plain \"no picture\". One fixed angle, real size and place on the bed; the part yellow, and brim, supports and other extra lines grey. Fine detail is dropped for very big files. No turning, zooming or layer slider.",
    "done_when": "The cube and the Game Gear door match PrusaSlicer's view in shape, size and place, and a file without line types still draws. Every file check result is the same as before. A failed or slow drawing gives \"no picture\" and never blocks or changes the file check or the print. Stop on the pretend printer is as quick while a very big file is drawn. Moe has tested it joined with B65.",
-   "note": "Groucho, after B56 and before B57: all change filecheck.py. First agree with Curly how the halves meet (what goes in, what comes out, how \"filled up to here\" is counted when the app has added or moved lines), and write it at the top of preview.py. Larry judges B65 and B71 together. B57 may start once Moe has passed this half. A trial on 2026-12-29 drew the cube and door in under 0.2 s, and 520,000 lines in 5 s."
+   "note": "Built by Groucho; Shemp passed round 3 on 2026-12-29 (1019 tests, all passed), after a crash was found and fixed. Fits without B46. Joined next, then Moe tests it with B65, and Larry judges both. Still open: the owner compares the cube and the door with PrusaSlicer's own window, at the practice print."
   },
   {
    "id": "B79",
-   "order": 108,
+   "order": 105,
    "phase": "A5",
    "size": "XS",
-   "status": "Ready",
+   "status": "In progress",
    "depends": [],
    "read": [
     "vector3/file_height.py",
@@ -209,11 +178,11 @@ window.BACKLOG = {
    "title": "File check: no measured height when none was measured",
    "description": "With no bed height measured, the page says so, but the file check also says \"the latest measurement makes it 134.1 mm\". Both cannot be true. Leave the second one out when there is no measurement. It shows only in practice, as a real printer needs the paper test first.",
    "done_when": "Without a measured height, no message speaks of a measurement. With one, the messages are as before. What the check allows and refuses does not change.",
-   "note": "Found by Larry on 2026-12-29 in the B64 pictures. Groucho, after B71."
+   "note": "Joined on team/build as a573ef2. Built by Groucho; Shemp passed version 2 on 2026-12-29 (full run of 1019 tests on version 1, then the difference and 242 related tests). Larry: done, once the full run on everything joined is clean."
   },
   {
    "id": "B65",
-   "order": 109,
+   "order": 106,
    "phase": "A9",
    "size": "M",
    "status": "In progress",
@@ -235,7 +204,7 @@ window.BACKLOG = {
    "id": "B74",
    "status": "In progress",
    "depends": [],
-   "order": 110,
+   "order": 107,
    "phase": "A4",
    "size": "S",
    "read": [
@@ -250,8 +219,26 @@ window.BACKLOG = {
    "note": "Built by Zeppo; Shemp passed it on 2026-12-29 (full run with both B73 and B74: 1153 tests; the one failure came from the test copy having no git folder, and passes once that is fixed). Waiting to be joined. Zeppo, after B73. Send Larry the text first. B54 keeps the page, the photos and the \"Not right\" link. Larry judges B54 and B74 together. Larry approved the text on 2026-12-29 (B74-text.md in the shared notes, with four small edits): test against that."
   },
   {
+   "id": "B82",
+   "order": 108,
+   "phase": "A5",
+   "size": "S",
+   "status": "In progress",
+   "depends": [
+    "B71"
+   ],
+   "read": [
+    "vector3/printjob.py",
+    "tests/test_printjob.py"
+   ],
+   "title": "Time left: do not promise too little early in a print",
+   "description": "Early in a print the time left is too low: with the 37 minute cube it said 29 min at 5%, when about 40 was likely, and 22 at 40%, when about 26 was likely. The likely cause is _seconds_left() in printjob.py: it divides the time since the first plastic by all movement so far, also the moves before the first plastic, so the pace looks faster than it is. Count only the movement since the first plastic.",
+   "done_when": "Checked against the times in the owner's real print logs, read only, and not only on the pretend printer, whose pace may differ. From 10% on, the time shown is within about 15% of what was really left. Before that, or while the app cannot tell well, it says \"at least\", such as \"At least 30 min left\". It never jumps back and forth from one minute to the next. What the printer is sent, and when, stays the same.",
+   "note": "Joined on team/build as 9da6650. Built by Groucho; Shemp passed it on 2026-12-29 (1026 tests, all passed). On eight real print logs, only read, the six long prints are within 3 to 7% from 10% on; the 8 minute one is 17% off, which Larry accepted., then Curly puts the words \"At least\" on the page and in the list. The check on a new print is B83. Found by Curly on 2026-12-29; Larry's conditions. Wanted before the owner's next long print. Groucho, after B79 and before the rest of B57, which waits longer. The words \"at least\" on the page and in the list: Curly, once Groucho says how the app knows it cannot tell well. If the logs show that 15% cannot be reached, tell Larry what can. Larry has approved the rule (groucho-B82-note.md in the shared notes folder). The check on a new print is B83."
+  },
+  {
    "id": "B57",
-   "order": 111,
+   "order": 109,
    "phase": "A5",
    "size": "L",
    "status": "In progress",
@@ -267,13 +254,13 @@ window.BACKLOG = {
    "title": "The app does the start and end of every print",
    "description": "Today a file must start in exactly the Vector 3 way (home, bed height, slow climb, prime line), which only our PrusaSlicer settings write. Let the slicer's start and end G-code be empty, and have the app add its own start and end when it prints, so any slicer works with only the bed size, nozzle, filament and temperatures set. Files that already have our start keep working.",
    "done_when": "A file with empty start and end G-code prints on the pretend printer with the app's start and end, files sliced with today's settings still print the same, and the file check still refuses unsafe files. A file that homes but never sets the bed height is refused, for real and for practice. A file with only one of the two boxes empty is refused. A file with our own start and an old height still prints with the current height.",
-   "note": "Plan by Groucho, 2026-12-29: sends exactly the commands of today's files (13,395 of 13,395 the same in a trial). Built and tested in the Groucho copy, but not joined into main before the owner has said yes to its commands. Joined after B71; works with or without B46. Larry has given Groucho the words for every message."
+   "note": "Built by Groucho in the Groucho copy (plan: groucho-B57-plan.md in the shared notes folder); Shemp is testing it. Sends exactly the commands of today's files. PrusaSlicer's own standard start, which only got warnings, is now refused (Larry agreed, and wrote the words). Not joined into main before the owner has seen the commands and said yes. Joined after B79 and B82; must work with and without B46."
   },
   {
    "id": "B75",
    "status": "In progress",
    "depends": [],
-   "order": 112,
+   "order": 110,
    "phase": "A8",
    "size": "S",
    "read": [
@@ -284,11 +271,11 @@ window.BACKLOG = {
    "title": "Mac app, wrapper half: an icon and no Terminal window",
    "description": "The part of B51 that does not touch the pages: a wrapper that opens the app with its own icon and no Terminal window, and shows notifications as \"Vector 3\". The crash guard, the log folder and the one-app-at-a-time lock keep working. If Python is missing, it says so plainly.",
    "done_when": "Built and opened from a test folder with the pretend printer and a temporary settings folder: no Terminal window, notifications show the app's name, and the crash guard still turns the heat off if the app is killed. The owner's working app, and how it opens, are unchanged.",
-   "note": "Zeppo, after B74. Never installed over or beside the owner's working app. B51 keeps the final look and waits for the new design. Larry judges B51 and B75 together. Notifications are tested with a stand-in; a real one is checked in B51."
+   "note": "Built by Zeppo (ca3a15b on team/zeppo); Shemp passed it on 2026-12-29 (1197 tests, all passed), all but what needs the owner: a real notification with the app's name, and opening it by double-click. Those are checked in B51. Never installed over or beside the owner's working app. Larry judges B51 and B75 together."
   },
   {
    "id": "B77",
-   "order": 113,
+   "order": 111,
    "phase": "A5",
    "size": "S",
    "status": "In progress",
@@ -301,14 +288,14 @@ window.BACKLOG = {
    "title": "Set up PrusaSlicer, files half: write our presets safely",
    "description": "The part of B58 behind the page: a new module that turns our template into printer, print and PLA filament presets, writes them into a given PrusaSlicer settings folder, says whether they are missing, up to date or out of date, and moves old Vector copies to a backup folder when told to. It uses whatever the template says, so B57 can change that later. It says plainly if PrusaSlicer is not found or is open, as an open PrusaSlicer may overwrite the files.",
    "done_when": "All on temporary folders, never the owner's: the real PrusaSlicer, run with such a folder, slices a cube with the presets and the app accepts the file. A changed template is seen as out of date and updated. The person's other presets and settings stay byte for byte the same. Nothing is deleted: old copies are moved to a backup that can be put back. A full disk, a read-only folder or being killed while writing never leaves a half-written preset. The presets carry the person's own measured bed height. If it has not been measured, no preset is written, and it says to do the paper test first. A new paper test makes them out of date.",
-   "note": "Zeppo. No page and no button: that is B58, after B57. Larry judges B58 and B77 together."
+   "note": "Joined on team/build as f572fcf. Built by Zeppo; Shemp passed round 2 on 2026-12-29 (1439 tests, all passed). Leaves the person's own preset alone if it has our name, and says so. Only ever run on temporary folders. Larry judges B58 and B77 together."
   },
   {
    "id": "B78",
-   "order": 114,
+   "order": 112,
    "phase": "A2",
    "size": "XS",
-   "status": "Ready",
+   "status": "In progress",
    "depends": [
     "B76"
    ],
@@ -320,11 +307,11 @@ window.BACKLOG = {
    "title": "Tests: wait until PLA can be pressed",
    "description": "A test can press PLA while the button is still grey, because \"Connected\" can show just before the app has finished connecting. The press is then lost and the test times out. Let the tests wait until the button is enabled. Tests only: the app itself took 30 of 30 presses.",
    "done_when": "No test presses PLA before it is enabled, and the related tests pass 20 times in a row.",
-   "note": "Found by Shemp on 2026-12-29 while testing B56. Zeppo, after the next joining, so it starts from the newest tests."
+   "note": "Joined on team/build as 872ce0c. Built by Zeppo; Shemp passed it on 2026-12-29 (1439 tests, all passed; no press on PLA is lost even with connecting 1 s slower). Tests only."
   },
   {
    "id": "B66",
-   "order": 115,
+   "order": 113,
    "phase": "A9",
    "size": "M",
    "status": "Backlog",
@@ -348,7 +335,7 @@ window.BACKLOG = {
   },
   {
    "id": "B69",
-   "order": 116,
+   "order": 114,
    "phase": "A9",
    "size": "M",
    "status": "Backlog",
@@ -366,14 +353,51 @@ window.BACKLOG = {
    "note": "Step 7 of the design plan. B60 and B62 add to this page, so they are best done after it."
   },
   {
+   "id": "B80",
+   "order": 115,
+   "phase": "A5",
+   "size": "XS",
+   "status": "In progress",
+   "depends": [],
+   "read": [
+    "vector3/past_prints.py",
+    "tests/test_past_prints.py",
+    "B52-plan-curly.md in the shared notes folder"
+   ],
+   "title": "Past prints: tell the page how many entries were put aside",
+   "description": "Add put_aside() to past_prints.py: how many damaged entries this run of the app has put aside, whenever they were found, also while saving or answering. B52 needs it to tell the person.",
+   "done_when": "The number is right when a damaged entry is found at the start, while saving and while answering, and one entry is never counted twice. Nothing else in the storage changes.",
+   "note": "Joined on team/build as 66e31d9. Built by Zeppo for B52; Shemp passed it on 2026-12-29 (1439 tests, all passed, with B77). Larry judges it with B52."
+  },
+  {
+   "id": "B81",
+   "order": 116,
+   "phase": "A5",
+   "size": "XS",
+   "status": "Backlog",
+   "depends": [
+    "B57"
+   ],
+   "read": [
+    "vector3/printjob.py",
+    "B52-plan-curly.md in the shared notes folder",
+    "B73-handover.md in the shared notes folder"
+   ],
+   "title": "Know how much filament a stopped print used",
+   "description": "Count the filament sent so far in a print (Step.feed_mm and PrintRun.fed_mm), readable while it runs and after it ends. Past prints (B52) and the filament left (B53) both need it for prints that were cancelled, stopped or failed.",
+   "done_when": "Finished, cancelled, stopped and failed prints on the pretend printer each give the filament really sent, within 1 mm, with relative and absolute counting. The commands sent and their timing stay exactly the same.",
+   "note": "Groucho, after B57. Until then B52 shows \"not known\" for prints that did not finish."
+  },
+  {
    "id": "B52",
    "order": 117,
    "phase": "A5",
    "size": "M",
-   "status": "Backlog",
+   "status": "In progress",
    "depends": [
     "B64",
-    "B72"
+    "B72",
+    "B80"
    ],
    "read": [
     "vector3/printjob.py",
@@ -396,7 +420,8 @@ window.BACKLOG = {
    "depends": [
     "B52",
     "B69",
-    "B73"
+    "B73",
+    "B81"
    ],
    "read": [
     "vector3/filecheck.py",
@@ -427,7 +452,7 @@ window.BACKLOG = {
    ],
    "title": "Pause a print to change the filament, then carry on",
    "description": "A Pause button stops at a safe point, draws the filament back, lowers the bed clear of the nozzle, and guides the person through taking the old filament out and feeding the new one in until it flows. Carry on returns to the same place and height. The safety checks keep running, and the nozzle turns off if nobody comes back in time, with the bed kept warm so the part stays stuck. The printer ignores everything while the hood is up, so first find out whether filament can be changed with it closed.",
-   "done_when": "On the pretend printer, a paused print carries on with no line missed or printed twice, a forgotten pause turns the nozzle off, and Stop works throughout. On the real printer, the owner changes filament partway through a small cube and it finishes.",
+   "done_when": "On the pretend printer, a paused print carries on with no line missed or printed twice, a forgotten pause turns the nozzle off, and Stop works throughout. On the real printer, the owner changes filament partway through a small cube and it finishes. A pause, or a wait for heat in the middle of a print, does not make the time left jump up and then drop back.",
    "note": "The Parts Tray Holder was lost at 38.1 of 59.9 mm on 2026-12-23, after nearly 10 hours: the spool ran low, and the feeder gripped new filament pushed in behind the old but nothing came out. So take the old piece out first, and check that plastic flows before carrying on."
   },
   {
@@ -692,6 +717,23 @@ window.BACKLOG = {
    "description": "For checking the bed by feel, mainly after levelling. Visit the four points in any order, nudge the bed up or down by 0.05 or 0.1 mm, see the live height compared with the last measured one, and measure a point again. The guided paper test stays the default. Heaters must be off. Do the pencil check once after each homing, not at every point. Always lower the bed before moving sideways, limit every step up near the nozzle, keep the safety floor, and stay at Y15 or more (metal clip). Home again if a reading looks wrong or the motors may have let go.",
    "done_when": "On the pretend printer, all four points can be visited in any order with one pencil check, and tests show the bed is lowered before each sideways move and never passes the floor. The owner has then tried it on the real printer after seeing the commands.",
    "note": "Waiting for the owner: is this still wanted? If yes, they must first agree to fewer pencil checks, which means less protection if the bed slips at the sticky spot (B18). Idea from the original Eaglemoss calibration screen. Still to decide: how far to lower the bed between points."
+  },
+  {
+   "id": "B83",
+   "order": 133,
+   "phase": "A5",
+   "size": "XS",
+   "status": "Blocked",
+   "depends": [
+    "B82"
+   ],
+   "read": [
+    "groucho-B82-note.md in the shared notes folder"
+   ],
+   "title": "Check the time left on the next long real print",
+   "description": "The rule of B82 was made with the owner's older prints, so their next long print is the first fair test. Run the same comparison on its log, reading only.",
+   "done_when": "From 10% on, the time shown was within about 15% of what was really left in a print of an hour or more made after B82. If not, Larry decides what changes.",
+   "note": "Waits for the owner's next long print with B82 in their app. Then Groucho or a tester compares; nothing for the owner to do but print."
   }
  ]
 };

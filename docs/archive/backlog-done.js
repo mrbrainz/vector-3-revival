@@ -862,6 +862,39 @@ window.BACKLOG_ARCHIVE = [
   "note": "Built in printjob.py: heaters off, bed to the bottom, bed forward, fan off, motors off. Moe passed it on the pretend printer and in three real logs (link_20261217_181023, link_20261218_173008, link_20261222_134729). Larry accepted the ending, as the owner asked, on 2026-12-29. A part within 3 mm of full height is not lowered."
  },
  {
+  "id": "B56",
+  "order": 103,
+  "phase": "A5",
+  "size": "S",
+  "status": "Done",
+  "depends": [],
+  "read": [
+   "vector3/filecheck.py",
+   "tests/test_filecheck.py",
+   "docs/guide.md"
+  ],
+  "title": "Warn when a print needs supports and has none",
+  "description": "PrusaSlicer's \"For support enforcers only\" setting makes no supports unless the person has painted some on, but looks as if supports are on. Warn before printing if supports are set to \"For support enforcers only\" and the file holds none. Also warn if walls start in mid-air: compare each layer with the one below. Say what to choose in PrusaSlicer. A warning only, as small overhangs print well.",
+  "done_when": "The Game Gear door file sliced without supports gives a warning that says what to change, the same door with supports does not, and the cube and Benchy files give no false warning. No warning tells the person to choose a setting they already have.",
+  "note": "Built by Groucho (6555035); Shemp passed it, Moe passed it joined (1301 tests, all passed) and Larry called it done on 2026-12-29. In the owner's app since acdb999."
+ },
+ {
+  "id": "B76",
+  "order": 104,
+  "phase": "A2",
+  "size": "XS",
+  "status": "Done",
+  "depends": [],
+  "read": [
+   "vector3/fake_printer.py",
+   "../vector-3/team/reports/B63.md"
+  ],
+  "title": "Pretend printer: try again when the Mac cannot make a port",
+  "description": "Tests now and then time out because the Mac sometimes fails to make a pretend port when many are made at once (OSError 34 from os.ttyname, or \"out of pty devices\"). Let plug_in() in fake_printer.py try again a few times, then fail with a clear message. The pretend printer only: nothing that talks to a real printer changes.",
+  "done_when": "A test that makes the first tries fail shows that plug_in() tries again and then works, and that it gives a clear error if every try fails. No port is left open after a failed try. Three full runs have no test that times out for this reason.",
+  "note": "Built by Zeppo (372647c); Shemp passed it (three clean full runs) and Larry called it done on 2026-12-29. In main since acdb999."
+ },
+ {
   "id": "B64",
   "order": 105,
   "phase": "A9",
