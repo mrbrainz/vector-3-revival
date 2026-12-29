@@ -13,7 +13,7 @@ from test_printjob import (END, SPEED, Running, boss, carried_out, job_from, pla
 
 from vector3 import bed_height
 from vector3 import printjob as P
-from vector3.early_raise import PIECE, WAIT_AT, raise_early
+from vector3.early_raise import BED_LEAD, PIECE, WAIT_AT, raise_early
 from vector3.fake_printer import BED_BOTTOM
 from vector3.gate import Gate, Refused
 
@@ -33,12 +33,14 @@ def test_only_the_first_bed_move_comes_earlier(tmp_path):
     assert job.check.ok and job.early
     sent = [f"wait {s.waits}" if s.waits else s.command for s in job.steps]
     assert sent[:sent.index("G1 Z0.3 F150") + 1] == [
-        "M140 S50", "M104 S190", "M107", "G21", "G90", "M82", *HOMED,
+        "M140 S50", "M107", "G21", "G90", "M82", *HOMED, "wait bed", "M104 S190",
         "M140 S50", "wait bed", "M104 S190", "wait nozzle", "G92 E0", "G1 X2 Y2 F3000", "G1 Z0.3 F150"]
     kept = [P.clean(line) for line in FILE.splitlines() if line != "G1 Z130 F150 ; first bed move"]
     for wait, heat in (("M109", "M104"), ("M190", "M140")):
         kept = [command.replace(wait, heat) for command in kept]
-    assert [c for c in sent if c not in RAISED and not c.startswith("wait")] == kept
+    sent = [c for c in sent if c not in RAISED and not c.startswith("wait")]
+    assert sorted(sent) == sorted(kept)
+    assert [c for c in sent if c != "M104 S190"] == [c for c in kept if c != "M104 S190"]
 
 
 def test_the_bed_is_never_unwatched_for_long(tmp_path):
@@ -107,6 +109,40 @@ def test_an_unmeasured_printer_still_keeps_its_distance(tmp_path):
     assert gate.state.position[2] == 30
 
 
+def test_every_line_knows_where_it_came_from():
+    lines, done = early(FILE)
+    before = FILE.splitlines(keepends=True)
+    added = RAISED[1:]
+    for number, line in enumerate(lines, 1):
+        command = P.clean(line)
+        if command and command not in added:
+            assert P.clean(before[done.in_file(number) - 1]) == command
+    assert len(done.origin) == len(lines) and done.in_file(len(lines)) == len(before)
+
+
+@pytest.mark.parametrize("old, new", [
+    ("M104 S190\n", ""), ("M104 S190\n", "M104 S190\nM104 S195\n"), ("M104 S190\n", "M104 S0\n")])
+def test_an_unusual_nozzle_line_stays_where_it_is(tmp_path, old, new):
+    assert FILE.count(old) == 1
+    text = FILE.replace(old, new)
+    lines, done = early(text)
+    assert done and done.nozzle_on is None and "switched on here" not in "".join(lines)
+    job = job_from(tmp_path, text)
+    assert job.check.ok and all(step.enough is None for step in job.steps)
+
+
+def test_a_bed_that_stays_cold_keeps_nothing_waiting(tmp_path):
+    job = job_from(tmp_path, FILE.replace("M140 S50", "M140 S0").replace("M190 S50", "M190 S0"))
+    assert all(step.enough is None for step in job.steps)
+
+
+def test_a_bed_target_that_is_lowered_again_is_the_one_waited_for(tmp_path):
+    """Waiting for 18 below the first target would never end."""
+    text = FILE.replace("M140 S50", "M140 S60\nM140 S40").replace("M190 S50", "M190 S40")
+    first = next(step for step in job_from(tmp_path, text).steps if step.waits)
+    assert (first.waits, first.target, first.enough) == (P.BED, 40, 40 - BED_LEAD)
+
+
 # ---- the start, on the pretend printer ------------------------------------------
 def test_the_long_way_up_happens_while_heating(tmp_path, port, boss):  # noqa: F811
     port.printer.bed.temp, port.printer.nozzle.temp = 30, 30
@@ -117,6 +153,8 @@ def test_the_long_way_up_happens_while_heating(tmp_path, port, boss):  # noqa: F
     assert up[3]["Z"] == pytest.approx(WAIT_AT + BED_BOTTOM - 133.56, abs=0.02)
     assert up[1] >= 188 and up[2] >= 48                 # hot before the last short move
     assert next(s for s in seen if s[0] == "G1 Z15 F150")[1] < 188
+    on = next(s for s in seen if s[0] == "M104 S190")
+    assert 50 - BED_LEAD <= on[2] < 45 and on[1] <= 30      # the nozzle is still cold
     assert carried_out(port.printer).count("G28") == 1
     assert port.printer.bed_crash_mm == port.printer.cold_extrudes == 0
     raising = [news.raising for news in running.news if news.phase == P.RAISING]
@@ -144,6 +182,71 @@ def test_a_slow_heat_up_homes_again(tmp_path, port, boss):  # noqa: F811
     assert ran[first:first + 8] == ran[again:again + 8] == HOMED
     assert ran.index("G1 X2 Y2 F3000") > again + 7
     assert 250 < longest[0] < 350 and printer.bed_crash_mm == 0
+
+
+def nozzle_waits(port, boss, tmp_path, text=FILE, **bed):  # noqa: F811
+    """A print with a bed that is still cool: the nozzle must wait for it."""
+    port.printer.nozzle.temp = 30
+    for name, value in {"temp": 25, **bed}.items():
+        setattr(port.printer.bed, name, value)
+    return Running(boss, job_from(tmp_path, text))
+
+
+def test_a_slow_bed_homes_again_before_the_nozzle_goes_on(tmp_path, port, boss):  # noqa: F811
+    text = FILE.replace("M140 S50", "M140 S60").replace("M190 S50", "M190 S60")
+    running = nozzle_waits(port, boss, tmp_path, text, power=0.07)
+    wait_for(lambda: list(map(plain, port.printer.executed)).count("G28") == 2, 60)
+    port.printer.bed.power = 0.29               # quick again, for the rest
+    assert running.wait(60).kind == P.FINISHED
+    ran = carried_out(port.printer)
+    again = ran.index("G28", ran.index("G28") + 1)
+    assert ran[again:again + 9] == [*HOMED, "M104 S190"] and "M104 S190" not in ran[:again]
+    assert port.printer.bed_crash_mm == 0
+
+
+@pytest.mark.parametrize("how", ["stop", "cancel"])
+def test_stopping_while_the_nozzle_waits_for_the_bed(tmp_path, port, boss, how):  # noqa: F811
+    running = nozzle_waits(port, boss, tmp_path, power=0.09)
+    wait_for(lambda: running.phase() == P.WARMING[P.BED])
+    assert running.news[-1].target == 50        # the page names the chosen temperature
+    if how == "cancel":
+        running.run.cancel()
+        assert running.wait().kind == P.CANCELLED
+        assert carried_out(port.printer)[-len(CLOSING):] == CLOSING
+    else:
+        assert boss.stop().heaters_off and running.wait().kind == P.STOPPED
+    assert "M104 S190" not in map(plain, port.printer.executed)
+    assert port.printer.nozzle.target == port.printer.bed.target == 0
+
+
+@pytest.mark.parametrize("fault", ["hood", "cable", "bed sensor"])
+def test_a_fault_while_the_nozzle_waits_for_the_bed(tmp_path, port, boss, fault):  # noqa: F811
+    running = nozzle_waits(port, boss, tmp_path, power=0.09)
+    wait_for(lambda: running.phase() == P.WARMING[P.BED])
+    if fault == "hood":
+        port.printer.hood_up()
+    elif fault == "cable":
+        port.unplug()
+    else:
+        port.printer.bed.unplugged = True
+    ending = running.wait()
+    assert ending.kind == P.FAILED
+    if fault == "cable":                        # the heat can only go off once it is back
+        assert not ending.heaters_off and "POWER SWITCH" in ending.detail
+        port.plug_in()
+        wait_for(lambda: boss.last_stop.heaters_off)
+    assert port.printer.nozzle.target == port.printer.bed.target == 0
+    assert "M104 S190" not in map(plain, port.printer.executed)
+
+
+def test_a_bed_that_never_gets_warm_names_the_chosen_temperature(
+        tmp_path, port, boss, monkeypatch):  # noqa: F811
+    monkeypatch.setitem(boss.gate.limits.watchdog, "unused_minutes", 2)
+    ending = nozzle_waits(port, boss, tmp_path, temp=20, power=0.06).wait()
+    assert ending.kind == P.FAILED and ending.heaters_off
+    assert "The bed did not reach 50 C" in ending.detail
+    assert "M104 S190" not in map(plain, port.printer.executed)
+    assert port.printer.nozzle.target == port.printer.bed.target == 0
 
 
 @pytest.mark.parametrize("command", RAISED[2:5:2])

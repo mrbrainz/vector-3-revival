@@ -8,6 +8,11 @@ slow speed the bed needs. The hot nozzle oozes all that time. So the first bed m
 the file is sent straight after homing, followed by moves that stop well short of the
 nozzle. Only the last, short move in the file is left for when everything is hot.
 
+The nozzle heats faster than the bed, and would sit hot and oozing until the bed is
+ready. So it is switched on only when the bed is within BED_LEAD of its target. (Keeping
+it warm at 150 C instead could fail: this printer's control is weak close to its
+target, and reaches 190 C surely only from cold, at full power.)
+
 Like the bed height (file_height.py), this happens as the file is read, before the
 check: the lines returned here are the ones that are checked and sent. It is done only
 if the file starts exactly as the profile does. Any other file keeps its own order.
@@ -21,7 +26,10 @@ WAIT_AT = 15.0          # mm from the nozzle, where the bed waits for the heat
 PIECE = 25.0            # mm, 10 s at this speed. The printer answers nothing during a move,
                         # so one long move would leave the heaters unwatched for 46 s
 SPEED = 150             # mm per minute: gets past the sticky spot
+BED_LEAD = 18.0         # C. In five real starts the bed took 68 to 86 s over the last 18 C, and
+                        # the nozzle 83 to 91 s from cold, so the nozzle is ready just after it
 NUMBER = r"\d+(?:\.\d+)?"
+NOZZLE_ON = re.compile(r"M104 S0*[1-9]\d*(?:\.\d+)?", re.ASCII)
 BEFORE = re.compile(rf"(?:M140 S{NUMBER}|M104 S{NUMBER}|M107|G21|G90|M82)", re.ASCII)
 START = [re.compile(pattern, re.ASCII) for pattern in (
     r"G28", rf"G92 Z({NUMBER})", rf"M190 S{NUMBER}", rf"M109 S{NUMBER}", r"G92 E0",
@@ -35,24 +43,24 @@ class EarlyRaise:
     """Line numbers, from 1, in the lines that are sent."""
     first: int              # the homing...
     last: int               # ...up to the move that ends where the bed waits
-    added: int              # how many lines were put in, the last of them at `last`
-    moved_from: int         # in the file: the move that now comes earlier
+    origin: tuple           # for each line, the line in the file that it came from
+    nozzle_on: int | None = None    # switches the nozzle on, once the bed is warm enough
 
     def in_file(self, number):
         """The line in the file that this line came from."""
-        if number is None or number <= self.last - self.added:
-            return number
-        return self.moved_from if number <= self.last else number - self.added
+        return number if number is None else self.origin[number - 1]
 
 
 def raise_early(lines):
     """Returns (lines to check and send, EarlyRaise or None)."""
-    commands = []
+    commands, nozzle = [], []
     for at, line in enumerate(lines):
         command = clean(line)
         if command is None:
             continue
         if not commands and BEFORE.fullmatch(command):
+            if command.startswith("M104"):
+                nozzle.append((at, command))
             continue                            # still before the homing
         if not START[len(commands)].fullmatch(command):
             return lines, None
@@ -71,6 +79,17 @@ def raise_early(lines):
     while stop > WAIT_AT:
         stop = max(WAIT_AT, stop - PIECE)
         new.append(f"G1 Z{stop:g} F{SPEED} ; added by the Vector 3 app\n")
-    changed = [*lines[:after + 1], *new, *lines[after + 1:moved],
+    last = after + 1 + len(new)
+    origin = [*range(1, after + 2), *[moved + 1] * len(new)]
+    head = list(lines[:after + 1])
+    # Only the usual single line that switches it on. Anything else stays where it is.
+    waits = len(nozzle) == 1 and NOZZLE_ON.fullmatch(nozzle[0][1])
+    if waits:
+        at, command = nozzle[0]
+        head[at] = "; the nozzle was switched on here\n"
+        new.append(f"{command} ; moved down here by the Vector 3 app\n")
+        origin.append(at + 1)
+    changed = [*head, *new, *lines[after + 1:moved],
                "; the first bed move was here\n", *lines[moved + 1:]]
-    return changed, EarlyRaise(home + 1, after + 1 + len(new), len(new), moved + 1)
+    origin += range(after + 2, len(lines) + 1)
+    return changed, EarlyRaise(home + 1, last, tuple(origin), last + 1 if waits else None)

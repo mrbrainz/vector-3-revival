@@ -8,10 +8,11 @@
 
 Only what was checked is sent: the file is never read again. Three things differ
 from the file. As it is read, before the check, the current bed height is put in
-(file_height.py) and the bed's long way up is moved to while the printer heats
-(early_raise.py). And the commands that heat AND wait (M109, M190) are sent as
-plain "heat" (M104, M140), and the waiting is done here. The printer listens to nothing
-while it waits by itself, so neither the watchdog nor Stop could reach it.
+(file_height.py), the bed's long way up is moved to while the printer heats, and the
+nozzle is switched on only when the bed is nearly warm (early_raise.py). And the commands
+that heat AND wait (M109, M190) are sent as plain "heat" (M104, M140), and the waiting is
+done here. The printer listens to nothing while it waits by itself, so neither the
+watchdog nor Stop could reach it.
 
 Every way out of run() turns the heaters off. After a finished or cancelled print the
 bed then goes to the bottom. After Stop or a fault nothing moves. There is no pause: the nozzle
@@ -26,7 +27,7 @@ from itertools import takewhile
 from typing import NamedTuple
 
 from . import bed_height, ports, proof
-from .early_raise import EarlyRaise, raise_early
+from .early_raise import BED_LEAD, EarlyRaise, raise_early
 from .file_height import FileHeight, use_current
 from .filecheck import FileCheck, Finding, check_lines
 from .gate import FIRMWARE_Z_CAP, Gate, Limits, Refused, State, clean
@@ -82,6 +83,7 @@ class Step(NamedTuple):
     waits: str = OTHER      # "nozzle" or "bed"
     target: float = 0.0
     raises: bool = False    # brings the bed up towards the nozzle
+    enough: float | None = None     # go on from here already, below the target
     feed_mm: float = 0.0    # filament pushed out; below 0 when it is pulled back
 
 
@@ -133,8 +135,22 @@ def load(path, material, limits=None):
         refusals, warnings = (tuple(replace(f, line=early.in_file(f.line)) for f in found)
                               for found in (check.refusals, check.warnings))
         check = replace(check, refusals=refusals, warnings=warnings)
-    return Job(name, material, check, _steps(lines, material, limits) if check.ok else (),
-               height, early, limits.z_bottom, saved)
+    steps = _steps(lines, material, limits) if check.ok else ()
+    if steps and early and early.nozzle_on:
+        steps = _bed_first(steps, early.nozzle_on)
+    return Job(name, material, check, steps, height, early, limits.z_bottom, saved)
+
+
+def _bed_first(steps, nozzle_on):
+    """Hold back the line that switches the nozzle on until the bed is nearly warm."""
+    at = next(at for at, step in enumerate(steps) if step.line == nozzle_on)
+    # The last one counts: the bed never reaches a target that was lowered again.
+    target = next((float(step.command[6:]) for step in reversed(steps[:at])
+                   if step.command.startswith("M140 S")), 0.0)
+    if target <= BED_LEAD:
+        return steps
+    return (*steps[:at], Step(nozzle_on, "", waits=BED, target=target, enough=target - BED_LEAD),
+            *steps[at:])
 
 
 def _saved_height(limits):
@@ -431,6 +447,7 @@ class PrintRun:
     def _wait_for(self, step):
         """Until the heater is there. The watchdog judges whether it is heating properly."""
         began, close_since, hits = self.clock(), None, 0
+        goal = step.target if step.enough is None else step.enough
         most = self.supervisor.gate.limits.watchdog["unused_minutes"] * 60 * 0.9
         while True:
             self._check_cancel()
@@ -438,8 +455,8 @@ class PrintRun:
             self._tell(WARMING[step.waits], step.waits, step.target)
             degrees = getattr(self._read(), step.waits)     # None: cannot be trusted yet
             now = self.clock()
-            hits = hits + 1 if degrees is not None and degrees >= step.target else 0
-            if degrees is None or degrees < step.target - NEARLY:
+            hits = hits + 1 if degrees is not None and degrees >= goal else 0
+            if degrees is None or degrees < goal - NEARLY:
                 close_since = None
             elif close_since is None:
                 close_since = now
