@@ -15,6 +15,9 @@ Mac desktop app for an Eaglemoss Vector 3 3D printer. Python 3.12, PySide6 (Qt) 
 - `vector3/early_raise.py` — brings the bed up while the printer heats. `vector3/cooling.py` — when the part can come off; `vector3/notify.py` — Mac notifications.
 - `vector3/stop_test.py` — the Stop test, and `proof.py` its record: no heat or print on a real printer until it passed there. `panels/setup.py` — first-time setup.
 - `vector3/moves.py` — careful bed and head moves for panels. `vector3/bed_height.py` — the measured bed height, one per printer, kept in the settings folder with the finished slicer profile. `vector3/file_height.py` — puts the current height in each print as it is sent.
+- `vector3/past_prints.py` — the list of past prints, one small file each.
+- `vector3/filament_left.py` — how much filament is left on the spool, or "not known".
+- `vector3/went_wrong.py` — the words for "What went wrong": problems, fixes and where each tip comes from. No page uses these three yet.
 - `vector3/fake_printer.py` — pretend printer. Tests: `.venv/bin/python tools/test.py` (side by side, under 2 min; add file names while working, run all before updating main).
 - `printer/` — slicer profile TEMPLATE (no height in it; never import it), and one printer's diary (`NOTES.md`) and old checklist. `docs/guide.md` is the guide for any owner.
 
