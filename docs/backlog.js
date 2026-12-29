@@ -86,7 +86,8 @@ window.BACKLOG = {
   "B49",
   "B50",
   "B55",
-  "B63"
+  "B63",
+  "B64"
  ],
  "activities": [
   {
@@ -159,26 +160,6 @@ window.BACKLOG = {
    "note": "Found by Moe while testing B63. Zeppo built it; Shemp passed it in the Zeppo copy on 2026-12-29: three full runs of 1009 tests, all passed, no time-outs. Waiting to be joined into the team copy, then Larry's word."
   },
   {
-   "id": "B64",
-   "order": 105,
-   "phase": "A9",
-   "size": "M",
-   "status": "In progress",
-   "depends": [
-    "B63"
-   ],
-   "read": [
-    "vector3/panels/printing.py",
-    "vector3/window.py",
-    "../vector-3/team/reports/changed-file.md",
-    "../vector-3/ux/plan.md"
-   ],
-   "title": "Print page: check, print and cool down, one page at a time",
-   "description": "Split the Print panel into Ready, Checking a file, Printing, Cooling down and Finished. The time left is the biggest thing while printing. During a print the other places can be read but not used: one sentence says why, and a strip leads back to the print. The printing code (printjob.py) stays as it is. A print file can be chosen or dragged onto the page. The time left also shows in the list. Only the newest file check is ever shown: a result from an older one is ignored. A long file name is shortened in the middle, so its start and ending show; the full name is under \"All the details\". While the bed warms before the first layer, the page says: \"Warming up the bed to 50 °C. Then the nozzle heats up, and printing starts.\" If something other than the file stops a print, the Print page says so before a file is chosen.",
-   "done_when": "On the pretend printer, a print goes from choosing a file to \"The part can come off now\", and finished, cancelled, stopped and failed prints each end on the right page. Every reason why Print cannot be pressed still shows. Refusals and warnings are never hidden under \"All the details\". A dragged file gets the same check as a chosen one, and a drop during a print changes nothing. If a file changes while two checks are queued, the page never shows the old \"OK\", not even for a moment, and only the newest check counts. No file name, however long, makes a page scroll sideways or hides a button, down to the smallest window. The file chooser does not open on top of STOP, checked on a real Mac screen. While heating, the page never says printing starts before both the bed and the nozzle are ready.",
-   "note": "Step 2 of the design plan. \"How did it turn out?\" comes with B52, which keeps the answer. The old \"OK\" was found by Moe on 2026-12-29: it shows briefly, but a changed file is still checked again before anything prints. If the Mac does not let us control where the file chooser opens, Curly tells Larry what is possible before building around it."
-  },
-  {
    "id": "B73",
    "status": "In progress",
    "depends": [
@@ -235,7 +216,7 @@ window.BACKLOG = {
    "order": 109,
    "phase": "A9",
    "size": "M",
-   "status": "Backlog",
+   "status": "In progress",
    "depends": [
     "B64",
     "B71"
@@ -273,18 +254,20 @@ window.BACKLOG = {
    "order": 111,
    "phase": "A5",
    "size": "L",
-   "status": "Backlog",
+   "status": "In progress",
    "depends": [],
    "read": [
     "vector3/printjob.py",
     "vector3/file_height.py",
     "vector3/early_raise.py",
     "vector3/filecheck.py",
-    "printer/vector3_template_do_not_import.ini"
+    "printer/vector3_template_do_not_import.ini",
+    "groucho-B57-plan.md in the shared notes folder"
    ],
    "title": "The app does the start and end of every print",
    "description": "Today a file must start in exactly the Vector 3 way (home, bed height, slow climb, prime line), which only our PrusaSlicer settings write. Let the slicer's start and end G-code be empty, and have the app add its own start and end when it prints, so any slicer works with only the bed size, nozzle, filament and temperatures set. Files that already have our start keep working.",
-   "done_when": "A file with empty start and end G-code prints on the pretend printer with the app's start and end, files sliced with today's settings still print the same, and the file check still refuses unsafe files."
+   "done_when": "A file with empty start and end G-code prints on the pretend printer with the app's start and end, files sliced with today's settings still print the same, and the file check still refuses unsafe files. A file that homes but never sets the bed height is refused, for real and for practice. A file with only one of the two boxes empty is refused. A file with our own start and an old height still prints with the current height.",
+   "note": "Plan by Groucho, 2026-12-29: sends exactly the commands of today's files (13,395 of 13,395 the same in a trial). Built and tested in the Groucho copy, but not joined into main before the owner has said yes to its commands. Joined after B71; works with or without B46. Larry has given Groucho the words for every message."
   },
   {
    "id": "B75",

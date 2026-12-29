@@ -862,6 +862,26 @@ window.BACKLOG_ARCHIVE = [
   "note": "Built in printjob.py: heaters off, bed to the bottom, bed forward, fan off, motors off. Moe passed it on the pretend printer and in three real logs (link_20261217_181023, link_20261218_173008, link_20261222_134729). Larry accepted the ending, as the owner asked, on 2026-12-29. A part within 3 mm of full height is not lowered."
  },
  {
+  "id": "B64",
+  "order": 105,
+  "phase": "A9",
+  "size": "M",
+  "status": "Done",
+  "depends": [
+   "B63"
+  ],
+  "read": [
+   "vector3/panels/printing.py",
+   "vector3/window.py",
+   "../vector-3/team/reports/changed-file.md",
+   "../vector-3/ux/plan.md"
+  ],
+  "title": "Print page: check, print and cool down, one page at a time",
+  "description": "Split the Print panel into Ready, Checking a file, Printing, Cooling down and Finished. The time left is the biggest thing while printing. During a print the other places can be read but not used: one sentence says why, and a strip leads back to the print. The printing code (printjob.py) stays as it is. A print file can be chosen or dragged onto the page. The time left also shows in the list. Only the newest file check is ever shown: a result from an older one is ignored. A long file name is shortened in the middle, so its start and ending show; the full name is under \"All the details\". While the bed warms before the first layer, the page says: \"Warming up the bed to 50 °C. Then the nozzle heats up, and printing starts.\" If something other than the file stops a print, the Print page says so before a file is chosen.",
+  "done_when": "On the pretend printer, a print goes from choosing a file to \"The part can come off now\", and finished, cancelled, stopped and failed prints each end on the right page. Every reason why Print cannot be pressed still shows. Refusals and warnings are never hidden under \"All the details\". A dragged file gets the same check as a chosen one, and a drop during a print changes nothing. If a file changes while two checks are queued, the page never shows the old \"OK\", not even for a moment, and only the newest check counts. No file name, however long, makes a page scroll sideways or hides a button, down to the smallest window. The file chooser does not open on top of STOP, checked on a real Mac screen. While heating, the page never says printing starts before both the bed and the nozzle are ready.",
+  "note": "Built by Curly (a075578). Moe passed it on 2026-12-29 and Larry called it done. The full run on everything joined is still to come; a fault there brings it back. Later points are in B65 and B66. Report and pictures: ../vector-3/team/reports. Step 2 of the design plan. \"How did it turn out?\" comes with B52, which keeps the answer. The old \"OK\" was found by Moe on 2026-12-29: it shows briefly, but a changed file is still checked again before anything prints. If the Mac does not let us control where the file chooser opens, Curly tells Larry what is possible before building around it."
+ },
+ {
   "id": "B70",
   "order": 109,
   "phase": "A5",
