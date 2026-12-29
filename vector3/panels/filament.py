@@ -14,7 +14,7 @@ from .. import link as L
 from .. import places, proof, style
 from ..gate import Refused
 from ..safety import too_warm
-from ..worker import in_plain_words
+from ..worker import GUARD_GONE, about_guard, in_plain_words
 
 PLASTIC = "PLA"         # 190 C is too cool for anything else
 HEAT_TO = 190
@@ -275,7 +275,8 @@ class FilamentPanel(QGroupBox):
         self._claim.release()
         self._by_stop = True
         self._ending = (f"{self.run.name} stopped", "The app is turning the heat off. The message "
-                        "at the top of the window says when it is done.")
+                        "at the top of the window says when it is done."
+                        + (f" {GUARD_GONE}" if self._worker.guard_gone else ""))
         self._go(self.ENDED)
 
     @property
@@ -330,7 +331,9 @@ class FilamentPanel(QGroupBox):
 
     def _stopped(self, result):
         if self.step == self.ENDED and self._by_stop:
-            self._ending = self._ending[0], result.message
+            self._ending = self._ending[0], about_guard(result.message)
+            # What ended it stays. Until the heat is known to be off, later news counts too.
+            self._by_stop = not result.heaters_off
         self._refresh()
 
     # ---- inside --------------------------------------------------------------
@@ -375,6 +378,8 @@ class FilamentPanel(QGroupBox):
             return "Connect to a printer first."
         if link.state != L.READY:
             return "Wait until the printer is ready."
+        if self._worker.guard_gone:
+            return GUARD_GONE
         if link.gate.stopped:
             return "Press Carry on at the top of the window first."
         if self._worker.in_the_way():
@@ -451,6 +456,7 @@ class FilamentPanel(QGroupBox):
             words = "Waiting for the printer to confirm it."
         else:
             heading, words = self._ending
+            words = self._worker.as_it_is_now(words, "the app stopped here")
             shown = [self.back]
 
         self.heading.setText(heading)

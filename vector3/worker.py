@@ -20,6 +20,19 @@ from .safety import Stopped, Supervisor
 # What the printer says about once a second while it waits to reach a temperature.
 PROGRESS = re.compile(r"T:\s*(-?\d+)(?:\s+B:\s*(-?\d+))?")
 
+# What safety.py says when guard.py has ended, before heating and while a heater is on.
+GUARD_ENDED = ("The crash guard is not running, so heating is not allowed.",
+               "The crash guard stopped running.")
+NO_GUARD = "The app's crash guard is not running."
+WHY_GUARD = ("It turns the heaters off if the app stops working, so the app does not heat without "
+             "it.")
+IF_AGAIN = "If this comes back, close the app and open it again."
+GUARD_GONE = (f"{NO_GUARD} {WHY_GUARD} Go to Printer, press Disconnect, then connect again. "
+              f"{IF_AGAIN}")
+# What the same words become once the person has done the first and then the second half of it.
+GUARD_NEXT = f"The app's crash guard had stopped. {WHY_GUARD} Now go to Printer and connect again."
+GUARD_BACK = "The app's crash guard had stopped, so {}. The guard is running again now."
+
 
 @dataclass(frozen=True)
 class Reading:
@@ -30,13 +43,20 @@ class Reading:
     homed: bool
 
 
+def about_guard(text):
+    """The same text, but it also says what to do if the crash guard has ended."""
+    for reason in GUARD_ENDED:
+        text = text.replace(reason, GUARD_GONE)
+    return text
+
+
 def in_plain_words(problem):
     if isinstance(problem, L.PrinterFault):
         if problem.code == 1:
             return "The printer cannot read the nozzle temperature. Its sensor may be unplugged."
         return f"The printer reported a fault: {problem}"
     if isinstance(problem, (L.LinkError, Refused, bed_height.HeightProblem)):
-        return str(problem)
+        return about_guard(str(problem))
     return f"Something went wrong in the app: {problem!r}"
 
 
@@ -107,6 +127,7 @@ class PrinterWorker(QObject):
         self._stop_thread = None
         self._stop_wanted = None        # the reason, while one is still to be done
         self._bed_trusted = False
+        self._no_guard = False          # as the window last heard it
         self._close_thread = None
         self._news = threading.Condition()      # guards the six below
         self._jobs = deque()            # (work, doing, future, claim or None)
@@ -137,6 +158,21 @@ class PrinterWorker(QObject):
     def retrying(self):
         """The heaters may be on, and the supervisor keeps trying to reach them."""
         return self._open and self.supervisor.danger
+
+    @property
+    def guard_gone(self):
+        """Connected, but the crash guard has ended: nothing will heat until the person
+        connects again. Only for what the pages say. safety.py decides by itself."""
+        guard = self.supervisor._guard
+        return (self.link.state in (L.READY, L.NOT_ANSWERING) and not self.supervisor.danger
+                and (guard is None or guard.poll() is not None))
+
+    def as_it_is_now(self, text, so):
+        """Words that were kept when the crash guard ended, without asking for what is done.
+        `so`: what the app did because of it."""
+        return text if self.guard_gone else text.replace(
+            GUARD_GONE, GUARD_BACK.format(so) if self.link.state in (L.READY, L.NOT_ANSWERING)
+            else GUARD_NEXT)
 
     def submit(self, work, doing="Working"):
         """Run work(supervisor) after anything already waiting. Returns a Future.
@@ -389,6 +425,9 @@ class PrinterWorker(QObject):
         if kind == "temperatures":
             self._bed_trusted = detail.bed is not None
             self._tell_reading(detail.nozzle, detail.bed)
+            if self._no_guard != self.guard_gone:
+                self._no_guard = not self._no_guard
+                self._tell(self.state_changed, self.link.state)     # what may be done has changed
         elif kind in ("stopping", "stopped", "restarted"):
             self._tell(getattr(self, kind), detail)
         elif kind == "identified":

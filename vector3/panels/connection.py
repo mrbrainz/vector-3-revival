@@ -14,6 +14,7 @@ from .. import link as L
 from .. import bed_height, ports, style
 from ..fake_printer import FakePort
 from ..gate import NOT_CHECKED
+from ..worker import IF_AGAIN, NO_GUARD, WHY_GUARD
 from .temperatures import unread
 
 LOOK_EVERY = 4000       # ms between looks for the real printer
@@ -274,6 +275,8 @@ class ConnectionPanel(QGroupBox):
         if unknown:
             return ("Checking the printer" if unknown == NOT_CHECKED else
                     "The app does not know this printer"), unknown
+        if self._worker.guard_gone:
+            return NO_GUARD.rstrip("."), f"{WHY_GUARD} Press Disconnect, then connect again. {IF_AGAIN}"
         if self._worker.link.gate.stopped:
             return "Stopped", "Nothing is sent to the printer until you press Carry on."
         return "Connected", f"{self._doing}..." if self._doing else "Ready."
@@ -291,6 +294,8 @@ class ConnectionPanel(QGroupBox):
             return "Sensor fault"
         if link.gate.unknown:
             return "Checking" if link.gate.unknown == NOT_CHECKED else "Not known"
+        if self._worker.guard_gone:
+            return "Connect again"
         return "Stopped" if link.gate.stopped else "Connected"
 
     def _refresh(self, *_):
@@ -319,7 +324,8 @@ class ConnectionPanel(QGroupBox):
         self.change_button.setVisible(can_choose and not picking)
         self.choose_button.setEnabled(self.devices.currentIndex() >= 0)
         self.disconnect_button.setVisible(
-            self._state in (L.READY, L.NOT_ANSWERING) and bool(self._worker.link.gate.unknown))
+            self._state in (L.READY, L.NOT_ANSWERING)
+            and bool(self._worker.link.gate.unknown or self._worker.guard_gone))
         self.disconnect_button.setEnabled(not self._doing)
         words = self._real_words()
         self.real_detail.setText(words if allowed else

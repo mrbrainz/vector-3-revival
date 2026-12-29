@@ -3,6 +3,7 @@
 One of five pages shows, worked out each time from what is true now: see _page().
 """
 import os
+from dataclasses import replace
 
 from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import (QCheckBox, QFileDialog, QFrame, QGroupBox, QHBoxLayout, QLabel,
@@ -12,6 +13,7 @@ from .. import link as L
 from .. import bed_height, cooling, notify, places, print_words, printjob, proof, style
 from ..print_words import breakable, raising_left, short, time_left
 from ..safety import too_warm
+from ..worker import GUARD_GONE, about_guard
 from . import picture
 from .temperatures import unread
 
@@ -57,6 +59,19 @@ def group(*parts):
     return made
 
 
+NOT_BEGUN = "The print did not start"
+
+
+def without_guard(ending, begun):
+    """If the crash guard has ended: that, and what to do. Any other ending as it is."""
+    if ending.kind != printjob.FAILED or about_guard(ending.detail) == ending.detail:
+        return ending
+    if not begun and ending.heaters_off:
+        return replace(ending, heading=NOT_BEGUN, detail=GUARD_GONE)
+    return replace(ending, heading="The print was stopped",
+                   detail=about_guard(ending.detail).replace(f"{GUARD_GONE} ", f"{GUARD_GONE}\n\n"))
+
+
 class PrintingPanel(QGroupBox):
     _progressed = Signal(object)
     _checked = Signal(object, object)   # the Future, and (which check, the file's age when read)
@@ -82,6 +97,7 @@ class PrintingPanel(QGroupBox):
         self._nozzle = None             # the last reading
         self._unread = ""               # the sensor that the printer cannot read, if any
         self._under_way = False         # the print got as far as the printer
+        self._begun = False             # and something was heated or moved
         self._laid = False              # there is plastic on the bed
         self._heating = []              # still to be warmed up before the first plastic
         self._cooling = None            # of the last print, from its start
@@ -308,7 +324,7 @@ class PrintingPanel(QGroupBox):
         if claim is None:
             return
         self._ending = None
-        self._under_way = self._laid = False
+        self._under_way = self._begun = self._laid = False
         self._clock.stop()
         self._cooling = cooling.Cooling(self._job.name, self._worker.supervisor.port)
         run = self._run = printjob.PrintRun(
@@ -347,6 +363,7 @@ class PrintingPanel(QGroupBox):
 
     def _note_progress(self, progress):
         self._under_way = True
+        self._begun = self._begun or progress.phase != printjob.GETTING_READY
         self._laid = self._laid or progress.phase == printjob.PRINTING
 
     def _show_progress(self, progress):
@@ -407,9 +424,9 @@ class PrintingPanel(QGroupBox):
                                            "Nothing was sent to the printer.", True)
         elif future.exception():        # refused before anything was sent
             self._ending = printjob.Ending(printjob.FAILED, "The print did not start",
-                                           str(future.exception()), True)
+                                           about_guard(str(future.exception())), True)
         else:
-            self._ending = future.result()
+            self._ending = without_guard(future.result(), self._begun)
         if self._laid:
             self._cooling.begin()
             self._ended_at = self._now()
@@ -431,7 +448,7 @@ class PrintingPanel(QGroupBox):
             notify.tell("The print has failed", f"{name}. The heaters may still be on. Switch the "
                         "printer off at its power switch now.")
         elif future.exception() or ending.kind == printjob.FAILED and not self._worker.closing:
-            notify.tell("The print has failed", f"{name}. Vector 3 says what happened.")
+            notify.tell(ending.heading, f"{name}. Vector 3 says what happened.")
 
     # ---- cooling down ----------------------------------------------------
     def _now(self):
@@ -514,6 +531,8 @@ class PrintingPanel(QGroupBox):
         locked = proof.why_not_print(worker.supervisor.port, worker.limits)
         if locked:
             return locked
+        if worker.guard_gone:
+            return GUARD_GONE
         if worker.link.gate.stopped:
             return "The printer is stopped. Press Carry on first."
         if self._unread:
@@ -646,7 +665,9 @@ class PrintingPanel(QGroupBox):
         self.lid.setVisible(running or ok and self._ending is None)
         if self._ending:
             self.ended.setText(self._ending.heading)
-            detail = self._ending.detail
+            detail = self._worker.as_it_is_now(
+                self._ending.detail, "the print did not start" if self._ending.heading == NOT_BEGUN
+                else "the app stopped the print")
             if self._cooling:
                 detail = detail.replace(WAIT, "").strip()
             self.ended_detail.setText(breakable(detail))

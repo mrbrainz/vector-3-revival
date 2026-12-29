@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (QCheckBox, QGridLayout, QGroupBox, QHBoxLayout, Q
 from .. import bed_height, places, ports, proof, style
 from .. import link as L
 from .. import stop_test as T
-from ..worker import in_plain_words
+from ..worker import GUARD_GONE, in_plain_words
 
 TITLE = "First-time setup"
 BEFORE, CONNECT, STOP, LEVEL, PAPER, PROFILE, FILAMENT = (
@@ -430,6 +430,8 @@ class SetupPanel(QGroupBox):
             return "The printer is not answering. Is the hood fully down?"
         if link.gate.unknown:
             return link.gate.unknown
+        if worker.guard_gone:
+            return GUARD_GONE
         if worker.in_the_way():
             return worker.in_the_way()
         if link.gate.stopped:
@@ -445,6 +447,8 @@ class SetupPanel(QGroupBox):
         link = self._worker.link
         if link.state != L.READY or link.gate.unknown:
             return "Wait until the printer answers again. Is the hood fully down?"
+        if self._worker.guard_gone:
+            return GUARD_GONE
         if self.page in ("heat?", "guard?"):
             for at, part in enumerate(("nozzle", "bed")):
                 degrees, below = self._reading and self._reading[at], T.START_BELOW[part]
@@ -480,7 +484,7 @@ class SetupPanel(QGroupBox):
         heading, text, buttons, status = self._body(page, practice)
         self.heading.setText(heading)
         self.text.setText(text)
-        self.note.setText(self._note)
+        self.note.setText(self._worker.as_it_is_now(self._note, "the app ended the test"))
         self.note.setVisible(opened and bool(self._note) and self.test is None)
         self.heading.setVisible(opened)
         self.text.setVisible(opened)
