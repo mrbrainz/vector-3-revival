@@ -91,7 +91,7 @@ window.BACKLOG = {
  "activities": [
   {
    "id": "B46",
-   "order": 102,
+   "order": 101,
    "phase": "A5",
    "size": "S",
    "status": "In progress",
@@ -109,7 +109,7 @@ window.BACKLOG = {
   },
   {
    "id": "B72",
-   "order": 103,
+   "order": 102,
    "phase": "A5",
    "size": "S",
    "status": "In progress",
@@ -123,11 +123,11 @@ window.BACKLOG = {
    "title": "Past prints, storage half: keep the list of prints safely",
    "description": "The part of B52 behind the pages: a new module that keeps one entry for each print in the settings folder on this Mac: file, printer, start, time taken, bed height used, temperatures, how it ended, how it turned out (Good, Not right or no answer) and a note. It can add, list, answer, note and delete. It takes plain values, so no other file needs to change yet: printjob.py, filecheck.py and panels/ are left alone. It also keeps the filament used, as an estimate or \"not known\". An entry can be opened when a print starts and closed when it ends; if nothing closes it, its ending reads \"not known\", never \"finished\".",
    "done_when": "Entries, answers and notes survive a restart, and an entry can be deleted. A damaged, missing, full-disk or read-only history never raises into the caller or loses the readable entries, and a damaged file is put aside, not overwritten. Adding the same print twice keeps one entry. Tests use a temporary settings folder only. A print that was started but never closed is still listed after a restart, with its ending not known.",
-   "note": "Zeppo, in the Zeppo copy. B52 keeps the page, and the link that records each print. Larry judges B52 and B72 together."
+   "note": "Zeppo built it; Shemp passed it in the Zeppo copy on 2026-12-29 (1001 tests, all passed). Waiting to be joined into the team copy at the next pause in Curly's work, then for B52. Larry judges B52 and B72 together."
   },
   {
    "id": "B56",
-   "order": 104,
+   "order": 103,
    "phase": "A5",
    "size": "S",
    "status": "In progress",
@@ -140,14 +140,14 @@ window.BACKLOG = {
    "title": "Warn when a print needs supports and has none",
    "description": "PrusaSlicer's \"For support enforcers only\" setting makes no supports unless the person has painted some on, but looks as if supports are on. Warn before printing if supports are set to \"For support enforcers only\" and the file holds none. Also warn if walls start in mid-air: compare each layer with the one below. Say what to choose in PrusaSlicer. A warning only, as small overhangs print well.",
    "done_when": "The Game Gear door file sliced without supports gives a warning that says what to change, the same door with supports does not, and the cube and Benchy files give no false warning. No warning tells the person to choose a setting they already have.",
-   "note": "A two-hour print was spoiled this way on 2026-12-17: the clips and curved edge were printed in mid-air. Groucho builds it in the Groucho copy, on top of B46."
+   "note": "Groucho built it; Shemp passed round 2 in the Groucho copy on 2026-12-29 (987 tests, 0 failed, 1 shaky that passed alone and stopped before any file was opened). Larry's rule for small overhangs is in. Waiting to be joined into the team copy, then Larry's word."
   },
   {
    "id": "B76",
-   "order": 105,
+   "order": 104,
    "phase": "A2",
    "size": "XS",
-   "status": "Ready",
+   "status": "In progress",
    "depends": [],
    "read": [
     "vector3/fake_printer.py",
@@ -156,11 +156,11 @@ window.BACKLOG = {
    "title": "Pretend printer: try again when the Mac cannot make a port",
    "description": "Tests now and then time out because the Mac sometimes fails to make a pretend port when many are made at once (OSError 34 from os.ttyname, or \"out of pty devices\"). Let plug_in() in fake_printer.py try again a few times, then fail with a clear message. The pretend printer only: nothing that talks to a real printer changes.",
    "done_when": "A test that makes the first tries fail shows that plug_in() tries again and then works, and that it gives a clear error if every try fails. No port is left open after a failed try. Three full runs have no test that times out for this reason.",
-   "note": "Found by Moe on 2026-12-29 while testing B63. Zeppo."
+   "note": "Found by Moe while testing B63. Zeppo built it; Shemp passed it in the Zeppo copy on 2026-12-29: three full runs of 1009 tests, all passed, no time-outs. Waiting to be joined into the team copy, then Larry's word."
   },
   {
    "id": "B64",
-   "order": 106,
+   "order": 105,
    "phase": "A9",
    "size": "M",
    "status": "In progress",
@@ -180,11 +180,11 @@ window.BACKLOG = {
   },
   {
    "id": "B73",
-   "status": "Backlog",
+   "status": "In progress",
    "depends": [
     "B72"
    ],
-   "order": 107,
+   "order": 106,
    "phase": "A5",
    "size": "S",
    "read": [
@@ -194,14 +194,14 @@ window.BACKLOG = {
    "title": "Filament left, counting half: keep the estimate",
    "description": "The part of B53 behind the pages: a new module that keeps how much filament is left on the spool, in the settings folder. Plain values in, an estimate out: the spool's size, what a print or a loading used, and a correction by the person. No other file changes yet.",
    "done_when": "A finished print, a part-finished print and a loading each take off only what was used. The person can correct the amount, and it survives a restart. With no spool size entered it says \"not known\", never 0. A damaged file never raises into the caller. Tests use a temporary settings folder only.",
-   "note": "Zeppo, after B72. B53 keeps the page and the warning before a print. Larry judges B53 and B73 together."
+   "note": "Built by Zeppo; Shemp passed it on 2026-12-29 (full run with both B73 and B74: 1153 tests; the one failure came from the test copy having no git folder, and passes once that is fixed). Waiting to be joined. Zeppo, after B72. B53 keeps the page and the warning before a print. Larry judges B53 and B73 together."
   },
   {
    "id": "B71",
-   "order": 108,
+   "order": 107,
    "phase": "A9",
    "size": "M",
-   "status": "Backlog",
+   "status": "In progress",
    "depends": [],
    "read": [
     "vector3/filecheck.py",
@@ -212,6 +212,23 @@ window.BACKLOG = {
    "description": "The part of B65 behind the pages. filecheck.py keeps the printing lines as it reads the file, and a new preview.py turns them into a picture on a thread of its own, never the window's or the printer's. It takes a checked file and gives back a picture, whole or filled up to a given point with the rest faint, in light or dark colours, or a plain \"no picture\". One fixed angle, real size and place on the bed; the part yellow, and brim, supports and other extra lines grey. Fine detail is dropped for very big files. No turning, zooming or layer slider.",
    "done_when": "The cube and the Game Gear door match PrusaSlicer's view in shape, size and place, and a file without line types still draws. Every file check result is the same as before. A failed or slow drawing gives \"no picture\" and never blocks or changes the file check or the print. Stop on the pretend printer is as quick while a very big file is drawn. Moe has tested it joined with B65.",
    "note": "Groucho, after B56 and before B57: all change filecheck.py. First agree with Curly how the halves meet (what goes in, what comes out, how \"filled up to here\" is counted when the app has added or moved lines), and write it at the top of preview.py. Larry judges B65 and B71 together. B57 may start once Moe has passed this half. A trial on 2026-12-29 drew the cube and door in under 0.2 s, and 520,000 lines in 5 s."
+  },
+  {
+   "id": "B79",
+   "order": 108,
+   "phase": "A5",
+   "size": "XS",
+   "status": "Ready",
+   "depends": [],
+   "read": [
+    "vector3/file_height.py",
+    "vector3/filecheck.py",
+    "../vector-3/team/reports/B64.md"
+   ],
+   "title": "File check: no measured height when none was measured",
+   "description": "With no bed height measured, the page says so, but the file check also says \"the latest measurement makes it 134.1 mm\". Both cannot be true. Leave the second one out when there is no measurement. It shows only in practice, as a real printer needs the paper test first.",
+   "done_when": "Without a measured height, no message speaks of a measurement. With one, the messages are as before. What the check allows and refuses does not change.",
+   "note": "Found by Larry on 2026-12-29 in the B64 pictures. Groucho, after B71."
   },
   {
    "id": "B65",
@@ -230,12 +247,12 @@ window.BACKLOG = {
    ],
    "title": "Show a preview of the part on the bed (page half)",
    "description": "Put the picture from B71 on \"Checking a file\" and \"Printing\". The page shows at once and the picture arrives when it is ready. While printing, the picture fills in and the rest is faint; the page says this is an estimate, from the lines sent. If there is no picture, it says \"No preview for this file\" and everything else works as usual.",
-   "done_when": "The picture shows on both pages, light and dark, wide and at the smallest window, and fills in during a practice print. The page never waits for the picture, and a slow, failed or missing one never blocks or changes the file check or the print. Moe has tested both halves joined. The owner has then done a whole practice print, and what they found is dealt with or has a ticket.",
+   "done_when": "The picture shows on both pages, light and dark, wide and at the smallest window, and fills in during a practice print. The page never waits for the picture, and a slow, failed or missing one never blocks or changes the file check or the print. Moe has tested both halves joined. The owner has then done a whole practice print, and what they found is dealt with or has a ticket. The size beside the file name says \"58 x 77 x 4.4 mm, with brim and start line\", or gives the part's own size.",
    "note": "Step 3 of the design plan. Curly; the picture itself is B71 (Groucho). Curly can build against a stand-in picture once the two have agreed how the halves meet. Larry judges both together."
   },
   {
    "id": "B74",
-   "status": "Backlog",
+   "status": "In progress",
    "depends": [],
    "order": 110,
    "phase": "A4",
@@ -249,7 +266,7 @@ window.BACKLOG = {
    "title": "What went wrong, content half: the problems and what to try",
    "description": "The part of B54 behind the page: a new module with the list of print problems, such as stringing, not sticking, an unreadable bottom or gaps, and for each the things to try, one at a time and in order. Each tip says what to change in the slicer and why, as the owner wants to learn the fixes, and how well it is known. No page and no photos yet.",
    "done_when": "Each problem leads to one clear first step and a next one if that did not help. Every tip has a source or says it is only a common tip. A test shows that no tip goes past the heat limits or the bed height range. Larry has read the text before it is tested. The name and place of each PrusaSlicer setting have been checked, without touching the owner's PrusaSlicer settings.",
-   "note": "Zeppo, after B73. Send Larry the text first. B54 keeps the page, the photos and the \"Not right\" link. Larry judges B54 and B74 together. Larry approved the text on 2026-12-29 (B74-text.md in the shared notes, with four small edits): test against that."
+   "note": "Built by Zeppo; Shemp passed it on 2026-12-29 (full run with both B73 and B74: 1153 tests; the one failure came from the test copy having no git folder, and passes once that is fixed). Waiting to be joined. Zeppo, after B73. Send Larry the text first. B54 keeps the page, the photos and the \"Not right\" link. Larry judges B54 and B74 together. Larry approved the text on 2026-12-29 (B74-text.md in the shared notes, with four small edits): test against that."
   },
   {
    "id": "B57",
@@ -271,7 +288,7 @@ window.BACKLOG = {
   },
   {
    "id": "B75",
-   "status": "Backlog",
+   "status": "In progress",
    "depends": [],
    "order": 112,
    "phase": "A8",
@@ -284,11 +301,47 @@ window.BACKLOG = {
    "title": "Mac app, wrapper half: an icon and no Terminal window",
    "description": "The part of B51 that does not touch the pages: a wrapper that opens the app with its own icon and no Terminal window, and shows notifications as \"Vector 3\". The crash guard, the log folder and the one-app-at-a-time lock keep working. If Python is missing, it says so plainly.",
    "done_when": "Built and opened from a test folder with the pretend printer and a temporary settings folder: no Terminal window, notifications show the app's name, and the crash guard still turns the heat off if the app is killed. The owner's working app, and how it opens, are unchanged.",
-   "note": "Zeppo, after B74. Never installed over or beside the owner's working app. B51 keeps the final look and waits for the new design. Larry judges B51 and B75 together."
+   "note": "Zeppo, after B74. Never installed over or beside the owner's working app. B51 keeps the final look and waits for the new design. Larry judges B51 and B75 together. Notifications are tested with a stand-in; a real one is checked in B51."
+  },
+  {
+   "id": "B77",
+   "order": 113,
+   "phase": "A5",
+   "size": "S",
+   "status": "In progress",
+   "depends": [],
+   "read": [
+    "vector3/bed_height.py",
+    "printer/vector3_template_do_not_import.ini",
+    "docs/guide.md"
+   ],
+   "title": "Set up PrusaSlicer, files half: write our presets safely",
+   "description": "The part of B58 behind the page: a new module that turns our template into printer, print and PLA filament presets, writes them into a given PrusaSlicer settings folder, says whether they are missing, up to date or out of date, and moves old Vector copies to a backup folder when told to. It uses whatever the template says, so B57 can change that later. It says plainly if PrusaSlicer is not found or is open, as an open PrusaSlicer may overwrite the files.",
+   "done_when": "All on temporary folders, never the owner's: the real PrusaSlicer, run with such a folder, slices a cube with the presets and the app accepts the file. A changed template is seen as out of date and updated. The person's other presets and settings stay byte for byte the same. Nothing is deleted: old copies are moved to a backup that can be put back. A full disk, a read-only folder or being killed while writing never leaves a half-written preset. The presets carry the person's own measured bed height. If it has not been measured, no preset is written, and it says to do the paper test first. A new paper test makes them out of date.",
+   "note": "Zeppo. No page and no button: that is B58, after B57. Larry judges B58 and B77 together."
+  },
+  {
+   "id": "B78",
+   "order": 114,
+   "phase": "A2",
+   "size": "XS",
+   "status": "Ready",
+   "depends": [
+    "B76"
+   ],
+   "read": [
+    "tests/test_app.py",
+    "tests/app_helpers.py",
+    "../vector-3/team/reports/B56.md"
+   ],
+   "title": "Tests: wait until PLA can be pressed",
+   "description": "A test can press PLA while the button is still grey, because \"Connected\" can show just before the app has finished connecting. The press is then lost and the test times out. Let the tests wait until the button is enabled. Tests only: the app itself took 30 of 30 presses.",
+   "done_when": "No test presses PLA before it is enabled, and the related tests pass 20 times in a row.",
+   "note": "Found by Shemp on 2026-12-29 while testing B56. Zeppo, after the next joining, so it starts from the newest tests."
   },
   {
    "id": "B66",
-   "order": 113,
+   "order": 115,
    "phase": "A9",
    "size": "M",
    "status": "Backlog",
@@ -302,16 +355,17 @@ window.BACKLOG = {
     "vector3/style.py",
     "vector3/printjob.py",
     "tests/test_start_and_end.py",
+    "vector3/panels/temperatures.py",
     "../vector-3/ux/plan.md"
    ],
    "title": "Clear pages for danger, stopped and \"cannot tell\"",
-   "description": "Danger fills the window under the top bar and hides the list, with what to do first and why second. \"You stopped the print\" and \"The app cannot tell how hot it is\" become calm, full pages. Only danger is red. Say the bed was not lowered only when that is so.",
-   "done_when": "Each fault the pretend printer can make shows the right page from every place. Danger stays until the app knows the heat is off, STOP is never covered, and the questions asked when closing the app still work. After a Stop or fault while the bed moves forward at the end of a print, the page does not say the bed was not lowered. If the app is not sure where the bed is, it keeps the warning. The test that a fault moves nothing checks that no G0, G1 or G28 of any kind is sent, not only G28 Z.",
+   "description": "Danger fills the window under the top bar and hides the list, with what to do first and why second. \"You stopped the print\" and \"The app cannot tell how hot it is\" become calm, full pages. Only danger is red. Say the bed was not lowered only when that is so. If the connection is lost, the top bar keeps the last temperature the printer really gave, in the small line, with its age: \"Was 187 °C, 2 min ago\" (under a minute: \"20 seconds ago\"). The big text shows \"--\". \"No reading yet\" is only for when there has been none since the app opened. The app never guesses how far something has cooled.",
+   "done_when": "Each fault the pretend printer can make shows the right page from every place. Danger stays until the app knows the heat is off, STOP is never covered, and the questions asked when closing the app still work. After a Stop or fault while the bed moves forward at the end of a print, the page does not say the bed was not lowered. If the app is not sure where the bed is, it keeps the warning. The test that a fault moves nothing checks that no G0, G1 or G28 of any kind is sent, not only G28 Z. With the cable out while heating, both small lines show the last real reading and its age, on every page and in the smallest window, and the age keeps counting. Neither line says Live, Heating or Heater off, as the app does not know. An unplugged sensor's 0 is never shown as a last reading. A new reading replaces the line at once. Choosing another printer, or moving between the real and the pretend one, clears it. Nothing uses the old number to decide that something is safe or cool. After a stopped print has cooled, the page leaves out \"The nozzle and bed stay hot for a while\" and \"Let everything cool\", and keeps that the bed was not lowered. Cancelled before any plastic came out, it says \"Nothing was printed. Check that the bed is empty, then print again from the beginning.\" A red or brown strip and the page under it never say the same thing twice, and no message says both \"Still trying to turn the heaters off\" and \"Heaters are off\" (pictures 20 and 21 in reports/B64). Once the target is reached, the top bar says \"Set to 190 °C\", not \"Heating to 190 °C\".",
    "note": "Step 4 of the design plan. In printjob.py change wording only: what the printer is sent stays the same (found by Moe, team/reports/B47.md)."
   },
   {
    "id": "B69",
-   "order": 114,
+   "order": 116,
    "phase": "A9",
    "size": "M",
    "status": "Backlog",
@@ -330,7 +384,7 @@ window.BACKLOG = {
   },
   {
    "id": "B52",
-   "order": 115,
+   "order": 117,
    "phase": "A5",
    "size": "M",
    "status": "Backlog",
@@ -352,7 +406,7 @@ window.BACKLOG = {
   },
   {
    "id": "B53",
-   "order": 116,
+   "order": 118,
    "phase": "A5",
    "size": "M",
    "status": "Backlog",
@@ -369,12 +423,12 @@ window.BACKLOG = {
    ],
    "title": "Track the filament left on the spool",
    "description": "Keep a running estimate of what is left: the person enters the spool's size once, and each print and each loading takes its share off. Warn before a print that needs more than is left, without blocking it. Always call it an estimate, as the feeder can slip.",
-   "done_when": "Finished and part-finished prints take off the right length, a print that needs more than is left gives a warning first, and the person can correct the amount.",
-   "note": "The spool holds 100 g of 1.75 mm filament (manual, p5). A print was lost to a short spool on 2026-12-23, which this warning would have caught before it started. Step 9 of the design plan: the amount shows on the Filament page and in the list."
+   "done_when": "Finished and part-finished prints take off the right length, a print that needs more than is left gives a warning first, and the person can correct the amount. Practice on the pretend printer never takes anything off. Each print and each loading is taken off once, never twice. If the app was closed or died during a print, the next start says the estimate may be too high and asks the person to look at the spool. Not known gives no warning before a print, but the page says it cannot tell if there is enough.",
+   "note": "The spool holds 100 g of 1.75 mm filament (manual, p5). A print was lost to a short spool on 2026-12-23, which this warning would have caught before it started. Step 9 of the design plan: the amount shows on the Filament page and in the list. One estimate, whatever printer is chosen, as the spool belongs to the person (Larry). Two printers can be its own ticket if anybody needs it. See B73-handover.md in the shared notes."
   },
   {
    "id": "B60",
-   "order": 117,
+   "order": 119,
    "phase": "A5",
    "size": "L",
    "status": "Backlog",
@@ -395,7 +449,7 @@ window.BACKLOG = {
   },
   {
    "id": "B67",
-   "order": 118,
+   "order": 120,
    "phase": "A9",
    "size": "M",
    "status": "Backlog",
@@ -410,12 +464,12 @@ window.BACKLOG = {
    ],
    "title": "Setup and the Stop test, one step at a time",
    "description": "Show the setup list with the next step on top, then one step on each page, with very large words when it is time to press STOP. Steps lead to the right place and back. What the Stop test does and proves (stop_test.py, proof.py) stays the same. The Printer page gets the new words (words.md 3, 4 and 5), and \"Homed: yes\" is no longer shown: the app speaks up only when the person must act. When it is time to press STOP, a strip above every page says so with the seconds left, and Set up in the list says \"Press STOP now\". The strip is not red, and the app does not change the page by itself. \"Hide the steps\" goes, as Set up now has its own page.",
-   "done_when": "All seven steps can be done on the pretend printer, and a person can stop part way and return. A real printer stays locked until the same proofs exist. The Printer page uses the new words (words.md 3, 4 and 5) and does not show \"Homed: yes\". It still says when the person must act. On any page, the person is told to press STOP in time. The strip goes when STOP is pressed or the time is up, and then says what happened.",
+   "done_when": "All seven steps can be done on the pretend printer, and a person can stop part way and return. A real printer stays locked until the same proofs exist. The Printer page uses the new words (words.md 3, 4 and 5) and does not show \"Homed: yes\". It still says when the person must act. On any page, the person is told to press STOP in time. The strip goes when STOP is pressed or the time is up, and then says what happened. If the pretend printer cannot start, the Printer page says so and what to do, instead of showing nothing.",
    "note": "Step 5 of the design plan."
   },
   {
    "id": "B68",
-   "order": 119,
+   "order": 121,
    "phase": "A9",
    "size": "M",
    "status": "Backlog",
@@ -434,7 +488,7 @@ window.BACKLOG = {
   },
   {
    "id": "B54",
-   "order": 120,
+   "order": 122,
    "phase": "A4",
    "size": "M",
    "status": "Backlog",
@@ -455,24 +509,26 @@ window.BACKLOG = {
   },
   {
    "id": "B58",
-   "order": 121,
+   "order": 123,
    "phase": "A5",
    "size": "M",
    "status": "Backlog",
    "depends": [
-    "B57"
+    "B57",
+    "B77"
    ],
    "read": [
     "vector3/bed_height.py",
     "docs/guide.md"
    ],
-   "title": "One-click \"Set up PrusaSlicer\"",
+   "title": "One-click \"Set up PrusaSlicer\" (page half)",
    "description": "A button that writes Vector 3 printer, print and PLA filament presets straight into PrusaSlicer's settings folder, with no importing, and updates them when the app's settings improve (telling the person to restart PrusaSlicer). With the person's OK, it moves old Vector copies (Vector Three, vector3_prusaslicer, the draft) to a backup folder. The guide's import and re-import steps go away.",
-   "done_when": "On a Mac with PrusaSlicer, one click then a PrusaSlicer restart shows a Vector 3 printer that slices a cube the app accepts, and a changed template updates it without importing."
+   "done_when": "On a Mac with PrusaSlicer, one click then a PrusaSlicer restart shows a Vector 3 printer that slices a cube the app accepts, and a changed template updates it without importing. The page shows what will be written and moved, and asks before it does either.",
+   "note": "The part that reads and writes the files is B77 (Zeppo)."
   },
   {
    "id": "B59",
-   "order": 122,
+   "order": 124,
    "phase": "A5",
    "size": "S",
    "status": "Backlog",
@@ -488,7 +544,7 @@ window.BACKLOG = {
   },
   {
    "id": "B62",
-   "order": 123,
+   "order": 125,
    "phase": "A4",
    "size": "L",
    "status": "Backlog",
@@ -510,7 +566,7 @@ window.BACKLOG = {
   },
   {
    "id": "B61",
-   "order": 124,
+   "order": 126,
    "phase": "A5",
    "size": "L",
    "status": "Backlog",
@@ -531,7 +587,7 @@ window.BACKLOG = {
   },
   {
    "id": "B51",
-   "order": 125,
+   "order": 127,
    "phase": "A8",
    "size": "M",
    "status": "Backlog",
@@ -554,12 +610,12 @@ window.BACKLOG = {
    ],
    "title": "Make it a proper Mac app",
    "description": "Open Vector 3 from the Dock or Applications with its own icon and no Terminal window, and show notifications as \"Vector 3\". Keep the crash guard, the log folder and the one-app-at-a-time lock working. Python may still need installing in the first version; say so plainly if it is missing.",
-   "done_when": "The app opens by double-clicking its icon with no Terminal window, a real notification shows the app's name, and the crash guard still turns the heat off if the app is killed (pretend printer).",
-   "note": "Owner's go-ahead for the idea on 2026-12-17. Step 11 of the design plan: after the new design is in."
+   "done_when": "The app opens by double-clicking its icon with no Terminal window, a real notification shows the app's name, and the crash guard still turns the heat off if the app is killed (pretend printer). If the app cannot start for any reason, for example because its logs folder cannot be made, the person sees a message saying so.",
+   "note": "Owner's go-ahead for the idea on 2026-12-17. Step 11 of the design plan: after the new design is in. The first real notification makes the Mac ask \"Allow notifications from Vector 3?\": the owner clicks that, and we then check that one arrives with the app's name."
   },
   {
    "id": "B31",
-   "order": 126,
+   "order": 128,
    "phase": "A6",
    "size": "S",
    "status": "Blocked",
@@ -575,7 +631,7 @@ window.BACKLOG = {
   },
   {
    "id": "B18",
-   "order": 127,
+   "order": 129,
    "phase": "A6",
    "size": "S",
    "status": "Blocked",
@@ -591,7 +647,7 @@ window.BACKLOG = {
   },
   {
    "id": "B43",
-   "order": 128,
+   "order": 130,
    "phase": "A8",
    "size": "S",
    "status": "Blocked",
@@ -615,7 +671,7 @@ window.BACKLOG = {
   },
   {
    "id": "B20",
-   "order": 129,
+   "order": 131,
    "phase": "A7",
    "size": "S",
    "status": "Blocked",
@@ -635,7 +691,7 @@ window.BACKLOG = {
   },
   {
    "id": "B45",
-   "order": 130,
+   "order": 132,
    "phase": "A4",
    "size": "M",
    "status": "Blocked",
