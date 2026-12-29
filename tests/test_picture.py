@@ -3,7 +3,7 @@ import pytest
 from app_helpers import go, printer, run_until, where
 from PySide6.QtCore import QObject, Signal
 from PySide6.QtGui import QColor, QImage
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QWidget
 from test_print_page import BAD, GOOD, in_reach
 from test_printing_panel import at, choose, ended, ready  # noqa: F401  (a fixture)
 from test_printjob import BODY
@@ -404,3 +404,19 @@ def test_the_page_never_goes_to_and_fro(drawn, state):
     assert not wrong
     if canvas is not None:
         assert bars == {True, False}                    # or this has tried nothing
+
+
+def test_no_empty_space_if_only_the_window_changes():
+    """A scrollbar that goes away can give the picture just what a narrower window takes."""
+    QApplication.instance() or QApplication([])
+    holder = QWidget()
+    canvas = picture.Canvas()
+    canvas.setParent(holder)
+    canvas.setFixedWidth(430)
+    holder.resize(picture.NARROW + 5, 600)
+    holder.show()
+    QApplication.processEvents()
+    assert canvas.height() == round(picture.ROOMY * picture.HIGH)
+    holder.resize(picture.NARROW - 5, 600)
+    QApplication.processEvents()
+    assert canvas.height() == round(picture.SMALL * picture.HIGH) == canvas.picture_size().height()

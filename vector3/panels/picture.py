@@ -40,9 +40,16 @@ class Canvas(QLabel):
         wide = SMALL if self.window().width() < NARROW else ROOMY
         return QSize(wide, round(wide * HIGH))
 
-    def resizeEvent(self, event):
+    def eventFilter(self, window, event):
+        """Its own width can stay the same while the window's changes: a scrollbar came or went."""
+        if event.type() == QEvent.Type.Resize:
+            self.setFixedHeight(self.picture_size().height())
+        return False
+
+    def showEvent(self, event):
+        self.window().installEventFilter(self)
         self.setFixedHeight(self.picture_size().height())
-        super().resizeEvent(event)
+        super().showEvent(event)
 
     def put(self, image, words=""):
         self.image, self.words = image, words
