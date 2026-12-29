@@ -94,7 +94,7 @@ ELSEWHERE = {
               "your bed height in them. The app has made that file. The guide From model to print says how "
               "to import it, in step 2.",
               (("Open the guide", "guide"), ("I have imported it", "mark:" + proof.PROFILE))),
-    FILAMENT: ("Open Filament in the list. Choose PLA under Material, then use Load filament. It takes you "
+    FILAMENT: ("Open Filament in the list. Choose PLA, then use Load filament. It takes you "
                "through it, and heats the nozzle to 190 °C.",
                (("Go to Load filament", "go:filament"), ("It is already loaded", "mark:" + proof.FILAMENT))),
 }

@@ -35,7 +35,7 @@ STEPS = (
      "Press Slice now, look at the layers, then press Export G-code. This makes the print file. "
      "Its name ends in .gcode."),
     ("5. Check it in this app",
-     "Connect under Printer. Choose PLA under Filament, Material. Then open Print and choose your file. The "
+     "Connect under Printer. Choose PLA under Filament. Then open Print and choose your file. The "
      "app checks it and shows the bed height it will use. Read any warnings."),
     ("6. Load the filament",
      "If none is loaded, use Load filament, under Filament. It takes you through it."),

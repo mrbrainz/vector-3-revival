@@ -2,8 +2,8 @@
 
 Widgets say what they are with role(widget, "heading") and so on, and never set
 their own fonts or colours. Roles: heading, subheading, number, strong (labels),
-reading (a temperature in the top bar), line (small words there) and main (the button a
-person most likely wants next).
+reading (a temperature in the top bar), line (small words there), main (the button a
+person most likely wants next) and answer (one of the numbered answers on a card).
 
 Red belongs to Stop and to danger. Use it for nothing else.
 """
@@ -94,6 +94,8 @@ def sheet(c):
     QPushButton[role="main"]:hover {{ border-color: {c['text']}; }}
     QPushButton:pressed {{ background: {c['edge']}; }}
     QPushButton:focus {{ border: 2px solid {c['text']}; padding: 5px 12px; }}
+    QPushButton[role="answer"] {{ text-align: left; padding: 9px 13px; }}
+    QPushButton[role="answer"]:focus {{ padding: 8px 12px; }}
     QPushButton:disabled {{ background: transparent; border: 1px dashed {c['line']}; color: {c['soft']}; }}
     QPushButton[role="stop"] {{ background: {STOP}; color: white; font-family: "{TITLE_FONT}";
         font-size: 28px; font-weight: bold; border: 3px solid {c['stop_edge']}; border-radius: 8px;

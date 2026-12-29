@@ -20,7 +20,7 @@ PRACTICE = "PRACTICE on the pretend printer. Nothing real heats or moves."
 # What a print keeps from being used, in each place. Everything can still be read.
 IN_USE = {
     places.SET_UP: "The Stop test comes back when the print is done.",
-    places.FILAMENT: "The nozzle is in use. Loading, unloading and changing the material come back "
+    places.FILAMENT: "The nozzle is in use. Loading, unloading and changing the plastic come back "
                      "when the print is done.",
     places.BED: "The bed is in use. The paper test, levelling and moving the bed come back when the "
                 "print is done.",
@@ -157,6 +157,8 @@ class MainWindow(QMainWindow):
             setattr(self, name, made)           # window.filament and so on
             self.panels.append(made)
             self._put(made, place)
+
+        self.filament.take_in(self.material)
 
         column = QVBoxLayout()
         for page in self.pages.values():
@@ -296,7 +298,7 @@ class MainWindow(QMainWindow):
             self._wanted = name, panel
         elif name != self.place:
             self._show_place(name)
-        self.leaving.setVisible(self._wanted is not None)
+        self._ask_to_leave(self._wanted is not None)
         self.places.mark(self.place)
         if panel is not None and self._wanted is None:
             self._scroll_to(panel)
@@ -370,14 +372,18 @@ class MainWindow(QMainWindow):
         if files:
             self.printing.drop(files)
 
+    def _ask_to_leave(self, asked):
+        self.leaving.setVisible(asked)
+        self.filament.keys_off = asked      # a key answers one question at a time
+
     def _stay(self):
         self._wanted = None
-        self.leaving.hide()
+        self._ask_to_leave(False)
 
     def _leave(self):
         if self._wanted is not None:
             (name, panel), self._wanted = self._wanted, None
-            self.leaving.hide()
+            self._ask_to_leave(False)
             self._show_place(name)
             if panel is not None:
                 self._scroll_to(panel)

@@ -58,7 +58,7 @@ def test_says_what_is_missing_first(window):
     assert panel.ready.isVisibleTo(panel) and "Connect" in panel.first.text()      # before any file
     assert not panel.print.isEnabled() and not panel.print.isVisibleTo(panel)
     panel.load(str(CUBE))
-    assert "material first" in panel.why_not.text()
+    assert "plastic first" in panel.why_not.text()
     choose_pla(window)      # the check follows the material by itself
     run_until(lambda: panel._job is not None)
     assert "Line 25" in panel.details.text() and "37 min" in panel.facts.text()

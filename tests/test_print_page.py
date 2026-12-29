@@ -198,7 +198,7 @@ def test_anything_wrong_ends_the_first_look_for_good(just_ended, monkeypatch, wr
 @pytest.mark.parametrize("wrong, why", [
     ("cable", "Connect the printer"), ("hood", "Connect the printer"), ("stopped", "Carry on"),
     ("danger", "heaters may still be on"), ("sensor", "nozzle temperature"), ("job", "The test job"),
-    ("proof", "Stop test"), ("warm", "under 100"), ("material", "Choose the material")])
+    ("proof", "Stop test"), ("warm", "under 100"), ("material", "Choose the plastic")])
 def test_what_stops_a_print_is_said_before_a_file_is_chosen(connected, monkeypatch, wrong, why):
     go(connected, places.PRINT)
     panel, port = connected.printing, connected.connection.port

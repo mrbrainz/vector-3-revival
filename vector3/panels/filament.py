@@ -1,5 +1,7 @@
 """Loading and unloading filament, one small step at a time.
 
+One card at a time. On the question after each push, the keys 1, 2 and 3 press the answers.
+
 Heat is on only between pressing "Heat the nozzle" and the last step. Every way
 out of that goes through _leave(), which turns it off and checks that it did.
 If that fails, or the cable comes out, the app's own Stop takes over.
@@ -7,6 +9,7 @@ If that fails, or the cable comes out, the app's own Stop takes over.
 import time
 
 from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (QCheckBox, QGroupBox, QLabel, QPushButton, QScrollArea,
                                QVBoxLayout)
 
@@ -16,8 +19,9 @@ from ..gate import Refused
 from ..safety import too_warm
 from ..worker import GUARD_GONE, about_guard, in_plain_words
 
-PLASTIC = "PLA"         # 190 C is too cool for anything else
-HEAT_TO = 190
+# What can be loaded, and how hot for it. The words and the work both take it from here. Another
+# plastic needs its own heat: unlocking one in limits.toml is not enough to load it.
+PLASTIC, HEAT_TO = "PLA", 190
 HOT_ENOUGH = HEAT_TO - 3    # the watchdog calls this "reached" too
 COLDEST_FEED = 180      # measured just before each feed, not just asked for
 FEED_MM = 5
@@ -26,6 +30,7 @@ MOST_FEEDS = 20         # 100 mm. A guess: the real distance is not measured yet
 HEATING_SECONDS = 240   # one real nozzle took about 90
 WAIT_SECONDS = 180      # hot, with nobody pressing anything
 OFF_SECONDS = 15        # for the printer to confirm the heat is off
+SETTLE_SECONDS = 0.5    # a second press in a hurry must not answer a question nobody has read
 STALE_SECONDS = 3       # a click older than this no longer counts
 
 SLIPPING = ("If the feeder hums but the filament does not go in, push it in gently from outside the "
@@ -61,8 +66,8 @@ POOR = {
     True: "The heat is off. Do not try a hotter nozzle: it will not fix this. "
           f"{COOL_FIRST}. Then take the filament out, cut the end at a slant again and push it "
           "fully into the feeder, turning it as you push. Check that it is not bent or worn, and "
-          "can turn freely on its reel. PLA should flow easily at 190 °C. If "
-          "it still does not, the filament may not be PLA, or the nozzle may be blocked.",
+          f"can turn freely on its reel. {PLASTIC} should flow easily at {HEAT_TO} °C. If "
+          f"it still does not, the filament may not be {PLASTIC}, or the nozzle may be blocked.",
     False: "The heat is off. Do not try a hotter nozzle, and do not pull hard. "
            f"{COOL_FIRST}. Then check that nothing is holding the filament.",
 }
@@ -134,18 +139,24 @@ class FilamentPanel(QGroupBox):
         self._deadline = None
         self._ending = ("", "")             # what to say once the heat is off
         self._by_stop = False
+        self._since = 0.0                   # when the answers last became active
+        self.keys_off = False               # the window is asking something else
+
+        self._choice = None                 # of the plastic: see take_in()
 
         self.heading = style.role(QLabel(), "subheading")
         self.words = QLabel()
         self.note = QLabel()
-        self.time_left = QLabel()
+        self.time_left = style.role(QLabel(), "strong")
+        self.so_far = QLabel()              # how much has moved
         self.checked = QCheckBox("I have done all of this, and I will stay with the printer.")
         self.checked.toggled.connect(self._refresh)
         layout = QVBoxLayout(self)
-        for label in (self.heading, self.words, self.note, self.time_left):
+        for label in (self.heading, self.words, self.note, self.time_left, self.so_far):
             label.setWordWrap(True)
             label.setTextFormat(Qt.TextFormat.PlainText)
-        for widget in (self.heading, self.words, self.note, self.checked, self.time_left):
+        # The time left comes before anything that can be longer or shorter, so it stays in one spot.
+        for widget in (self.heading, self.time_left, self.words, self.checked, self.so_far):
             layout.addWidget(widget)
 
         def button(pressed):
@@ -157,13 +168,22 @@ class FilamentPanel(QGroupBox):
         self.load = button(lambda: self._prepare(True))
         self.unload = button(lambda: self._prepare(False))
         self.heat = button(self._heat)
-        self.good = button(self._good)
         self.feed = button(self._feed)
+        self.good = button(self._good)
         self.poor = button(self._poor)
         self.leave = button(self._leave_early)
         self.back = button(self._back)
-        self.buttons = (self.load, self.unload, self.heat, self.good, self.feed, self.poor,
+        self.buttons = (self.load, self.unload, self.heat, self.feed, self.good, self.poor,
                         self.leave, self.back)
+        layout.addWidget(self.note)
+        self.keys = []
+        for number, answer in enumerate((self.feed, self.good, self.poor), 1):
+            style.role(answer, "answer")
+            # Not in a field where somebody types, nor with another key, in another place or
+            # another window: Qt sees to that. Holding a key down counts once.
+            key = QShortcut(QKeySequence(str(number)), self, autoRepeat=False)
+            key.activated.connect(lambda answer=answer: self._key(answer))
+            self.keys.append(key)
         self.load.setText("Load filament")
         self.unload.setText("Unload filament")
         style.role(self.heat, "main")
@@ -182,6 +202,28 @@ class FilamentPanel(QGroupBox):
         self._clock.timeout.connect(self._tick)
         self._refresh()
 
+    def take_in(self, material):
+        """The choice of plastic is part of this page: on top until there is one, then last."""
+        self._choice = material
+        self._place_choice()
+
+    def _place_choice(self):
+        if self._choice is not None:
+            self.layout().removeWidget(self._choice)
+            self.layout().insertWidget(-1 if self._material else 0, self._choice)
+            self._refresh()
+
+    @property
+    def settled(self):
+        """Whether an answer counts yet. Stopping always does."""
+        return time.monotonic() - self._since >= SETTLE_SECONDS
+
+    def _key(self, answer):
+        """Exactly what a click on that button does, but only on the question."""
+        if (self.step == self.ASK and self.settled and not self.keys_off
+                and not self._worker.link.gate.stopped):
+            answer.click()
+
     # ---- the steps, in order ---------------------------------------------
     def _prepare(self, loading):
         if self.step == self.CHOOSE:
@@ -199,7 +241,8 @@ class FilamentPanel(QGroupBox):
 
     def _feed(self):
         """One click, one feed: until it has finished, further clicks do nothing."""
-        if self.step in (self.READY, self.ASK) and not self._busy:
+        if (self.step in (self.READY, self.ASK) and not self._busy and self.settled
+                and time.monotonic() < self._deadline):     # else the heat is about to go off
             self._go(self.FEEDING, WAIT_SECONDS)
             self._submit(feed_work(self.run), "Moving filament")
 
@@ -319,10 +362,13 @@ class FilamentPanel(QGroupBox):
         self._refresh()
 
     def _show_material(self, name):
+        if bool(name) != bool(self._material):
+            self._material = name
+            self._place_choice()
         self._material = name
         if name != PLASTIC and self.step in self.HOT:
             self._leave(f"{self.run.name} stopped",
-                        f"The material was changed. The heat is off. {COOL_FIRST}.")
+                        f"The plastic was changed. The heat is off. {COOL_FIRST}.")
         self._refresh()
 
     def _stopping(self, _):
@@ -354,7 +400,10 @@ class FilamentPanel(QGroupBox):
     def _go(self, step, seconds=None):
         if step in (self.CHOOSE, self.COOLING):
             self._by_stop = False
-        self.step = step
+        if self.isVisible() and self.isAncestorOf(self.window().focusWidget()):
+            # So that Space presses nothing by accident. Not self: a box passes it to a button.
+            self.heading.setFocus()
+        self.step, self._since = step, time.monotonic()
         self._deadline = time.monotonic() + seconds if seconds else None
         self._clock.start() if seconds else self._clock.stop()
         self._refresh()
@@ -388,7 +437,7 @@ class FilamentPanel(QGroupBox):
         if locked:
             return locked
         if self._material != PLASTIC:
-            return f"Choose {PLASTIC} under Material first. Only {PLASTIC} can be loaded for now."
+            return f"Choose {PLASTIC} first. Only {PLASTIC} can be loaded for now."
         if self._busy:
             return "Wait until the printer has finished what it is doing."
         if link.gate.state.heating:
@@ -402,13 +451,13 @@ class FilamentPanel(QGroupBox):
         self.time_left.setText(
             f"If it is not hot enough in {clock}, the heat goes off by itself."
             if self.step == self.HEATING else
-            f"The heat goes off by itself in {clock} if you do not press anything.")
+            f"The heat goes off by itself in {clock}.")
 
     def _refresh(self, *_, nozzle=None):
         step, loading = self.step, self.run is None or self.run.loading
         why_not = self._why_not() if step in (self.CHOOSE, self.PREPARE) else ""
         left = MOST_FEEDS - self.run.feeds if self.run else MOST_FEEDS
-        note, shown = "", []
+        note, so_far, shown = "", "", []
         if step == self.CHOOSE:
             heading = "Load or unload"
             words = places.not_said_yet(why_not) or ("The app heats the nozzle, moves the filament a little at a time, "
@@ -428,29 +477,26 @@ class FilamentPanel(QGroupBox):
             shown = [self.leave]
         elif step == self.READY:
             heading = "The nozzle is hot"
-            words = (f"Press the button to push in about {FEED_MM} mm of filament. Keep the hood "
+            words = (f"The button pushes in about {FEED_MM} mm of filament, slowly. Keep the hood "
                      "closed and watch the nozzle." if loading else
-                     f"Press the button to pull back about {FEED_MM} mm of filament. Keep the "
+                     f"The button pulls back about {FEED_MM} mm of filament, slowly. Keep the "
                      "hood closed.")
             note = SLIPPING if loading else NOT_PULLING
             shown = [self.feed, self.leave]
-        elif step == self.FEEDING:
-            heading = "Pushing filament in" if loading else "Pulling filament back"
-            words = f"About {FEED_MM} mm, slowly. This takes a few seconds."
+        elif step in (self.FEEDING, self.ASK):
+            # The same words and buttons while it moves, so that nothing jumps about.
+            words = ("Look for a smooth, steady line. Nothing may come at first." if loading
+                     else "Pull it gently where it leaves the lid. It is free if it slides easily.")
+            if step == self.FEEDING:
+                heading = "Pushing filament in" if loading else "Pulling filament back"
+                so_far = f"About {FEED_MM} mm. This takes a few seconds."
+            else:
+                heading = "Is plastic coming out?" if loading else "Is the filament free?"
+                so_far = f"{self.run.feeds * FEED_MM} mm so far."
+                if left <= 0:
+                    so_far += " That is the most the app will do in one go."
             note = SLIPPING if loading else NOT_PULLING
-            # The same buttons, greyed out, so that they do not jump about.
-            shown = ([self.good, self.feed, self.poor, self.leave] if self.run.feeds else
-                     [self.feed, self.leave])
-        elif step == self.ASK:
-            heading = "Is plastic coming out?" if loading else "Is the filament free?"
-            words = ("It should come out of the nozzle in a smooth, steady line. Nothing may come "
-                     "out at first." if loading else
-                     "Pull it gently where it leaves the lid. It is free if it slides easily.")
-            words += f" Asked to move so far: {self.run.feeds * FEED_MM} mm."
-            if left <= 0:
-                words += " That is the most the app will do in one go."
-            note = SLIPPING if loading else NOT_PULLING
-            shown = [self.good, self.feed, self.poor, self.leave]
+            shown = [self.feed, self.good, self.poor, self.leave]
         elif step == self.COOLING:
             heading = "Turning the heat off"
             words = "Waiting for the printer to confirm it."
@@ -463,6 +509,10 @@ class FilamentPanel(QGroupBox):
         self.words.setText(words)
         self.note.setText(note)
         self.note.setVisible(bool(note))
+        self.so_far.setText(so_far)
+        self.so_far.setVisible(bool(so_far))
+        if self._choice is not None:
+            self._choice.setVisible(step == self.CHOOSE)
         self.checked.setVisible(step == self.PREPARE)
         self._show_time_left()
         for button in self.buttons:
@@ -470,20 +520,29 @@ class FilamentPanel(QGroupBox):
         self.load.setEnabled(not why_not)
         self.unload.setEnabled(not why_not)
         self.heat.setEnabled(not why_not and self.checked.isChecked())
-        self.feed.setEnabled(step in (self.READY, self.ASK) and not self._busy and left > 0)
+        can_feed = step in (self.READY, self.ASK) and not self._busy and left > 0
+        if can_feed and not self.feed.isEnabled():
+            self._since = time.monotonic()
+        self.feed.setEnabled(can_feed)
         self.good.setEnabled(step == self.ASK)
         self.poor.setEnabled(step == self.ASK)
-        first = not (self.run and self.run.feeds)
+        first = step == self.READY
+        # Yellow for the one next step. On the question none is, so that no answer is suggested.
+        role = "main" if first else "answer"
+        if self.feed.property("role") != role:
+            style.role(self.feed, role)
+            self.feed.style().unpolish(self.feed)
+            self.feed.style().polish(self.feed)
         if loading:
-            self.good.setText("Yes, smoothly: finish")
             self.feed.setText(f"Push in {FEED_MM} mm" if first else
-                              f"Not yet: push in {FEED_MM} mm more")
-            self.poor.setText("Only a little, or it clicks or curls: stop")
+                              f"1   Not yet: push in {FEED_MM} mm more")
+            self.good.setText("2   Yes, smoothly: finish")
+            self.poor.setText("3   Badly, or it clicks or curls: stop")
         else:
-            self.good.setText("Yes, it is free: finish")
             self.feed.setText(f"Pull back {FEED_MM} mm" if first else
-                              f"Not yet: pull back {FEED_MM} mm more")
-            self.poor.setText("It is stuck or clicking: stop")
+                              f"1   Not yet: pull back {FEED_MM} mm more")
+            self.good.setText("2   Yes, it is free: finish")
+            self.poor.setText("3   It is stuck or clicking: stop")
         self.leave.setText("Stop and turn the heat off")
         self.back.setText("Back" if step == self.PREPARE else "OK")
 

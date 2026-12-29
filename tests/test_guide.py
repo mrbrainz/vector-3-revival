@@ -1,7 +1,7 @@
 """The "From model to print" guide: always there, never in the way, and true."""
 import pytest
 from app_helpers import go, run_until, where
-from PySide6.QtWidgets import QApplication, QLabel, QPushButton, QScrollArea
+from PySide6.QtWidgets import QApplication, QGroupBox, QLabel, QPushButton, QScrollArea
 
 from vector3 import bed_height, places
 from vector3.panels import guide as G
@@ -103,8 +103,8 @@ def test_finder_only_points_at_the_file(monkeypatch):
 
 def test_uses_the_names_and_sizes_the_app_has(window):
     text = text_of(window.guide)
-    titles = {panel.title() for panel in window.panels}
-    for title in ("Material", "Filament", "Paper test", "First-time setup"):
+    titles = {box.title() for box in window.findChildren(QGroupBox)}
+    for title in ("Filament", "Paper test", "First-time setup"):
         assert title in titles and title in text
     buttons = {button.text() for button in window.findChildren(QPushButton)}
     for name in (*set(places.PLACES) - {places.HELP}, "Load filament", "Print", "STOP", "Copy its location", window.paper_test.higher.text(),

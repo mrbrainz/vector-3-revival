@@ -631,7 +631,7 @@ class PrintingPanel(QGroupBox):
         if self._printer_not_ready():
             return self._printer_not_ready()
         if worker.link.gate.material is None:
-            return "Choose the material first, under Filament: the check depends on it."
+            return "Choose the plastic first, under Filament: the check depends on it."
         return too_warm(self._nozzle)
 
     @property
@@ -654,7 +654,7 @@ class PrintingPanel(QGroupBox):
         if self._path is None:
             return "Choose a file made by the slicer. It ends in .gcode."
         if worker.link.gate.material is None:
-            return "Choose the material first, under Filament: the check depends on it."
+            return "Choose the plastic first, under Filament: the check depends on it."
         if worker.in_the_way():
             return worker.in_the_way()
         if self._checking or self._doing == CHECKING:

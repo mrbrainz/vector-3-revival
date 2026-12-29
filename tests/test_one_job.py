@@ -71,7 +71,8 @@ def test_material_cannot_change_during_a_job(connected):
     assert isinstance(it.worker.choose_material("ABS").exception(0), Refused)
     assert it.worker.link.gate.material.name == "PLA"
     assert connected.material.buttons["PLA"].isChecked()
-    assert "The test job" in connected.material.reason.text()
+    assert not connected.material.buttons["PLA"].isEnabled()
+    assert "The test job" in connected.filament.words.text()
 
 
 def test_release_waits_for_the_last_work(connected):
@@ -247,7 +248,8 @@ def start(window, job):
         panel.load.click()
         panel.checked.click()
         panel.heat.click()
-        run_until(lambda: panel.step == panel.READY, limit=20)
+        run_until(lambda: panel.step == panel.READY and panel.feed.isEnabled() and panel.settled,
+                  limit=20)
     else:
         printer(window).bed.temp, printer(window).nozzle.temp = 47, 55
         window.printing.print.click()
@@ -272,13 +274,13 @@ def test_nothing_else_can_be_used_during_a_job(ready, job):
         for place, words in ((places.BED, "bed is in use"), (places.FILAMENT, "nozzle is in use")):
             go(window, place)
             assert window.strip.isVisible() and words in window.strip.why.text()
-            for text in (window.bed.place, window.material.reason, window.filament.words,
+            for text in (window.bed.place, window.filament.words,
                          window.paper_test.status, window.paper_test.tuned, window.setup.status):
                 assert job not in text.text()
     else:
         go(window, places.BED)
         assert not window.strip.isVisible()
-        assert job in window.bed.place.text() and job in window.material.reason.text()
+        assert job in window.bed.place.text()
         assert job in window.printing.why_not.text()
         if job != FILAMENT:
             assert job in window.filament.words.text()

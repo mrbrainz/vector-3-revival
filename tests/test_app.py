@@ -71,7 +71,7 @@ def test_stays_responsive_during_m109(connected):
 
 def test_abs_is_shown_locked_and_choice_matches_the_gate(connected):
     locked = connected.material.buttons["ABS"]
-    assert not locked.isEnabled() and "locked" in locked.text()
+    assert not locked.isEnabled() and "not available" in locked.text()
     done = connected.worker.choose_material("ABS")      # even if something got past the button
     run_until(done.done)
     run_until(lambda: connected.notice.isVisible())

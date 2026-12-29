@@ -197,7 +197,7 @@ def test_from_nothing_to_ready_on_the_pretend_printer(fast):
     run_until(lambda: printer(window).nozzle.target == 190)
     with window.connection.port.lock:       # only now: warming up unasked sets off the alarm
         printer(window).nozzle.temp = 180
-    run_until(lambda: load.step == load.READY and load.feed.isEnabled(), 40)
+    run_until(lambda: load.step == load.READY and load.feed.isEnabled() and load.settled, 40)
     load.feed.click()
     run_until(lambda: load.step == load.ASK)
     load.good.click()

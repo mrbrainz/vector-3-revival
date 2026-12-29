@@ -1,13 +1,20 @@
 """Guided filament loading and unloading, on the pretend printer."""
+import dataclasses
 import threading
 import time
+from pathlib import Path
 
 import pytest
-from app_helpers import asked, choose_pla, go, heat, meddle, printer, run_until
+from app_helpers import asked, choose_pla, go, heat, meddle, printer, run_until, where
+from PySide6.QtCore import QEvent, Qt
+from PySide6.QtGui import QKeyEvent
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication, QLabel, QLineEdit
 
-from vector3 import places
+from vector3 import style, places
 from vector3.gate import Refused
 from vector3.panels import filament as F
+from vector3.panels.material import MaterialPanel
 
 
 def moves(window):
@@ -42,13 +49,17 @@ def hot(window, loading=True, head_start=True):
     if head_start:                                      # saves a couple of seconds
         with window.connection.port.lock:
             printer(window).nozzle.temp = 180
-    run_until(lambda: panel.step == panel.READY and panel.feed.isEnabled())
+    ready_for_an_answer(panel, panel.READY)
     return panel
+
+
+def ready_for_an_answer(panel, step):
+    run_until(lambda: panel.step == step and not panel._busy and panel.settled)
 
 
 def feed(window):
     window.filament.feed.click()
-    run_until(lambda: window.filament.step == window.filament.ASK)
+    ready_for_an_answer(window.filament, window.filament.ASK)
 
 
 def ended(window, heading):
@@ -179,7 +190,7 @@ def test_stops_feeding_at_the_most(connected, monkeypatch):
     feed(connected)
     assert panel.feed.isEnabled()
     feed(connected)
-    assert not panel.feed.isEnabled() and "the most" in panel.words.text()
+    assert not panel.feed.isEnabled() and "the most" in panel.so_far.text()
     panel.poor.click()
     ended(connected, "Loading stopped")
 
@@ -397,3 +408,362 @@ def test_waits_until_a_warm_nozzle_has_cooled(connected, monkeypatch):
         printer(connected).nozzle.temp = 95
     run_until(panel.heat.isEnabled)
     assert "under 100" not in panel.note.text()
+
+
+# ---- the plastic is part of the page ---------------------------------------------------
+def test_the_choice_of_plastic_is_on_top_until_it_is_made(window):
+    panel, material = window.filament, window.material
+    pla = material.buttons["PLA"]
+    go(window, places.FILAMENT)
+    window.connection.button.click()
+    run_until(pla.isEnabled)
+    assert pla.isVisible() and not pla.isChecked()
+    assert where(window, pla).top() < where(window, panel.load).top()
+    assert not panel.load.isEnabled() and window.worker.link.gate.material is None
+    pla.click()
+    run_until(panel.load.isEnabled)
+    assert window.worker.link.gate.material.name == "PLA" and pla.isChecked() and pla.isVisible()
+    run_until(lambda: where(window, panel.load).top() < where(window, pla).top())
+
+
+def test_space_after_choosing_the_plastic_presses_nothing(window):
+    """The choice is greyed out for a moment, which moved the keyboard to STOP."""
+    pla = window.material.buttons["PLA"]
+    go(window, places.FILAMENT)
+    window.activateWindow()
+    window.connection.button.click()
+    run_until(pla.isEnabled)
+    pla.setFocus()
+    QTest.mouseClick(pla, Qt.MouseButton.LeftButton)
+    run_until(window.filament.load.isEnabled)
+    assert window.focusWidget() is window.material.heading
+    QTest.keyClick(window.focusWidget(), Qt.Key.Key_Space)
+    a_moment(0.2)
+    assert not window.worker.link.gate.stopped and window.filament.step == window.filament.CHOOSE
+
+
+def test_abs_cannot_be_chosen_by_mouse_or_key(connected):
+    go(connected, places.FILAMENT)
+    pla, locked = (connected.material.buttons[name] for name in ("PLA", "ABS"))
+    run_until(lambda: pla.isChecked() and pla.isEnabled())
+    assert locked.isVisible() and not locked.isEnabled() and locked.text() == "ABS: not available yet"
+    assert any("has not been tested" in label.text() for label in connected.material.findChildren(QLabel))
+    QTest.mouseClick(locked, Qt.MouseButton.LeftButton)
+    pla.setFocus()
+    for key in (Qt.Key.Key_Down, Qt.Key.Key_Space, Qt.Key.Key_1, Qt.Key.Key_2):
+        QTest.keyClick(connected.focusWidget() or connected, key)
+    run_until(lambda: not connected.worker.doing)
+    assert connected.worker.link.gate.material.name == "PLA" and not locked.isChecked()
+
+
+def test_abs_unlocked_alone_can_be_chosen_but_not_loaded(connected, monkeypatch):
+    """Only limits.toml decides whether it can be chosen. That is not enough to load it."""
+    materials = connected.worker.limits.materials
+    monkeypatch.setitem(materials, "ABS", dataclasses.replace(materials["ABS"], unlocked=True))
+    choice = MaterialPanel(connected.worker)
+    assert "not available" not in choice.buttons["ABS"].text() and choice.buttons["ABS"].isEnabled()
+    assert not any("not been tested" in label.text() for label in choice.findChildren(QLabel))
+    panel = connected.filament
+    go(connected, places.FILAMENT)
+    run_until(panel.load.isEnabled)
+    choice.buttons["ABS"].click()
+    run_until(lambda: panel._material == "ABS")
+    assert not panel.load.isEnabled() and not panel.unload.isEnabled() and "Choose PLA" in panel.words.text()
+    panel._prepare(True)                        # even if a press got past the button
+    panel.checked.setChecked(True)
+    assert not panel.heat.isEnabled()
+    panel._heat()
+    assert panel.step == panel.PREPARE and printer(connected).nozzle.target == 0
+
+
+def test_the_plastic_and_its_heat_are_written_down_once():
+    source = Path(F.__file__).read_text()
+    assert source.count("190") == source.count('PLA"') == 1
+    assert "PLA should flow easily at 190 °C" in F.POOR[True]
+
+
+@pytest.mark.parametrize("loading", [True, False])
+def test_the_next_step_is_yellow_but_no_answer_is(connected, loading):
+    panel = connected.filament
+    def yellow():
+        return [each for each in panel.buttons if each.isVisible() and each.property("role") == "main"]
+    go(connected, places.FILAMENT)
+    run_until(panel.load.isEnabled)
+    (panel.load if loading else panel.unload).click()
+    assert yellow() == [panel.heat]
+    panel.checked.setChecked(True)
+    panel.heat.click()
+    with connected.connection.port.lock:
+        printer(connected).nozzle.temp = 180
+    ready_for_an_answer(panel, panel.READY)
+    assert yellow() == [panel.feed]
+    assert panel.feed.grab().toImage().pixelColor(12, 6).name() == style.colours()["accent"].lower()
+    for key in (Qt.Key.Key_Return, Qt.Key.Key_Enter):       # yellow is not chosen
+        QTest.keyClick(connected.focusWidget() or connected, key)
+    a_moment(0.2)
+    assert panel.step == panel.READY and panel.run.feeds == 0
+    panel.feed.click()
+    assert yellow() == []
+    ready_for_an_answer(panel, panel.ASK)
+    assert yellow() == []
+    assert panel.feed.grab().toImage().pixelColor(12, 6).name() != style.colours()["accent"].lower()
+    panel.good.click()
+    run_until(lambda: not connected.worker.doing)
+
+
+def test_only_the_card_shows_while_loading(connected):
+    panel = begin(connected)
+    assert not connected.material.isVisible()
+    assert not panel.load.isVisible() and panel.heading.isVisible()
+    panel.leave.click()
+    ended(connected, "Loading stopped")
+    panel.back.click()
+    assert connected.material.isVisible() and panel.load.isVisible()
+
+
+# ---- the keys ----------------------------------------------------------------------------
+def press(window, key, *modifiers):
+    """As a person would: to whatever has the keyboard."""
+    window.activateWindow()
+    run_until(window.isActiveWindow)
+    QTest.keyClick(window.focusWidget() or window, key, *modifiers)
+
+
+def a_moment(seconds=0.3):
+    later = time.monotonic() + seconds
+    run_until(lambda: time.monotonic() > later)
+
+
+@pytest.mark.parametrize("loading", [True, False])
+def test_the_keys_press_the_answers(connected, loading):
+    panel = hot(connected, loading)
+    feed(connected)
+    assert [each.text()[0] for each in (panel.feed, panel.good, panel.poor)] == ["1", "2", "3"]
+    press(connected, Qt.Key.Key_1)
+    ready_for_an_answer(panel, panel.ASK)
+    assert len(moves(connected)) == 2 and panel.run.feeds == 2
+    press(connected, Qt.Key.Key_2)
+    ended(connected, "Loading finished" if loading else "Unloading finished")
+    assert confirmed_off(connected) and len(moves(connected)) == 2
+
+
+def test_key_3_stops(connected):
+    panel = hot(connected)
+    feed(connected)
+    press(connected, Qt.Key.Key_3)
+    ended(connected, "Loading stopped")
+    assert "Do not try a hotter nozzle" in panel.words.text() and confirmed_off(connected)
+
+
+def test_a_key_in_a_hurry_moves_nothing(connected):
+    """Twice quickly, while it moves, and in the half second after the question came."""
+    panel = hot(connected)
+    connected.connection.port.speed = 10
+    feed(connected)
+    for _ in range(5):
+        press(connected, Qt.Key.Key_1)
+    assert panel.step == panel.FEEDING
+    for key in (Qt.Key.Key_1, Qt.Key.Key_2, Qt.Key.Key_3):
+        press(connected, key)
+    assert panel.step == panel.FEEDING
+    run_until(lambda: panel.step == panel.ASK and panel.feed.isEnabled())
+    assert not panel.settled
+    for key in (Qt.Key.Key_1, Qt.Key.Key_2, Qt.Key.Key_3):
+        press(connected, key)
+    panel.feed.click()                          # nor a click on what moves filament
+    assert panel.step == panel.ASK
+    a_moment()
+    assert moves(connected) == ["G1 E5 F60"] * 2
+    panel.leave.click()                         # but stopping always works at once
+    ended(connected, "Loading stopped")
+
+
+def test_a_double_click_on_the_first_push_is_one_push(connected):
+    panel = hot(connected)
+    QTest.mouseDClick(panel.feed, Qt.MouseButton.LeftButton)
+    QTest.mouseClick(panel.feed, Qt.MouseButton.LeftButton)
+    ready_for_an_answer(panel, panel.ASK)
+    assert moves(connected) == ["G1 E5 F60"]
+
+
+def test_stopping_works_before_the_card_has_settled(connected):
+    panel = hot(connected)
+    panel._since = time.monotonic() + 60
+    panel.feed.click()
+    assert panel.step == panel.READY
+    panel.leave.click()
+    ended(connected, "Loading stopped")
+    assert confirmed_off(connected) and not moves(connected)
+
+
+def test_a_key_held_down_counts_once(connected):
+    panel = hot(connected)
+    feed(connected)
+    connected.activateWindow()
+    run_until(connected.isActiveWindow)
+    to = connected.focusWidget() or connected
+    QTest.keyPress(to, Qt.Key.Key_1)
+    until = time.monotonic() + 1.5              # past the next question, and past its half second
+    while time.monotonic() < until:
+        QApplication.sendEvent(to, QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_1,
+                                             Qt.KeyboardModifier.NoModifier, "1", True))
+        run_until(lambda: True)
+    assert panel.step == panel.ASK and len(moves(connected)) == 2
+
+
+def test_keys_do_nothing_on_the_other_cards(connected):
+    panel = connected.filament
+    keys = (Qt.Key.Key_1, Qt.Key.Key_2, Qt.Key.Key_3, Qt.Key.Key_Space, Qt.Key.Key_Return)
+
+    def all_of_them(step):
+        ready_for_an_answer(panel, step)
+        assert connected.focusWidget() is panel.heading         # and not some button
+        for key in keys:
+            press(connected, key)
+        assert panel.step == step and not moves(connected)
+    go(connected, places.FILAMENT)
+    run_until(panel.load.isEnabled)
+    panel.heading.setFocus()
+    all_of_them(panel.CHOOSE)
+    panel.load.setFocus()
+    panel.load.click()
+    all_of_them(panel.PREPARE)
+    connected.connection.port.speed = 5
+    panel.checked.click()
+    panel.heat.setFocus()
+    panel.heat.click()                          # heating needs a click, or its own Space
+    ready_for_an_answer(panel, panel.HEATING)
+    all_of_them(panel.HEATING)
+    connected.connection.port.speed = 50
+    all_of_them(panel.READY)
+    assert printer(connected).nozzle.target == 190
+    panel.leave.setFocus()
+    panel.leave.click()
+    ended(connected, "Loading stopped")
+    all_of_them(panel.ENDED)
+
+
+def test_space_after_a_push_presses_nothing(connected):
+    panel = hot(connected)
+    panel.feed.setFocus()
+    press(connected, Qt.Key.Key_Space)          # chosen by hand, so this one counts
+    ready_for_an_answer(panel, panel.ASK)
+    assert len(moves(connected)) == 1
+    press(connected, Qt.Key.Key_Space)
+    press(connected, Qt.Key.Key_Return)
+    a_moment()
+    assert panel.step == panel.ASK and len(moves(connected)) == 1
+
+
+@pytest.mark.parametrize("where_", ["leaving", "a field", "another key", "another window", "after stop",
+                                    "the most"])
+def test_when_keys_do_nothing_on_the_question(connected, monkeypatch, where_):
+    panel = hot(connected)
+    modifiers = [()]
+    if where_ == "the most":
+        monkeypatch.setattr(F, "MOST_FEEDS", 1)
+    feed(connected)
+    if where_ == "leaving":
+        connected.places.buttons[places.PRINT].click()
+        assert connected.leaving.isVisible()
+    elif where_ == "a field":
+        field = QLineEdit(connected)
+        field.show(), field.setFocus()
+    elif where_ == "another key":
+        modifiers = [(each,) for each in (Qt.KeyboardModifier.ControlModifier, Qt.KeyboardModifier.AltModifier,
+                                          Qt.KeyboardModifier.MetaModifier)]
+    elif where_ == "another window":
+        other = QLineEdit()
+        other.show(), other.activateWindow()
+        run_until(other.isActiveWindow)
+    elif where_ == "after stop":
+        connected.stop.click()
+    before = len(moves(connected))
+    for key in (Qt.Key.Key_1,) if where_ == "the most" else (Qt.Key.Key_1, Qt.Key.Key_2, Qt.Key.Key_3):
+        for each in modifiers:
+            if where_ == "another window":
+                QTest.keyClick(other, key)
+            else:
+                press(connected, key, *each)
+    if where_ == "after stop":
+        ended(connected, "Loading stopped")
+        run_until(lambda: confirmed_off(connected))
+    else:
+        assert panel.step == panel.ASK
+    if where_ == "a field":
+        assert field.text() == "123"
+    if where_ == "leaving":                     # and once that is answered, they work again
+        connected.leaving.stay.click()
+        press(connected, Qt.Key.Key_1)
+        run_until(lambda: len(moves(connected)) == before + 1)
+        before += 1
+    a_moment()
+    assert len(moves(connected)) == before
+
+
+def test_a_key_just_as_the_heat_goes_off_moves_nothing(connected):
+    panel = hot(connected)
+    feed(connected)
+    panel._clock.stop()                         # the time is up, and the page has not looked yet
+    panel._deadline = time.monotonic()
+    press(connected, Qt.Key.Key_1)
+    assert panel.step == panel.ASK
+    panel._tick()
+    press(connected, Qt.Key.Key_1)
+    ended(connected, "Loading stopped")
+    press(connected, Qt.Key.Key_1)
+    a_moment()
+    assert moves(connected) == ["G1 E5 F60"] and confirmed_off(connected)
+
+
+# ---- how the cards look --------------------------------------------------------------------
+@pytest.mark.parametrize("loading", [True, False])
+@pytest.mark.parametrize("small", [True, False])
+def test_the_time_left_and_the_answers_stay_in_their_spot(connected, loading, small):
+    if small:
+        connected.resize(1, 1)
+    connected.connection.port.speed = 5
+    panel = begin(connected, loading)
+    scroll = connected._scroll.verticalScrollBar()
+    spots = []
+
+    def look(step):
+        run_until(lambda: panel.step == step)
+        a_moment(0.05)
+        time_left = where(connected, panel.time_left)
+        assert panel.time_left.isVisible() and "by itself" in panel.time_left.text()
+        assert where(connected, connected._scroll).contains(time_left), step
+        assert panel.leave.isEnabled()
+        assert where(connected, connected._scroll).contains(where(connected, panel.leave)), step
+        spots.append((time_left.top() + scroll.value(),
+                      [where(connected, each).top() + scroll.value()
+                       for each in (panel.feed, panel.good, panel.poor, panel.leave) if each.isVisible()]))
+    look(panel.HEATING)
+    with connected.connection.port.lock:
+        printer(connected).nozzle.temp = 180
+    ready_for_an_answer(panel, panel.READY)
+    look(panel.READY)
+    for _ in range(2):
+        panel.feed.click()
+        look(panel.FEEDING)
+        ready_for_an_answer(panel, panel.ASK)
+        look(panel.ASK)
+    assert len({top for top, _ in spots}) == 1
+    assert len(spots[2][1]) == 4 and all(answers == spots[2][1] for _, answers in spots[2:])
+
+
+def test_a_whole_job_sends_what_it_always_did(connected):
+    begun = len(printer(connected).executed)
+    panel = hot(connected)
+    feed(connected)
+    feed(connected)
+    panel.good.click()
+    ended(connected, "Loading finished")
+    def sent():
+        return [c for c in printer(connected).executed[begun:] if not c.startswith("M105")]
+    push = ["G92 E0", "G1 E5 F60", "G4 P1", "G92 E0"]
+    off = ["M104 S0", "M140 S0"]
+    # The watchdog says "heaters off" once more, just after the page is done.
+    run_until(lambda: sent().count("M140 S0") == 2)
+    a_moment(0.3)                               # and then nothing else comes
+    assert sent() == ["M107", "M104 S190", *push, *push, *off, *off]
