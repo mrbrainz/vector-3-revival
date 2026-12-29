@@ -6,10 +6,11 @@
     run.cancel()                            # from another thread
     run.fed_mm                              # filament used, also after it was stopped
 
-Only what was checked is sent: the file is never read again. Three things differ
-from the file. As it is read, before the check, the current bed height is put in
-(file_height.py), the bed's long way up is moved to while the printer heats, and the
-nozzle is switched on only when the bed is nearly warm (early_raise.py). And the commands
+Only what was checked is sent: the file is never read again. Some things differ
+from the file. As it is read, before the check, a file without a start and end gets the
+app's own (own_start.py), the current bed height is put in (file_height.py), the bed's
+long way up is moved to while the printer heats, and the nozzle is switched on only when
+the bed is nearly warm (early_raise.py). And the commands
 that heat AND wait (M109, M190) are sent as plain "heat" (M104, M140), and the waiting is
 done here. The printer listens to nothing while it waits by itself, so neither the
 watchdog nor Stop could reach it.
@@ -32,6 +33,7 @@ from .file_height import FileHeight, use_current
 from .filecheck import FileCheck, Finding, check_lines
 from .gate import FIRMWARE_Z_CAP, Gate, Limits, Refused, State, clean
 from .link import READY, LinkError, PrinterFault
+from .own_start import ADDED, add_own
 
 LONGEST = 80            # the printer reads 95 characters, line number and checksum included
 # The fastest the printer moves, in mm per minute, whatever the file asks for.
@@ -106,8 +108,8 @@ class Job:
 
 
 def load(path, material, limits=None):
-    """Read the file once, put the current bed height in, check it, and prepare exactly
-    what was checked."""
+    """Read the file once, put in what it needs, check it, and prepare exactly what was
+    checked."""
     limits = copy.copy(limits or Limits())      # the bed height in it cannot change half way
     name = os.path.basename(path)
     try:
@@ -124,21 +126,37 @@ def load(path, material, limits=None):
         saved = _saved_height(limits)
     except Refused as problem:
         return Job(name, material, FileCheck(refusals=(Finding(str(problem)),)))
-    lines, height = use_current(lines, saved, limits.usual_z_bottom)
+    lines, own = add_own(lines, limits.z_bottom)
+    if own.refusal:         # the rest of the check would only distract from it
+        check = replace(check_lines(lines, material, limits), warnings=(), hidden_refusals=0,
+                        refusals=(Finding(own.refusal),))
+        return Job(name, material, check, (), FileHeight(), None, limits.z_bottom, saved)
+    if own.added:
+        height = _own_height(saved)
+    else:
+        lines, height = use_current(lines, saved, limits.usual_z_bottom)
     lines, early = (lines, None) if height.left_alone else raise_early(lines)
     # From here on there are only these lines: they are checked, and they are sent.
     check = check_lines(lines, material, limits)
     unsendable = _unsendable(lines)
     if unsendable:
         check = replace(check, refusals=check.refusals + unsendable)
-    if early:               # the person sees the file's own line numbers
-        refusals, warnings = (tuple(replace(f, line=early.in_file(f.line)) for f in found)
+    for change in filter(None, (early, own)):       # the person sees the file's own line numbers
+        refusals, warnings = (tuple(replace(f, line=change.in_file(f.line)) for f in found)
                               for found in (check.refusals, check.warnings))
         check = replace(check, refusals=refusals, warnings=warnings)
     steps = _steps(lines, material, limits) if check.ok else ()
     if steps and early and early.nozzle_on:
         steps = _bed_first(steps, early.nozzle_on)
     return Job(name, material, check, steps, height, early, limits.z_bottom, saved)
+
+
+def _own_height(saved):
+    """What to say about the bed height in a file that got it with the app's own start."""
+    if saved is None:
+        return FileHeight(f"{ADDED} No bed height has been measured yet, so practice on the pretend "
+                          "printer uses a typical one. A real printer needs the paper test first.")
+    return FileHeight(f"{ADDED} Bed height: {saved:.2f} mm.", saved, saved)
 
 
 def _bed_first(steps, nozzle_on):

@@ -162,30 +162,33 @@ def prepared(tmp_path, text):
 
 
 def test_a_missing_wait_is_added_before_the_nozzle_goes_to_the_bed(tmp_path):
-    steps = prepared(tmp_path, "M140 S50\nM104 S190\nG28\nG1 X5 Y5 F3000\nG1 Z1 F150\nG1 X9 E1\n"
-                     "G1 X10 E2\n")
-    assert steps == ["M140 S50", "M104 S190", "G28", "wait bed 50", "wait nozzle 190",
-                     "G1 X5 Y5 F3000", "G1 Z1 F150", "G1 X9 E1", "G1 X10 E2"]
+    steps = prepared(tmp_path, "M140 S50\nM104 S190\nG28\nG92 Z134.1\nG1 X5 Y5 F3000\nG1 Z1 F150\n"
+                     "G1 X9 E1\nG1 X10 E2\nM84\n")
+    assert steps == ["M140 S50", "M104 S190", "G28", "G92 Z134.1", "wait bed 50", "wait nozzle 190",
+                     "G1 X5 Y5 F3000", "G1 Z1 F150", "G1 X9 E1", "G1 X10 E2", "M84"]
 
 
 def test_only_the_missing_wait_is_added(tmp_path):
-    steps = prepared(tmp_path, "G28\nG1 X5 F3000\nM190 S50\nM104 S190\nG1 X9 E1\n")
-    assert steps == ["G28", "G1 X5 F3000", "M140 S50", "wait bed 50", "M104 S190",
-                     "wait nozzle 190", "G1 X9 E1"]
+    steps = prepared(tmp_path, "G28\nG92 Z134.1\nG1 X5 F3000\nM190 S50\nM104 S190\nG1 X9 E1\nM84\n")
+    assert steps == ["G28", "G92 Z134.1", "G1 X5 F3000", "M140 S50", "wait bed 50", "M104 S190",
+                     "wait nozzle 190", "G1 X9 E1", "M84"]
 
 
 def test_waits_later_in_the_file_stay_where_they_are(tmp_path):
-    steps = prepared(tmp_path, "M109 S190\nG28\nG1 X9 E1\nM104 S200\nG1 X8 E2\nM109 S205\nG1 X9 E3\n"
-                     "M104 S100\nG1 X5\nM104 S200\nG1 X9 E4\nM104 S0\n")
-    assert steps == ["M104 S190", "wait nozzle 190", "G28", "G1 X9 E1", "M104 S200", "G1 X8 E2",
-                     "M104 S205", "wait nozzle 205", "G1 X9 E3", "M104 S100", "G1 X5",
-                     "M104 S200", "wait nozzle 200", "G1 X9 E4", "M104 S0"]
+    steps = prepared(tmp_path, "M109 S190\nG28\nG92 Z134.1\nG1 Z1 F150\nG1 X9 E1\nM104 S200\nG1 X8 E2\nM109 S205\n"
+                     "G1 X9 E3\nM104 S100\nG1 X5\nM104 S200\nG1 X9 E4\nM104 S0\nM84\n")
+    assert steps == ["M104 S190", "wait nozzle 190", "G28", "G92 Z134.1", "G1 Z1 F150", "G1 X9 E1",
+                     "M104 S200", "G1 X8 E2", "M104 S205", "wait nozzle 205", "G1 X9 E3", "M104 S100", "G1 X5",
+                     "M104 S200", "wait nozzle 200", "G1 X9 E4", "M104 S0", "M84"]
 
 
 @pytest.mark.parametrize("text, words", [
-    (START.replace("S190", "S250") + BODY, "too hot"),
+    (START.replace("S190", "S250") + BODY + END, "too hot"),
     (START + BODY + "G1 X5.0000000000000000000000000000000000000 Y5.00000000000000000000000000000000"
-     "0000000 E1\n", "too long"),
+     "0000000 E1\n" + END, "too long"),
+    (START + BODY, "its own start but no end"),
+    (BODY + END, "its own end but no start"),
+    (START.replace("G92 Z130\n", "") + BODY + END, "in the air above the bed"),
     ("GCDE" + START + BODY, "binary"),
     ("", "nothing to print"),
 ])
@@ -300,7 +303,7 @@ def test_what_was_left_set_before_does_not_matter(tmp_path, port, boss):
 
 
 def test_a_file_that_ends_without_tidying_up(tmp_path, port, boss):
-    assert Running(boss, job_from(tmp_path, START + BODY)).wait().kind == P.FINISHED
+    assert Running(boss, job_from(tmp_path, START + BODY + "G28 X\n")).wait().kind == P.FINISHED
     assert is_off(port) and not port.printer.motors_on
     assert port.printer.actual["Z"] == BED_BOTTOM
 

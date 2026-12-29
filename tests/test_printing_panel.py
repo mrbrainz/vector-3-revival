@@ -83,7 +83,7 @@ def test_both_boxes_must_be_ticked(ready):
 
 def test_a_bad_file_cannot_be_printed(ready):
     window, path = ready
-    path.write_text(START.replace("S190", "S250") + BODY)
+    path.write_text(START.replace("S190", "S250") + BODY + END)
     choose(window, path)
     panel = window.printing
     assert "too hot for PLA" in panel.findings.text()
