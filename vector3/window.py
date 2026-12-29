@@ -1,19 +1,21 @@
-"""The main window: stacks the panels and looks after closing safely.
+"""The main window: a list of places, one at a time, and looking after closing safely.
 
-The panels are found by themselves: see panels/__init__.py to add one.
+Stop, the temperatures and the messages are outside the places, so they always show. The
+panels are found by themselves: see panels/__init__.py to add one.
 """
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import QPoint, Qt, QTimer, Signal
 from PySide6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QMainWindow, QMessageBox,
                                QPushButton, QScrollArea, QVBoxLayout, QWidget)
 
 from . import link as L
-from . import ports, style
+from . import bed_height, places, ports, style
 from .fake_printer import FakePort
 from .panels import find_panels
 from .panels.connection import ConnectionPanel
-from .panels.guide import TITLE as GUIDE
-from .panels.setup import TITLE as SETUP
+from .panels.temperatures import Temperatures
 
+EMERGENCY = "Stop can take 15 seconds or more. Emergency: use the printer's power switch."
+PRACTICE = "PRACTICE on the pretend printer. Nothing real heats or moves."
 SWITCH_OFF = "Switch the printer off at its power switch now."
 
 
@@ -38,6 +40,50 @@ class Banner(QFrame):
         self.show()
 
 
+class LeaveQuestion(QFrame):
+    """Asked in the page, above it and never over Stop, before a hot job is left."""
+
+    def __init__(self):
+        super().__init__()
+        heading = style.role(QLabel("Leave and turn the heat off?"), "subheading")
+        words = QLabel("The nozzle is being heated to move filament. Leaving ends that job.")
+        for label in (heading, words):
+            label.setWordWrap(True)
+        self.stay = style.role(QPushButton("Stay here"), "main")
+        self.leave = QPushButton("Leave, heat off")
+        buttons = QHBoxLayout()
+        for button in (self.stay, self.leave):
+            button.setAutoDefault(False)
+            buttons.addWidget(button)
+        buttons.addStretch(1)
+        layout = QVBoxLayout(self)
+        layout.addWidget(heading)
+        layout.addWidget(words)
+        layout.addLayout(buttons)
+        self.hide()
+
+
+class PlaceList(QWidget):
+    """The list down the side. It only says what was pressed; the window decides."""
+    pressed = Signal(str)
+
+    def __init__(self):
+        super().__init__()
+        column = QVBoxLayout(self)
+        column.setContentsMargins(0, 0, 0, 0)
+        self.buttons = {}
+        for name in places.PLACES:
+            button = self.buttons[name] = style.PlaceButton(name)
+            button.clicked.connect(lambda _=False, name=name: self.pressed.emit(name))
+            column.addWidget(button)
+        column.addStretch(1)
+
+    def mark(self, current):
+        """Also undoes the tick that a click puts on a place that did not open."""
+        for name, button in self.buttons.items():
+            button.setChecked(name == current)
+
+
 class MainWindow(QMainWindow):
     def __init__(self, worker, make_port=FakePort, look=ports.look, close_wait=20.0):
         super().__init__()
@@ -54,23 +100,22 @@ class MainWindow(QMainWindow):
         self.notice = Banner("notice", "OK")
         self.notice.button.clicked.connect(self.notice.hide)
         self.connection = ConnectionPanel(worker, make_port, look)
+        self.temperatures = Temperatures(worker)
         self.panels = [self.connection]
-        for name, panel in find_panels():
+        self.pages = {name: QWidget() for name in places.PLACES}
+        for page in self.pages.values():
+            QVBoxLayout(page).setContentsMargins(0, 0, 0, 0)
+            page.hide()
+        self._put(self.connection, places.PRINTER)
+        for name, place, panel in find_panels():
             made = panel(worker)
-            setattr(self, name, made)           # window.temperatures and so on
+            setattr(self, name, made)           # window.filament and so on
             self.panels.append(made)
+            self._put(made, place)
 
         column = QVBoxLayout()
-        header = style.Header()
-        self.guide_button = QPushButton(GUIDE)
-        self.guide_button.clicked.connect(self.show_guide)
-        self.setup_button = QPushButton(SETUP)
-        self.setup_button.clicked.connect(self.show_setup)
-        for button in (self.setup_button, self.guide_button):
-            header.layout().addWidget(button)
-        column.addWidget(header)
-        for panel in self.panels:
-            column.addWidget(panel)
+        for page in self.pages.values():
+            column.addWidget(page)
         column.addStretch(1)
         inside = QWidget(objectName="inside")
         inside.setLayout(column)
@@ -78,29 +123,38 @@ class MainWindow(QMainWindow):
         scroll.setWidget(inside)
         scroll.viewport().setAutoFillBackground(False)      # the pegboard shows through
         inside.setAutoFillBackground(False)
-        # Stop sits outside the scrolling part and is never disabled.
-        self.stop = style.role(QPushButton("STOP"), "stop")
-        self.stop.setFixedSize(150, 54)
-        self.stop.clicked.connect(lambda: worker.stop_printer())
-        emergency = QLabel("Stop turns the heaters and motors off. It can take 15 seconds or more. "
-                           "In an emergency, use the printer's own power switch: nothing in this "
-                           "app can replace it.")
-        emergency.setWordWrap(True)
-        footer = QHBoxLayout()
-        footer.addWidget(self.stop)
-        footer.addWidget(emergency, 1)
+        self.places = PlaceList()
+        self.places.pressed.connect(self._place_pressed)
+        self.place = ""                 # the one that shows
+        self._wanted = None             # (place, panel) to open after the question
+        self.leaving = LeaveQuestion()
+        self.leaving.stay.clicked.connect(self._stay)
+        self.leaving.leave.clicked.connect(self._leave)
+        right = QVBoxLayout()
+        right.addWidget(self.leaving)
+        right.addWidget(scroll, 1)
+        middle = QHBoxLayout()
+        middle.addWidget(self.places)
+        middle.addLayout(right, 1)
         whole = style.Bench()
         layout = QVBoxLayout(whole)
+        layout.addWidget(self._make_bar())
         layout.addWidget(self.danger)
         layout.addWidget(self.halted)
         layout.addWidget(self.notice)
-        layout.addWidget(scroll, 1)
-        layout.addLayout(footer)
+        layout.addLayout(middle, 1)
         self.setCentralWidget(whole)
-        self.resize(660, 780)
+        self.resize(760, 780)
         style.apply(self)
-        # Never so narrow that the right-hand side is cut off.
-        scroll.setMinimumWidth(inside.minimumSizeHint().width() + 12)
+        self._settle_setup()
+        self._show_place(places.PRINT if self.setup.finished else places.SET_UP)
+        # Never so narrow that the right-hand side is cut off, in any place. Places that
+        # have not been shown yet do not know their fonts until they are polished.
+        for each in inside.findChildren(QWidget):
+            each.ensurePolished()
+        widest = max(page.minimumSizeHint().width() for page in self.pages.values())
+        margins = column.contentsMargins()
+        scroll.setMinimumWidth(widest + margins.left() + margins.right() + 12)
 
         self._patience = QTimer(self, singleShot=True, interval=int(close_wait * 1000))
         self._patience.timeout.connect(self._closing_is_slow)
@@ -114,26 +168,150 @@ class MainWindow(QMainWindow):
         self.printing.guide_wanted.connect(self.show_guide)
         self.setup.guide_wanted.connect(self.show_guide)
         self.setup.carry_on_wanted.connect(self._carry_on)
-        self.setup.go_to.connect(lambda name: self._scroll_to(getattr(self, name)))
+        self.setup.go_to.connect(lambda name: self.show_panel(getattr(self, name)))
+        self.setup.progressed.connect(self._setup_progressed)
         self.paper_test.levelled.connect(self.setup.levelled)
         self.filament.loaded.connect(self.setup.filament_loaded)
+        self.filament.job_changed.connect(self._filament_changed)
+        # Shortly after the news, once every panel has heard it too.
+        self._status_soon = QTimer(self, singleShot=True, interval=30)
+        self._status_soon.timeout.connect(self._show_statuses)
+        for news in (worker.reading, worker.state_changed, worker.busy_changed, worker.claimed,
+                     worker.material_changed, worker.stopping, worker.stopped, worker.restarted,
+                     worker.closed, self.setup.progressed):
+            news.connect(self._statuses_changed)
+        self._show_statuses()
+        for news in (worker.state_changed, worker.stopping, worker.stopped, worker.closed):
+            news.connect(self._show_practice)
+
+    def _setup_progressed(self):
+        self._settle_setup()
+        self._show_practice()
 
     def restyle(self, *_):
         """The Mac changed between light and dark mode."""
         style.restyle(self)
 
+    def _make_bar(self):
+        """Never scrolls and is never disabled: temperatures, Stop, and PRACTICE."""
+        self.stop = style.role(QPushButton("STOP"), "stop")
+        self.stop.setFixedSize(150, 54)
+        self.stop.clicked.connect(lambda: self.worker.stop_printer())
+        self.practice = style.role(QLabel(PRACTICE), "practice")
+        emergency = QLabel(EMERGENCY)
+        for label in (self.practice, emergency):
+            label.setWordWrap(True)
+        self.practice.hide()
+        top = QHBoxLayout()
+        top.addWidget(self.temperatures)
+        top.addStretch(1)
+        top.addWidget(self.stop)
+        self.bar = style.TopBar()
+        layout = QVBoxLayout(self.bar)
+        layout.addLayout(top)
+        layout.addWidget(emergency)
+        layout.addWidget(self.practice)
+        return self.bar
+
+    def _show_practice(self, *_):
+        """Only when it is certain. The Stop test lets go of the printer for a moment."""
+        port = self.worker.supervisor.port
+        self.practice.setVisible(
+            bool(port) and not ports.is_real(port)
+            and (self.worker.link.state != L.DISCONNECTED or self.worker.supervisor.danger
+                 or self.setup.test is not None))
+
+    # ---- places ------------------------------------------------------------
+    def _put(self, panel, place):
+        self.pages[place].layout().addWidget(panel)
+
+    def place_of(self, panel):
+        return next(name for name, page in self.pages.items() if page.isAncestorOf(panel))
+
+    def _place_pressed(self, name):
+        if name == places.HELP:
+            self.guide.open()
+        self.open_place(name)
+
+    def open_place(self, name, panel=None):
+        """The one way to another place, as leaving a hot filament job ends it."""
+        self._wanted = None
+        if name != self.place and self.filament.hot and self.place_of(self.filament) == self.place:
+            self._wanted = name, panel
+        elif name != self.place:
+            self._show_place(name)
+        self.leaving.setVisible(self._wanted is not None)
+        self.places.mark(self.place)
+        if panel is not None and self._wanted is None:
+            self._scroll_to(panel)
+
+    def _show_place(self, name):
+        if self.place:
+            self.pages[self.place].hide()       # the filament panel turns its heat off here
+        self.place = ""
+        self._settle_setup()
+        # The one place that can go away: its panel has just moved.
+        self.place = name if name != places.SET_UP else self.place_of(self.setup)
+        self.pages[self.place].show()
+        self.places.mark(self.place)
+        self._scroll.verticalScrollBar().setValue(0)
+
+    def _settle_setup(self):
+        """Set up is a place until it is done, then part of Printer. Never moved while the
+        person is looking at it, or during a Stop test."""
+        now = self.place_of(self.setup)
+        if now != self.place and self.setup.test is None:
+            wanted = places.PRINTER if self.setup.finished else places.SET_UP
+            if wanted != now:
+                self._put(self.setup, wanted)
+                self.setup.show()
+        for name, page in self.pages.items():
+            self.places.buttons[name].setVisible(page.layout().count() > 0)
+
+    def _statuses_changed(self, *_):
+        if not self._status_soon.isActive():
+            self._status_soon.start()
+
+    def _show_statuses(self):
+        """How each place stands. Only what the app knows. Help has nothing to say."""
+        for name, status in ((places.SET_UP, self.setup.standing), (places.PRINT, self.printing.standing),
+                             (places.FILAMENT, self.material.standing),
+                             (places.BED, "Measured" if bed_height.is_measured() else "Not measured"),
+                             (places.PRINTER, self.connection.standing)):
+            self.places.buttons[name].say(status)
+
+    def _stay(self):
+        self._wanted = None
+        self.leaving.hide()
+
+    def _leave(self):
+        if self._wanted is not None:
+            (name, panel), self._wanted = self._wanted, None
+            self.leaving.hide()
+            self._show_place(name)
+            if panel is not None:
+                self._scroll_to(panel)
+
+    def _filament_changed(self):
+        """The job may end by itself, or by Stop, while the question is there."""
+        if self._wanted is not None and not self.filament.hot:
+            self._stay()
+
     def show_guide(self):
         """Always allowed. Stop and the messages are outside the part that scrolls."""
         self.guide.open()
-        self._scroll_to(self.guide)
+        self.show_panel(self.guide)
 
-    def show_setup(self):
-        self.setup.open()
-        self._scroll_to(self.setup)
+    def show_panel(self, panel):
+        self.open_place(self.place_of(panel), panel)
 
     def _scroll_to(self, panel):
         # Later, once there is room for it.
-        QTimer.singleShot(0, lambda: self._scroll.verticalScrollBar().setValue(panel.y()))
+        def scroll():
+            if panel.isVisible():
+                self._scroll.verticalScrollBar().setValue(
+                    panel.mapTo(self._scroll.widget(), QPoint(0, 0)).y())
+        QTimer.singleShot(0, self, scroll)
 
     # ---- closing ---------------------------------------------------------
     def closeEvent(self, event):
@@ -175,7 +353,7 @@ class MainWindow(QMainWindow):
             box.setDefaultButton(self.keep_printing)
             box.setEscapeButton(self.keep_printing)
             box.buttonClicked.connect(self._answered_about_print)
-        self._print_question.show()
+        self._show_below_bar(self._print_question)
         self._print_question.raise_()
         self._print_question.activateWindow()
 
@@ -212,7 +390,18 @@ class MainWindow(QMainWindow):
         if self._question is None:
             self._question = self._make_question()
         self._question.setInformativeText(warning)
-        self._question.show()
+        self._show_below_bar(self._question)
+
+    def _show_below_bar(self, box):
+        """The Mac puts it in the middle, which in a small window is over Stop."""
+        box.show()
+        frame, bar = box.frameGeometry(), self.bar
+        under = bar.mapToGlobal(QPoint(0, bar.height() + 8))
+        screen = self.screen().availableGeometry()
+        left = under.x() + (bar.width() - frame.width()) // 2
+        if under.y() + frame.height() > screen.bottom():        # no room there: above the window
+            under.setY(max(screen.top(), self.frameGeometry().top() - frame.height()))
+        box.move(max(screen.left(), min(left, screen.right() - frame.width())), under.y())
 
     def _make_question(self):
         box = QMessageBox(self)

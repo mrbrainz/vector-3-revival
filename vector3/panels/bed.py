@@ -3,7 +3,7 @@ from PySide6.QtWidgets import (QButtonGroup, QGridLayout, QGroupBox, QHBoxLayout
                                QPushButton, QRadioButton)
 
 from .. import link as L
-from .. import moves, ports, style
+from .. import moves, places, ports, style
 from ..gate import NOT_MEASURED, Refused
 
 DISTANCES = (1, 10, 50)     # mm
@@ -137,4 +137,4 @@ class BedPanel(QGroupBox):
         self.place.setText(text)
 
 
-PANEL, ORDER = BedPanel, 30
+PANEL, ORDER, PLACE = BedPanel, 30, places.BED

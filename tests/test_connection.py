@@ -4,10 +4,10 @@ import time
 from types import SimpleNamespace
 
 import pytest
-from app_helpers import asked, heat, printer, run_until, slow_heat
+from app_helpers import asked, go, heat, printer, run_until, slow_heat
 
 from vector3 import link as L
-from vector3 import ports
+from vector3 import places, ports
 from vector3.fake_printer import FakePort
 from vector3.gate import Refused
 from vector3.panels import find_panels
@@ -21,6 +21,13 @@ def heading(window):
 
 def detail(window):
     return window.connection.detail.text()
+
+
+@pytest.fixture(autouse=True)
+def at_the_printer(request):
+    """These tests look at the Printer place, which the app does not open first."""
+    if "window" in request.fixturenames:
+        go(request.getfixturevalue("window"), places.PRINTER)
 
 
 def stop_is_ready(window):
@@ -404,6 +411,6 @@ def test_stop_stays_in_reach_with_every_banner_in_a_small_window(window):
 
 
 def test_panels_are_found_in_order(window):
-    names = [name for name, _ in find_panels()]
-    assert names[:3] == ["setup", "temperatures", "material"] and "connection" not in names
-    assert window.panels[:3] == [window.connection, window.setup, window.temperatures]
+    names = [name for name, _, _ in find_panels()]
+    assert names[:2] == ["setup", "material"] and not {"connection", "temperatures"} & set(names)
+    assert window.panels[:3] == [window.connection, window.setup, window.material]

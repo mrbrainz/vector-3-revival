@@ -1,7 +1,7 @@
 """Helpers for testing the app window. The fixtures are in conftest.py."""
 import time
 
-from PySide6.QtCore import QEventLoop
+from PySide6.QtCore import QEventLoop, QPoint, QRect
 from PySide6.QtWidgets import QApplication
 
 from vector3 import proof
@@ -16,6 +16,19 @@ def run_until(check, limit=20):
             return
         assert time.monotonic() < end, "timed out"
         time.sleep(0.002)
+
+
+def go(window, place):
+    """Open a place from the list, as a person would. What is in another place is never
+    "visible", so a test that something is not shown has to be in the right place."""
+    window.places.buttons[place].click()
+    assert window.place == place
+
+
+def where(window, widget):
+    """Its rectangle in the window's own middle part, whatever it is inside."""
+    middle = window.centralWidget()
+    return QRect(widget.mapTo(middle, QPoint(0, 0)), widget.size())
 
 
 def printer(window):

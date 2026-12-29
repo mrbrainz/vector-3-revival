@@ -1,6 +1,8 @@
 """Choosing the plastic, which sets how hot the printer may get."""
 from PySide6.QtWidgets import QButtonGroup, QGroupBox, QLabel, QRadioButton, QVBoxLayout
 
+from .. import places
+
 
 class MaterialPanel(QGroupBox):
     def __init__(self, worker):
@@ -34,6 +36,12 @@ class MaterialPanel(QGroupBox):
             button.setChecked(each == name)
         self._group.setExclusive(True)
 
+    @property
+    def standing(self):
+        """One short line for the list of places: what the safety gate is really using."""
+        material = self._worker.link.gate.material
+        return material.name if material else "Not chosen"
+
     def _show_busy(self, doing):
         self._doing = doing
         self._refresh()
@@ -47,4 +55,4 @@ class MaterialPanel(QGroupBox):
                               and self._worker.limits.materials[name].unlocked)
 
 
-PANEL, ORDER = MaterialPanel, 20
+PANEL, ORDER, PLACE = MaterialPanel, 20, places.FILAMENT

@@ -1,9 +1,9 @@
 """The "From model to print" guide: always there, never in the way, and true."""
 import pytest
-from app_helpers import run_until
+from app_helpers import go, run_until, where
 from PySide6.QtWidgets import QApplication, QLabel, QPushButton, QScrollArea
 
-from vector3 import bed_height
+from vector3 import bed_height, places
 from vector3.panels import guide as G
 
 
@@ -13,20 +13,21 @@ def text_of(panel):
 
 def at_guide(window):
     """The guide's top is in sight."""
-    top = window.guide.mapTo(window.centralWidget(), window.guide.rect().topLeft()).y()
-    area = window.findChild(QScrollArea).geometry()
-    return area.top() <= top < area.bottom() - 100
+    top, area = where(window, window.guide).top(), where(window, window.findChild(QScrollArea))
+    return window.guide.isVisible() and area.top() <= top < area.bottom() - 100
 
 
 def test_opens_without_a_printer_and_leaves_stop_in_sight(window):
     guide = window.guide
     assert not guide.is_open and guide.toggle.isEnabled()
+    window.show_panel(guide)
     guide.toggle.click()
     assert guide.is_open and guide.inside.isVisibleTo(window)
     guide.toggle.click()
     assert not guide.is_open
-    for button in (window.guide_button, window.printing.how):
+    for button in (window.places.buttons[places.HELP], window.printing.how):
         guide.open(False)
+        go(window, places.PRINT)
         QApplication.processEvents()
         window._scroll.verticalScrollBar().setValue(0)
         button.click()
@@ -35,8 +36,8 @@ def test_opens_without_a_printer_and_leaves_stop_in_sight(window):
     QApplication.processEvents()
     whole = window.centralWidget().rect()
     for outside in (window.stop, window.danger):
-        assert outside.isVisible() and whole.contains(outside.geometry())
-        assert not outside.geometry().intersects(window._scroll.geometry())
+        assert outside.isVisible() and whole.contains(where(window, outside))
+        assert not where(window, outside).intersects(where(window, window._scroll))
     assert window.stop.isEnabled() and QApplication.activeModalWidget() is None
 
 
@@ -48,8 +49,8 @@ def test_opens_while_a_job_has_the_printer(connected, monkeypatch, tmp_path):
     claim = connected.worker.claim("The print")
     try:
         run_until(lambda: not connected.printing.choose.isEnabled())
-        assert connected.guide_button.isEnabled() and connected.printing.how.isEnabled()
-        connected.guide_button.click()
+        assert connected.printing.how.isEnabled()
+        go(connected, places.HELP)
         run_until(lambda: connected.guide.is_open and at_guide(connected))
         assert connected.guide.toggle.isEnabled() and connected.guide.copy.isEnabled()
     finally:
@@ -103,10 +104,10 @@ def test_finder_only_points_at_the_file(monkeypatch):
 def test_uses_the_names_and_sizes_the_app_has(window):
     text = text_of(window.guide)
     titles = {panel.title() for panel in window.panels}
-    for title in ("Material", "Print a file", "Filament", "Paper test"):
+    for title in ("Material", "Filament", "Paper test", "First-time setup"):
         assert title in titles and title in text
     buttons = {button.text() for button in window.findChildren(QPushButton)}
-    for name in ("Load filament", "Print", "STOP", "Copy its location", window.paper_test.higher.text(),
+    for name in (*set(places.PLACES) - {places.HELP}, "Load filament", "Print", "STOP", "Copy its location", window.paper_test.higher.text(),
                  window.paper_test.lower.text()):
         assert name in buttons and name in text
     profile = bed_height.TEMPLATE.read_text()

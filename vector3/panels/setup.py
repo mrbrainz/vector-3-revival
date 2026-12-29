@@ -1,7 +1,7 @@
 """First-time setup: what to do on a new printer, in order.
 
 The Stop test is done here (../stop_test.py says what it does and proves). The other steps
-are done in the areas that are there for them anyway; this only points at them and
+are done in the panels that are there for them anyway; this only points at them and
 keeps track. Everything that is done is remembered, so the person can stop at any
 point and go on another day. A Stop test that is left is the exception: it starts again.
 """
@@ -9,7 +9,7 @@ from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import (QCheckBox, QGridLayout, QGroupBox, QHBoxLayout, QLabel,
                                QPushButton, QVBoxLayout, QWidget)
 
-from .. import bed_height, ports, proof, style
+from .. import bed_height, places, ports, proof, style
 from .. import link as L
 from .. import stop_test as T
 from ..worker import in_plain_words
@@ -36,7 +36,7 @@ program that turns the heat off if this app dies. Until the test has passed, the
 printer or print on it.
 
 It takes {T.MINUTES}. Most of that is waiting for the nozzle to cool. You press STOP twice, \
-the red button at the bottom of this window:
+the red button at the top of this window:
 1. While the bed moves down, cold.
 2. While the nozzle is warming up. The heat is cut at about {T.WARM} °C, and what is left in the metal \
 can take it to about 85 °C.
@@ -48,7 +48,7 @@ PAGES = {       # what to say, and the one button that goes on, if any
     "raise_bed": ("Getting the bed ready", "The bed goes to the bottom, then comes up a little. This "
                   "takes up to a minute. Keep your hands clear.", ""),
     "lower?": ("Your first STOP", "When you press the button below, the bed starts to go down. It beeps "
-               "first. As soon as you see the bed MOVE, press the red STOP button at the bottom of this "
+               "first. As soon as you see the bed MOVE, press the red STOP button at the top of this "
                "window. You have about 8 seconds.", "Move the bed down"),
     "lower": ("Press STOP now", "Press the red STOP button as soon as the bed moves. Watch the bed. "
               "Afterwards the printer restarts, which takes about 15 seconds.", ""),
@@ -56,12 +56,12 @@ PAGES = {       # what to say, and the one button that goes on, if any
                    "within about a second of you pressing STOP?", "Yes, it stopped"),
     "check_bed": ("Asking the printer", "The app checks that the bed is not at the bottom.", ""),
     "heat?": ("Your second STOP, with a little heat", "When you press the button below, the bed and then "
-              f"the nozzle warm up. At about {T.WARM} °C, after about a minute, this area says PRESS STOP NOW. "
+              f"the nozzle warm up. At about {T.WARM} °C, after about a minute, this page says PRESS STOP NOW. "
               f"You then have {T.PRESS_SECONDS} seconds. If you miss it, the app turns the heat off "
               "by itself and the test starts again.", "Start the short heat test"),
     "heat": ("Warming up", "Keep the hood closed and have the red STOP button ready. Wait for the words "
              "PRESS STOP NOW.", ""),
-    "press": ("PRESS STOP NOW", "Press the red STOP button at the bottom of this window.", ""),
+    "press": ("PRESS STOP NOW", "Press the red STOP button at the top of this window.", ""),
     "cooling": ("The heat is off. Is it cooling?", "The reading usually goes on rising for about 25 seconds, "
                 "up to about 85 °C. That is normal. Then it must fall. The app watches this for a minute or "
                 "two. The bed only has to stay level. If the nozzle goes on rising for longer, use the "
@@ -80,12 +80,12 @@ PAGES = {       # what to say, and the one button that goes on, if any
                       "Now the app watches it cool a little more.", ""),
 }
 ELSEWHERE = {
-    CONNECT: ("Use the Printer area above. Plug the USB cable in, switch the printer on and say once which "
+    CONNECT: ("Open Printer in the list at the side. Plug the USB cable in, switch the printer on and say once which "
               "device is your printer. Then connect. The printer restarts, which takes about 15 "
               "seconds.\n\nTo practise first, start the pretend printer instead. Nothing you do with it "
               "counts for a real one.", (("Show me", "go:connection"),)),
     LEVEL: ("Cover the bed with masking tape, then make it level. The guide says how to lay the tape. Level "
-            "the corners is in the Paper test area. Do all three corners, then come back here.",
+            "the corners is in Bed, under Paper test. Do all three corners, then come back here.",
             (("Go to Level the corners", "go:paper_test"), ("It is already level", "mark:" + proof.LEVELLED))),
     PAPER: ("This finds how far the bed is from your nozzle. It is different on every printer, and the app "
             "will not print on yours without it. Take your time: it is about 25 small checks.",
@@ -94,7 +94,7 @@ ELSEWHERE = {
               "your bed height in them. The app has made that file. The guide From model to print says how "
               "to import it, in step 2.",
               (("Open the guide", "guide"), ("I have imported it", "mark:" + proof.PROFILE))),
-    FILAMENT: ("Choose PLA in the Material area, then use Load filament in the Filament area. It takes you "
+    FILAMENT: ("Open Filament in the list. Choose PLA under Material, then use Load filament. It takes you "
                "through it, and heats the nozzle to 190 °C.",
                (("Go to Load filament", "go:filament"), ("It is already loaded", "mark:" + proof.FILAMENT))),
 }
@@ -115,8 +115,9 @@ def words(role=""):
 
 
 class SetupPanel(QGroupBox):
-    go_to = Signal(str)             # the name of another area
+    go_to = Signal(str)             # the name of another panel
     guide_wanted = Signal()
+    progressed = Signal()           # look at `finished` again
     carry_on_wanted = Signal()
     _ended = Signal(object, str, object)        # (test, step, its future)
     _news = Signal(object, str)
@@ -132,6 +133,7 @@ class SetupPanel(QGroupBox):
         self._note = ""                 # how the last Stop test ended
         self._reading = None
         self._doing = ""
+        self.finished = False           # everything is done, and no Stop test is going on
         self._open = None               # None: open until everything is done
 
         self.about = words()
@@ -253,6 +255,14 @@ class SetupPanel(QGroupBox):
         except OSError as problem:
             self._note = f"This could not be saved ({problem})."
         self._refresh()
+
+    @property
+    def standing(self):
+        """One short line for the list of places."""
+        if self.finished:
+            return "Done"
+        step = STOP if self.test is not None else self.step()
+        return "" if step == READY else f"Step {list(NAMES).index(step) + 1} of {len(NAMES)}"
 
     # ---- buttons ---------------------------------------------------------
     def _press(self, which):
@@ -453,6 +463,7 @@ class SetupPanel(QGroupBox):
         done = self.done()
         step, opened = self.step(done), self.is_open
         practice, ready = self.practice, step == READY
+        self.finished = ready and self.test is None
         self.about.setText(
             "Practice on the pretend printer. Nothing here counts for a real one." if practice else
             "Your printer is set up." if ready else
@@ -496,6 +507,7 @@ class SetupPanel(QGroupBox):
             self.commands.hide()
         self.leave.setVisible(self.test is not None)
         self.leave.setEnabled(self.test is not None and not self.test._cancel.is_set())
+        self.progressed.emit()
 
     def _can_repeat(self):
         return self._worker.link.state == L.READY
@@ -532,4 +544,4 @@ class SetupPanel(QGroupBox):
         return NAMES[page], text, [(name, True) for name, _ in buttons], ""
 
 
-PANEL, ORDER = SetupPanel, 5
+PANEL, ORDER, PLACE = SetupPanel, 5, places.SET_UP

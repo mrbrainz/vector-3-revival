@@ -6,8 +6,9 @@ from PySide6.QtWidgets import (QCheckBox, QFileDialog, QGroupBox, QHBoxLayout, Q
                                QProgressBar, QPushButton, QVBoxLayout, QWidget)
 
 from .. import link as L
-from .. import bed_height, cooling, notify, printjob, proof, style
+from .. import bed_height, cooling, notify, places, printjob, proof, style
 from ..safety import too_warm
+from .temperatures import unread
 
 LID = ("Keep the Mac's lid open and its charger plugged in until the print has ended. The app keeps "
        "the Mac awake, but closing the lid still puts it to sleep: the print stops and the "
@@ -60,6 +61,7 @@ class PrintingPanel(QGroupBox):
         self._ending = None
         self._doing = ""
         self._nozzle = None             # the last reading
+        self._unread = ""               # the sensor that the printer cannot read, if any
         self._under_way = False         # the print got as far as the printer
         self._laid = False              # there is plastic on the bed
         self._cooling = None            # of the last print, from its start
@@ -258,7 +260,7 @@ class PrintingPanel(QGroupBox):
             self.cancel.setEnabled(False)
             self.phase.setText("Cancelling...")
             self.detail.setText("The printer finishes the move it is making first, which can take "
-                                "up to a minute. STOP, at the bottom, is quicker.")
+                                "up to a minute. STOP, at the top, is quicker.")
 
     def _note_progress(self, progress):
         self._under_way = True
@@ -287,7 +289,8 @@ class PrintingPanel(QGroupBox):
             self._cooling.read(reading, self._now())
         self._show_cooling()
         before, self._nozzle = self._nozzle, reading.nozzle
-        if too_warm(before) != too_warm(self._nozzle):
+        unread_before, self._unread = self._unread, unread(reading)
+        if too_warm(before) != too_warm(self._nozzle) or unread_before != self._unread:
             self._refresh()
         def words(name, degrees, target):
             heat = f"set to {target:g} °C" if target > 0 else "off"
@@ -385,13 +388,46 @@ class PrintingPanel(QGroupBox):
             self.load(self._path)       # a new bed height was saved: never show the old one
         self._refresh()
 
+    def _printer_not_ready(self):
+        """Why nothing could be printed now, whatever the file. The nozzle comes last."""
+        worker = self._worker
+        if worker.supervisor.danger:
+            return "The heaters may still be on. See the red message."
+        if worker.link.state != L.READY:
+            return "Connect the printer first."
+        if worker.link.gate.unknown:
+            return worker.link.gate.unknown
+        locked = proof.why_not_print(worker.supervisor.port, worker.limits)
+        if locked:
+            return locked
+        if worker.link.gate.stopped:
+            return "The printer is stopped. Press Carry on first."
+        if self._unread:
+            return f"The printer cannot read the {self._unread} temperature. See Printer in the list."
+        if self._doing:
+            return f"Wait for the printer: {self._doing.lower()}..."
+        return ""
+
+    @property
+    def standing(self):
+        """One short line for the list of places. Ready: nothing but the person's own file
+        and ticks is still needed."""
+        if self.running:
+            return "Printing"
+        worker = self._worker
+        file_stops_it = self._path is not None and (self._job is None or not self._job.check.ok)
+        if (file_stops_it or worker.link.gate.material is None
+                or worker.in_the_way() or self._printer_not_ready() or too_warm(self._nozzle)):
+            return "Not ready"
+        return "Ready"
+
     def _why_not(self):
         """Why Print cannot be pressed, or "" if it can."""
         worker = self._worker
         if self._path is None:
             return "Choose a file made by the slicer. It ends in .gcode."
         if worker.link.gate.material is None:
-            return "Choose the material first: the check depends on it."
+            return "Choose the material first, under Filament: the check depends on it."
         if worker.in_the_way():
             return worker.in_the_way()
         if self._doing == CHECKING:
@@ -400,17 +436,8 @@ class PrintingPanel(QGroupBox):
             return "The file has not been checked. Choose it again."
         if not self._job.check.ok:
             return "This file cannot be printed."
-        if worker.supervisor.danger:
-            return "The heaters may still be on. See the red message."
-        if worker.link.state != L.READY:
-            return "Connect the printer first."
-        locked = proof.why_not_print(worker.supervisor.port, worker.limits)
-        if locked:
-            return locked
-        if worker.link.gate.stopped:
-            return "The printer is stopped. Press Carry on first."
-        if self._doing:
-            return f"Wait for the printer: {self._doing.lower()}..."
+        if self._printer_not_ready():
+            return self._printer_not_ready()
         if self._job.check.warnings and not self.accept.isChecked():
             return "Read the warnings, then tick the box."
         if not self.clear_bed.isChecked():
@@ -454,4 +481,4 @@ class PrintingPanel(QGroupBox):
             pass                        # the window is already gone
 
 
-PANEL, ORDER = PrintingPanel, 60
+PANEL, ORDER, PLACE = PrintingPanel, 60, places.PRINT

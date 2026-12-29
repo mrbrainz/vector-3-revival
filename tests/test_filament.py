@@ -3,8 +3,9 @@ import threading
 import time
 
 import pytest
-from app_helpers import asked, heat, meddle, printer, run_until
+from app_helpers import asked, go, heat, meddle, printer, run_until
 
+from vector3 import places
 from vector3.gate import Refused
 from vector3.panels import filament as F
 
@@ -25,6 +26,7 @@ def confirmed_off(window):
 def begin(window, loading=True):
     """As far as heating."""
     panel = window.filament
+    go(window, places.FILAMENT)
     run_until(panel.load.isEnabled)
     (panel.load if loading else panel.unload).click()
     assert panel.step == panel.PREPARE and not panel.heat.isEnabled()

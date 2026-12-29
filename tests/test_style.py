@@ -3,6 +3,7 @@ import re
 from pathlib import Path
 
 import pytest
+from app_helpers import where
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QApplication, QScrollArea
@@ -24,7 +25,7 @@ def contrast(one, other):
 @pytest.mark.parametrize("c", [style.LIGHT, style.DARK], ids=["light", "dark"])
 def test_everything_can_be_read(c):
     pairs = [(c["text"], c[back]) for back in ("bench", "pegs", "panel", "hover", "bar")]
-    pairs += [(c["soft"], c["panel"]), (style.INK, c["accent"]), (style.CREAM, c["head"])]
+    pairs += [(c["soft"], c["panel"]), (style.INK, c["accent"]), (style.CREAM, c["head"]), (style.DIM, c["head"])]
     pairs += [("#ffffff", back) for back in (style.STOP, *style.BANNERS.values())]
     for text, back in pairs:
         assert contrast(text, back) >= 4.5, (text, back)
@@ -46,7 +47,7 @@ def test_the_look_is_set_in_one_place():
 def colour_of(window):
     """What is really painted at the very edge of the window, and on the Stop button."""
     picture = window.grab().toImage()
-    ratio, stop = picture.devicePixelRatio(), window.stop.geometry()
+    ratio, stop = picture.devicePixelRatio(), where(window, window.stop)
     return (picture.pixelColor(1, 1).name(),
             picture.pixelColor(int((stop.left() + 12) * ratio), int(stop.center().y() * ratio)).name())
 
@@ -66,7 +67,7 @@ def test_stop_stays_in_sight_in_the_smallest_window(window):
     window.resize(1, 1)
     QApplication.processEvents()
     stop, scroll = window.stop, window.findChild(QScrollArea)
-    assert window.centralWidget().rect().contains(stop.geometry()) and stop.isEnabled()
+    assert window.centralWidget().rect().contains(where(window, stop)) and stop.isEnabled()
     assert scroll.horizontalScrollBar().maximum() == 0      # nothing cut off at the side
 
 

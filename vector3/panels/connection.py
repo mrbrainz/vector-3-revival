@@ -14,8 +14,8 @@ from .. import link as L
 from .. import bed_height, ports, style
 from ..fake_printer import FakePort
 from ..gate import NOT_CHECKED
+from .temperatures import unread
 
-LOWEST_REAL = 5         # the printer says 0 when a temperature sensor is unplugged
 LOOK_EVERY = 4000       # ms between looks for the real printer
 WHICH = ("Which of these is your Vector 3? If you are not sure, and nothing is printing, pull out "
          "the printer's USB cable: the one that goes from this list is the printer. Then put the "
@@ -265,12 +265,11 @@ class ConnectionPanel(QGroupBox):
             return ("Not answering", "First check the hood is fully down: the printer ignores "
                     "everything while it is up. Then check that it is switched on and the USB "
                     "cable is in.")
-        for name in ("nozzle", "bed"):
-            degrees = getattr(self._reading, name, None)
-            if degrees is not None and degrees < LOWEST_REAL:
-                return ("Something is wrong", f"The printer cannot read the {name} temperature. "
-                        "The sensor may be unplugged. Switch the printer off at its power "
-                        "switch before touching it.")
+        sensor = unread(self._reading)
+        if sensor:
+            return ("Something is wrong", f"The printer cannot read the {sensor} temperature. "
+                    "The sensor may be unplugged. Switch the printer off at its power "
+                    "switch before touching it.")
         unknown = self._worker.link.gate.unknown
         if unknown:
             return ("Checking the printer" if unknown == NOT_CHECKED else
@@ -278,6 +277,21 @@ class ConnectionPanel(QGroupBox):
         if self._worker.link.gate.stopped:
             return "Stopped", "Nothing is sent to the printer until you press Carry on."
         return "Connected", f"{self._doing}..." if self._doing else "Ready."
+
+    @property
+    def standing(self):
+        """One short line for the list of places."""
+        link = self._worker.link
+        if self._worker.supervisor.danger:
+            return "May be hot"
+        if link.state != L.READY:
+            return {L.DISCONNECTED: "Not connected", L.STARTING: "Starting up"}.get(
+                link.state, "Not answering")
+        if unread(self._reading):
+            return "Sensor fault"
+        if link.gate.unknown:
+            return "Checking" if link.gate.unknown == NOT_CHECKED else "Not known"
+        return "Stopped" if link.gate.stopped else "Connected"
 
     def _refresh(self, *_):
         heading, detail = self._status()

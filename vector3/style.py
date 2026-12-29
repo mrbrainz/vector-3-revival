@@ -2,23 +2,25 @@
 
 Widgets say what they are with role(widget, "heading") and so on, and never set
 their own fonts or colours. Roles: heading, subheading, number, strong (labels),
-and main (the button a person most likely wants next).
+reading (a temperature in the top bar), line (small words there) and main (the button a
+person most likely wants next).
 
 Red belongs to Stop and to danger. Use it for nothing else.
 """
 from pathlib import Path
 
 from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QGuiApplication, QIcon, QPainter, QPalette, QPen, QPixmap, QPolygonF
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QVBoxLayout, QWidget
+from PySide6.QtGui import QColor, QFont, QGuiApplication, QIcon, QPainter, QPalette, QPen, QPixmap, QPolygonF
+from PySide6.QtWidgets import QFrame, QPushButton, QStyle, QStyleOptionButton, QStylePainter, QWidget
 
 TICK = (Path(__file__).parent / "assets" / "tick.svg").as_posix()
 TEXT_FONT, TITLE_FONT = "Avenir Next", "DIN Condensed"      # both come with macOS
 INK, CREAM = "#24231f", "#f7f4ea"
+DIM = "#b5b0a3"             # an old reading, on the dark bar
 
 LIGHT = dict(bench="#e7e5e0", pegs="#d5d2ca", panel="#faf9f6", line="#c3beb3", edge="#86806f",
              text=INK, soft="#625e54", accent="#f2b400", hover="#fff3cc", bar="#f2b400", head="#2b2a27",
-             stop_edge="#7a1710")
+             stop_edge="#ffffff")
 DARK = dict(bench="#1d1d1c", pegs="#2b2b29", panel="#2a2a28", line="#4b4944", edge="#8f8a7d",
             text="#f1eee6", soft="#b5b0a3", accent="#ffc526", hover="#423c28", bar="#8a6400", head="#121211",
             stop_edge="#ffffff")
@@ -119,11 +121,20 @@ def sheet(c):
     Banner QPushButton {{ background: white; border-color: white; color: {INK}; }}
     Banner QPushButton:hover {{ background: #efe9da; }}
 
-    Header {{ background: {c['head']}; border-radius: 6px; }}
-    Header QLabel {{ color: {CREAM}; }}
-    Header QLabel[role="name"] {{ font-family: "{TITLE_FONT}"; font-size: 31px; font-weight: bold;
-        padding-top: 6px; }}
-    Header QLabel[role="line"] {{ font-size: 11px; }}
+    TopBar {{ background: {c['head']}; border-radius: 6px; }}
+    TopBar QLabel {{ color: {CREAM}; }}
+    TopBar QLabel:disabled {{ color: {DIM}; }}
+    TopBar QLabel[role="line"] {{ font-size: 11px; }}
+    TopBar QLabel[role="reading"] {{ font-family: "{TITLE_FONT}"; font-size: 32px; font-weight: bold; }}
+    TopBar QLabel[role="practice"] {{ background: {c['accent']}; color: {INK}; font-weight: bold;
+        border-radius: 4px; padding: 4px 9px; }}
+
+    PlaceList {{ background: transparent; }}
+    QPushButton[role="place"], QPushButton[role="place"]:focus {{ padding: 0; }}
+    QPushButton[role="place"]:checked {{ background: {c['accent']}; border-color: {c['accent']}; color: {INK}; }}
+    QPushButton[role="place"]:checked:focus {{ border-color: {c['text']}; }}
+
+    LeaveQuestion {{ background: {c['panel']}; border: 3px solid {c['accent']}; border-radius: 6px; }}
     """
 
 
@@ -142,24 +153,53 @@ class Bench(QWidget):
                 painter.drawEllipse(QPointF(x, y), 2.5, 2.5)
 
 
-class Header(QFrame):
-    """The name of the app. It scrolls away, so it never takes room from Stop."""
+class PlaceButton(QPushButton):
+    """A place in the list: its name, and a small line that says how it stands."""
+    WIDE, HIGH = 106, 40            # fixed, so that nothing jumps when the line changes
 
-    def __init__(self):
-        super().__init__()
-        picture = QLabel()
-        picture.setPixmap(nozzle(44))
-        row = QHBoxLayout(self)
-        row.setContentsMargins(14, 7, 14, 7)
-        row.setSpacing(12)
-        row.addWidget(picture)
-        words = QVBoxLayout()
-        words.setSpacing(0)
-        for text, part in (("VECTOR 3", "name"), ("3D PRINTER WORKBENCH", "line")):
-            line = role(QLabel(text), part)
-            line.setIndent(0)
-            words.addWidget(line)
-        row.addLayout(words, 1)
+    def __init__(self, name):
+        super().__init__(name)
+        role(self, "place")
+        self.status = ""
+        self.setCheckable(True)
+        self.setAutoDefault(False)
+        self.setFixedSize(self.WIDE, self.HIGH)
+
+    def say(self, status):
+        if status != self.status:
+            self.status = status
+            self.setAccessibleDescription(status)
+            self.update()
+
+    def fonts(self):
+        name, line = QFont(self.font()), QFont(self.font())
+        name.setPixelSize(13)
+        name.setWeight(QFont.Weight.DemiBold)
+        line.setPixelSize(11)
+        line.setWeight(QFont.Weight.Normal)
+        return name, line
+
+    def paintEvent(self, event):
+        option = QStyleOptionButton()
+        self.initStyleOption(option)
+        option.text = ""
+        painter = QStylePainter(self)
+        painter.drawControl(QStyle.ControlElement.CE_PushButton, option)
+        c, (name, line) = colours(), self.fonts()
+        area = self.rect().adjusted(11, 4, -4, -4)
+        left = Qt.AlignmentFlag.AlignLeft
+        painter.setPen(QColor(INK if self.isChecked() else c["text"]))
+        painter.setFont(name)
+        painter.drawText(area, left | (Qt.AlignmentFlag.AlignTop if self.status else
+                                       Qt.AlignmentFlag.AlignVCenter), self.text())
+        if self.status:
+            painter.setPen(QColor(INK if self.isChecked() else c["soft"]))
+            painter.setFont(line)
+            painter.drawText(area, left | Qt.AlignmentFlag.AlignBottom, self.status)
+
+
+class TopBar(QFrame):
+    """The bar that is always at the top. It never scrolls away: Stop is in it."""
 
 
 def nozzle(size, sharpness=2, tile=False):

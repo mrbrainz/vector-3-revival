@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (QCheckBox, QGroupBox, QLabel, QPushButton, QScrol
                                QVBoxLayout)
 
 from .. import link as L
-from .. import proof, style
+from .. import places, proof, style
 from ..gate import Refused
 from ..safety import too_warm
 from ..worker import in_plain_words
@@ -115,6 +115,7 @@ def feed_work(run):
 
 class FilamentPanel(QGroupBox):
     _finished = Signal(str, object, object)     # step, Run, Future
+    job_changed = Signal()              # another step: look at `hot` again
     loaded = Signal()                   # plastic came out smoothly, and the heat is off
 
     CHOOSE, PREPARE, HEATING, READY, FEEDING, ASK, COOLING, ENDED = (
@@ -277,6 +278,11 @@ class FilamentPanel(QGroupBox):
                         "at the top of the window says when it is done.")
         self._go(self.ENDED)
 
+    @property
+    def hot(self):
+        """Leaving now would end the job: hideEvent turns the heat off."""
+        return self.step in self.HOT
+
     def hideEvent(self, event):
         super().hideEvent(event)
         if not event.spontaneous():     # really hidden, not just minimised
@@ -351,8 +357,11 @@ class FilamentPanel(QGroupBox):
         self._refresh()
         if step != self.CHOOSE:
             QTimer.singleShot(0, self, self._scroll_into_view)
+        self.job_changed.emit()
 
     def _scroll_into_view(self):
+        if not self.isVisible():
+            return                      # another place is showing: leave it where it is
         area = self.parentWidget()
         while area is not None and not isinstance(area, QScrollArea):
             area = area.parentWidget()
@@ -473,4 +482,4 @@ class FilamentPanel(QGroupBox):
         self.back.setText("Back" if step == self.PREPARE else "OK")
 
 
-PANEL, ORDER = FilamentPanel, 50
+PANEL, ORDER, PLACE = FilamentPanel, 50, places.FILAMENT

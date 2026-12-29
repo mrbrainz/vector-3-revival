@@ -1,23 +1,26 @@
 """From model to print: the whole way in short, and what to do again after a change.
 
 Only words, so it opens at any time: without a printer, or during a print. It is part of
-the window, not a box of its own, so it never covers Stop or a message. It is the last
-area, so opening it moves nothing else.
+the window, not a box of its own, so it never covers Stop or a message.
 """
 from PySide6.QtCore import QProcess, Qt
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import (QGroupBox, QHBoxLayout, QLabel, QPushButton, QVBoxLayout,
                                QWidget)
 
-from .. import bed_height, style
+from .. import bed_height, places, style
 
 TITLE = "From model to print"
 STEPS = (
     ("Before your first print",
-     "Follow First-time setup, near the top of this app. It proves that STOP works on your printer; "
+     "Follow First-time setup. Set up is first in the list until it is done, then it is under Printer. "
+     "It proves that STOP works on your printer; "
      "until then the app will not heat it. Then you tape and level the bed and do the paper test. That "
      "finds the bed height and "
      "puts it in the profile: the settings PrusaSlicer needs for this printer."),
+    ("What STOP does",
+     "STOP turns the heaters and motors off. It can take 15 seconds or more. In an emergency, use the "
+     "printer's own power switch: nothing in this app can replace it."),
     ("1. Get a model",
      "Download or draw one. PrusaSlicer opens STL and 3MF files. Start with something small that "
      "has a flat bottom."),
@@ -32,17 +35,17 @@ STEPS = (
      "Press Slice now, look at the layers, then press Export G-code. This makes the print file. "
      "Its name ends in .gcode."),
     ("5. Check it in this app",
-     "Connect the printer and choose PLA under Material. Under Print a file, choose your file. The "
+     "Connect under Printer. Choose PLA under Filament, Material. Then open Print and choose your file. The "
      "app checks it and shows the bed height it will use. Read any warnings."),
     ("6. Load the filament",
-     "If none is loaded, use Load filament in the Filament area. It takes you through it."),
+     "If none is loaded, use Load filament, under Filament. It takes you through it."),
     ("7. Print, and watch the first layer",
      "Clear the bed, close the hood and press Print. Stay beside the printer. The first lines "
      "should be lightly squashed and stuck down. If they come loose, or the nozzle scrapes, press "
      "STOP. If it digs into the bed, use the printer's power switch."),
     ("8. Let it cool, then take it off",
      "The app turns the heaters off at the end. Keep the power on, and wait until the nozzle is "
-     "under 50 °C and the bed under 30 °C. The app tells you when, under Print a file. Then lift "
+     "under 50 °C and the bed under 30 °C. The app tells you when, under Print. Then lift "
      "the hood and ease the part off. Use a plastic scraper if it sticks."),
 )
 CHANGES = (
@@ -62,7 +65,7 @@ CHANGES = (
 Z_OFFSET = (
     "Do not use Z offset in PrusaSlicer",
     "It can move the nozzle too low before the first line. Use the buttons Nozzle {step:g} mm higher "
-    "and Nozzle {step:g} mm lower in the Paper test area instead, after the print, with the "
+    "and Nozzle {step:g} mm lower under Bed, Paper test instead, after the print, with the "
     "heaters off.")
 MISSING = "The profile is not there yet. Do the paper test first."
 
@@ -148,4 +151,4 @@ class GuidePanel(QGroupBox):
         self.copy.setText("Copied")
 
 
-PANEL, ORDER = GuidePanel, 70
+PANEL, ORDER, PLACE = GuidePanel, 70, places.HELP

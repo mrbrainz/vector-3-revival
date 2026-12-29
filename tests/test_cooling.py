@@ -1,10 +1,11 @@
 """When the part can come off: the rules, then the window with the pretend printer."""
 import pytest
-from app_helpers import printer, run_until
+from app_helpers import go, printer, run_until
 from test_printing_panel import at, begin, choose, ended, ready  # noqa: F401  (a fixture)
 
 from vector3 import cooling as C
 from vector3 import link as L
+from vector3 import places
 from vector3 import printjob as P
 from vector3.fake_printer import FakePort
 from vector3.worker import Reading
@@ -127,6 +128,8 @@ def cool_down(window, bed=24, nozzle=24):
 
 
 def says(window, words):
+    if window.place != places.PRINT:
+        go(window, places.PRINT)
     run_until(lambda: words in window.printing.cool.text() and window.printing.cool.isVisibleTo(window))
 
 

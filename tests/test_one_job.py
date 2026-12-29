@@ -4,11 +4,12 @@ import time
 from types import SimpleNamespace
 
 import pytest
-from app_helpers import asked, heat, printer, run_until
+from app_helpers import asked, go, heat, printer, run_until
 from test_bed_height import files  # noqa: F401  (temporary copies of everything saved)
 from test_printjob import BODY, END, START
 
 from vector3 import link as L
+from vector3 import places
 from vector3.gate import Refused
 from vector3.panels import filament as F
 
@@ -40,6 +41,7 @@ def in_the_middle(connected, state):
 
 def connect_again(window):
     panel = window.connection
+    go(window, places.PRINTER)
     run_until(lambda: panel.button.isVisible() and panel.button.isEnabled(), limit=20)
     panel.button.click()
     run_until(lambda: panel.heading.text() in ("Connected", "Could not connect"), limit=20)

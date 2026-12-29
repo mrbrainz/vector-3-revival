@@ -1,24 +1,38 @@
-"""Live nozzle and bed temperatures."""
+"""Live nozzle and bed temperatures, for the bar at the top of the window."""
 import time
 
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtWidgets import QGroupBox, QHBoxLayout, QLabel, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
 from .. import link as L
 from .. import style
 
 OLD_AFTER = 4.0     # seconds without a new reading before saying so
+LOWEST_REAL = 5     # the printer says 0 when a temperature sensor is unplugged
+
+
+def unread(reading):
+    """The sensor that the printer cannot read, "nozzle" or "bed", or "" if there is none."""
+    for name in ("nozzle", "bed"):
+        degrees = getattr(reading, name, None)
+        if degrees is not None and degrees < LOWEST_REAL:
+            return name
+    return ""
 
 
 class Temperature(QWidget):
     def __init__(self, name):
         super().__init__()
-        self.value = style.role(QLabel(), "number")
-        self.target = QLabel()
-        self.age = QLabel()
+        self.setMinimumWidth(150)       # so that nothing jumps when the words change
+        self.value = style.role(QLabel(), "reading")
+        self.target = style.role(QLabel(), "line")
+        self.age = style.role(QLabel(), "line")
         layout = QVBoxLayout(self)
-        for label in (QLabel(name), self.value, self.target, self.age):
-            label.setAlignment(Qt.AlignmentFlag.AlignHCenter)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+        for label in (style.role(QLabel(name), "strong"), self.value, self.target, self.age):
+            label.setAlignment(Qt.AlignmentFlag.AlignLeft)
+            label.setIndent(0)
             layout.addWidget(label)
         self.clear()
 
@@ -31,8 +45,8 @@ class Temperature(QWidget):
     def show_reading(self, degrees, target):
         if degrees is not None:
             self._read_at = time.monotonic()
-            # 0 means the sensor is not being read: the Printer area explains it.
-            self.value.setText(f"{degrees} °C" if degrees >= 5 else "No reading")
+            # The Printer panel explains a sensor that is not being read.
+            self.value.setText(f"{degrees} °C" if degrees >= LOWEST_REAL else "No reading")
         self.target.setText(f"Heating to {target:g} °C" if target > 0 else "Heater off")
         self.show_age()
 
@@ -45,12 +59,13 @@ class Temperature(QWidget):
         self.age.setText(f"Last reading {age:.0f} seconds ago" if old else "Live")
 
 
-class TemperaturesPanel(QGroupBox):
+class Temperatures(QWidget):
     def __init__(self, worker):
-        super().__init__("Temperatures")
+        super().__init__()
         self.nozzle = Temperature("Nozzle")
         self.bed = Temperature("Bed")
         layout = QHBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self.nozzle)
         layout.addWidget(self.bed)
         worker.reading.connect(self._show)
@@ -71,6 +86,3 @@ class TemperaturesPanel(QGroupBox):
     def _tick(self):
         self.nozzle.show_age()
         self.bed.show_age()
-
-
-PANEL, ORDER = TemperaturesPanel, 10

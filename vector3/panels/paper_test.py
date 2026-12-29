@@ -4,7 +4,7 @@ from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QGridLayout, QGroupBox, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
-from .. import bed_height, ports, style
+from .. import bed_height, places, ports, style
 from .. import link as L
 from ..levelling import CORNERS, Levelling
 from ..paper_test import (DRAGS, LOOSE, POINTS, STUCK, UNEVEN, GiveUp, PaperTest, nudge, save)
@@ -622,4 +622,4 @@ class PaperTestPanel(QGroupBox):
                 f"changes the slicer profile. {OLD_FILES}")
 
 
-PANEL, ORDER = PaperTestPanel, 40
+PANEL, ORDER, PLACE = PaperTestPanel, 40, places.BED

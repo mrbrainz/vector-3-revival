@@ -8,10 +8,11 @@ import time
 from pathlib import Path
 
 import pytest
-from app_helpers import asked, heat, printer, run_until, slow_heat
+from app_helpers import asked, go, heat, printer, run_until, slow_heat
 from PySide6.QtCore import QTimer
 
 from vector3 import link as L
+from vector3 import places
 from vector3.app import only_copy
 from vector3.fake_printer import FakePort
 
@@ -190,6 +191,7 @@ def test_stop_is_shown_until_carry_on(connected):
 
 
 def test_lost_cable_while_hot_warns_until_heat_is_off(connected):
+    go(connected, places.PRINTER)
     heat(connected, "M104 S190")
     connected.connection.port.unplug()
     run_until(connected.danger.isVisible)
@@ -203,6 +205,7 @@ def test_lost_cable_while_hot_warns_until_heat_is_off(connected):
 
 
 def test_reconnects_after_losing_a_cold_printer(connected):
+    go(connected, places.PRINTER)
     connected.connection.port.unplug()
     run_until(connected.connection.button.isVisible)
     connected.connection.button.click()                 # still unplugged
@@ -295,7 +298,8 @@ app.MainWindow = make_window
 def begin():
     w, panel = made[0], made[0].printing
     w.connection.button.click()
-    run_until(lambda: w.connection.heading.text() == "Connected", 20)
+    run_until(lambda: w.connection.heading.text() == "Connected"
+              and w.material.buttons["PLA"].isEnabled(), 20)
     w.material.buttons["PLA"].click()
     run_until(lambda: w.worker.link.gate.material)
     printer(w).bed.temp, printer(w).nozzle.temp = 47, 55

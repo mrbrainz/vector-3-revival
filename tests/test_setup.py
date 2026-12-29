@@ -3,14 +3,14 @@ import os
 import time
 
 import pytest
-from app_helpers import at_real_speed, printer, prove, run_until
+from app_helpers import at_real_speed, go, printer, prove, run_until, where
 from PySide6.QtWidgets import QApplication
 from test_bed_height import PRINTER
 from test_connection import choose, look, plugged_in  # noqa: F401
 from test_own_settings import SECOND
 from test_paper_test import Person
 
-from vector3 import bed_height, ports, proof
+from vector3 import bed_height, places, ports, proof
 from vector3 import link as L
 from vector3 import stop_test as T
 from vector3.panels import setup as S
@@ -23,9 +23,10 @@ def picture(window, name, top=None):
     if not PICTURES:
         return
     window.resize(700, 900)
+    window.show_panel(top or window.setup)
     for _ in range(5):
         QApplication.processEvents()
-    window._scroll.verticalScrollBar().setValue((top or window.setup).y() - 4)
+    window._scroll.verticalScrollBar().setValue(0)
     for _ in range(5):
         QApplication.processEvents()
     window.grab().save(os.path.join(PICTURES, f"{name}.png"))
@@ -386,5 +387,5 @@ def test_nothing_is_cut_off_and_stop_is_outside(fast):
         fast.setup.test = None
         assert fast.setup._body(page, False) if page not in S.PAGES else S.PAGES[page]
     assert fast.minimumSizeHint().width() <= 700
-    assert not fast.stop.geometry().intersects(fast._scroll.geometry())
+    assert not where(fast, fast.stop).intersects(where(fast, fast._scroll))
     assert T.MINUTES in S.INTRO

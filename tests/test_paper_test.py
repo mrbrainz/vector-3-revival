@@ -4,10 +4,10 @@ import threading
 import time
 
 import pytest
-from app_helpers import heat, meddle, printer, run_until
+from app_helpers import go, heat, meddle, printer, run_until
 from test_bed_height import files  # noqa: F401  (temporary copies of everything saved)
 
-from vector3 import bed_height, fake_printer, moves, paper_test
+from vector3 import bed_height, fake_printer, moves, paper_test, places
 from vector3 import link as L
 from vector3.gate import Limits
 from vector3.paper_test import (BIGGEST_STEP, DRAGS, LOOSE, MOST_SHEETS, PENCIL, POINTS, STUCK, GiveUp,
@@ -76,6 +76,7 @@ class Person:
     def __init__(self, window, tilt=TILT):
         self.window, self.panel, self.tilt = window, window.paper_test, tilt
         self.lowest, self.answers = [99.0] * len(POINTS), 0
+        go(window, places.BED)
 
     def settle(self):
         worker = self.window.worker
