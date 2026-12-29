@@ -25,6 +25,14 @@ def go(window, place):
     assert window.place == place
 
 
+def choose_pla(window):
+    """Press PLA once it can be pressed. The app can say "Connected" a moment before it has
+    finished connecting. PLA is still grey then, and a press on it is lost."""
+    button = window.material.buttons["PLA"]
+    run_until(button.isEnabled)
+    button.click()
+
+
 def where(window, widget):
     """Its rectangle in the window's own middle part, whatever it is inside."""
     middle = window.centralWidget()

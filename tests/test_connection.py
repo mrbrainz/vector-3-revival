@@ -4,7 +4,7 @@ import time
 from types import SimpleNamespace
 
 import pytest
-from app_helpers import asked, go, heat, printer, run_until, slow_heat
+from app_helpers import asked, choose_pla, go, heat, printer, run_until, slow_heat
 
 from vector3 import link as L
 from vector3 import places, ports
@@ -272,7 +272,7 @@ def test_an_unknown_device_is_refused(window, plugged_in):
     panel.real_button.click()
     run_until(lambda: heading(window) == "The app does not know this printer")
     assert 'calls itself "Marlin 2.1"' in detail(window)
-    window.material.buttons["PLA"].click()
+    choose_pla(window)
     for command in ("M104 S190", "M140 S50", "G28"):
         done = window.worker.ask(command)
         run_until(done.done)

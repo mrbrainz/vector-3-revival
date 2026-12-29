@@ -7,7 +7,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import no_real_ports
 import pytest
-from app_helpers import printer, run_until
+from app_helpers import choose_pla, printer, run_until
 
 from vector3 import bed_height
 
@@ -75,6 +75,6 @@ def connected(window):
     window.connection.button.click()
     run_until(lambda: window.worker.link.state == L.READY
               and window.temperatures.bed.value.text() == "21 °C")
-    window.material.buttons["PLA"].click()
+    choose_pla(window)
     run_until(lambda: window.worker.link.gate.material and not window.connection._doing)
     return window

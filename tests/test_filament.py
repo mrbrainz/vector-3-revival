@@ -3,7 +3,7 @@ import threading
 import time
 
 import pytest
-from app_helpers import asked, go, heat, meddle, printer, run_until
+from app_helpers import asked, choose_pla, go, heat, meddle, printer, run_until
 
 from vector3 import places
 from vector3.gate import Refused
@@ -115,7 +115,7 @@ def test_cannot_start_until_everything_is_ready(window):
     window.connection.button.click()
     run_until(lambda: "Choose PLA" in panel.words.text())
     assert not panel.load.isEnabled() and not panel.unload.isEnabled()
-    window.material.buttons["PLA"].click()
+    choose_pla(window)
     run_until(panel.load.isEnabled)
     heat(window, "M140 S50")                            # somebody else's heat
     run_until(lambda: "already on" in panel.words.text())

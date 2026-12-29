@@ -4,7 +4,7 @@ import re
 from pathlib import Path
 
 import pytest
-from app_helpers import go, heat, printer, prove, run_until, where
+from app_helpers import choose_pla, go, heat, printer, prove, run_until, where
 from PySide6.QtCore import QPoint
 from PySide6.QtGui import QFontMetrics
 from PySide6.QtWidgets import QApplication
@@ -135,7 +135,7 @@ def test_each_place_says_how_it_stands(window):
     says(window, places.PRINTER, "Connected")
     says(window, places.SET_UP, "Step 3 of 7")
     assert window.places.buttons[places.PRINT].status == "Not ready"        # no plastic chosen
-    window.material.buttons["PLA"].click()
+    choose_pla(window)
     says(window, places.FILAMENT, "PLA")
     says(window, places.PRINT, "Ready")
     window.stop.click()

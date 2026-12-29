@@ -3,7 +3,7 @@ import os
 import time
 
 import pytest
-from app_helpers import at_real_speed, go, printer, prove, run_until, where
+from app_helpers import at_real_speed, choose_pla, go, printer, prove, run_until, where
 from PySide6.QtWidgets import QApplication
 from test_bed_height import PRINTER
 from test_connection import choose, look, plugged_in  # noqa: F401
@@ -186,7 +186,7 @@ def test_from_nothing_to_ready_on_the_pretend_printer(fast):
     panel.other.click()
     assert panel.step() == S.FILAMENT
 
-    window.material.buttons["PLA"].click()
+    choose_pla(window)
     settled(window)
     load = window.filament
     load.load.click()
@@ -222,7 +222,7 @@ def test_a_real_printer_is_locked_until_it_has_passed(fast, plugged_in):  # noqa
     window.connection.real_button.click()
     run_until(lambda: window.worker.link.state == L.READY and panel._reading and panel._reading[1])
     key = bed_height.printer_key()
-    window.material.buttons["PLA"].click()
+    choose_pla(window)
     settled(window)
     assert "Practice" not in panel.about.text()
     assert not window.filament.load.isEnabled() and "Stop test first" in window.filament.words.text()

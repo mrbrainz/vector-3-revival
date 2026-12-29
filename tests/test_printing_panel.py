@@ -2,7 +2,7 @@
 import time
 
 import pytest
-from app_helpers import printer, run_until
+from app_helpers import choose_pla, printer, run_until
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
 from test_printjob import BODY, CUBE, END, START
@@ -58,7 +58,7 @@ def test_says_what_is_missing_first(window):
     assert not panel.print.isEnabled() and not panel.print.isVisibleTo(panel)
     panel.load(str(CUBE))
     assert "material first" in panel.why_not.text()
-    window.material.buttons["PLA"].click()      # the check follows the material by itself
+    choose_pla(window)      # the check follows the material by itself
     run_until(lambda: panel._job is not None)
     assert "Line 25" in panel.details.text() and "37 min" in panel.facts.text()
     assert "Connect" in panel.why_not.text() and not panel.print.isEnabled()

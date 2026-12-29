@@ -146,7 +146,9 @@ def test_dropped_work_does_not_leave_the_window_wrong(window, monkeypatch):
     blocked = window.worker.submit(lambda _: release.wait(5))
     monkeypatch.setattr(window.worker, "_close", lambda: None)
     window.connection.button.click()
-    window.material.buttons["PLA"].click()
+    pla = window.material.buttons["PLA"]
+    assert pla.isEnabled()              # the window has not heard yet that the app is busy
+    pla.click()
     window._patience.setInterval(50)
     window.close()
     run_until(lambda: asked(window))
@@ -154,7 +156,7 @@ def test_dropped_work_does_not_leave_the_window_wrong(window, monkeypatch):
     release.set()
     run_until(blocked.done)
     run_until(window.connection.button.isEnabled)
-    assert not window.material.buttons["PLA"].isChecked()
+    assert not pla.isChecked()
 
 
 def test_closing_during_m109_ends_with_heat_off(connected):
