@@ -22,7 +22,6 @@ from . import chosen, past_prints, ports, printjob
 
 PRACTICE = "Pretend printer"
 UNKNOWN_PRINTER = "Not known"
-BY_YOU = "Stopped by you"    # how the reason begins, when somebody pressed STOP
 CLOSING = "Closing."        # why, when safety.py stops because the app is closing
 BETWEEN = " / "             # two notes that both had to be kept
 AT_THE_END = 2.0            # seconds at most that closing the app waits for the disk
@@ -196,11 +195,9 @@ class Record:
         try:
             ending = print_run.run()
             kind = ending.kind
-            if kind == printjob.FAILED and self._first_stop:
-                if self._first_stop == (CLOSING, True):
-                    kind = past_prints.CLOSED
-                elif self._first_stop[0].startswith(BY_YOU):    # and closed at the same moment
-                    kind = printjob.STOPPED
+            # Whether it was a fault or somebody's STOP, printjob.py knows best.
+            if kind == printjob.FAILED and self._first_stop == (CLOSING, True):
+                kind = past_prints.CLOSED
             return ending
         finally:
             if self._start is not None:         # not refused before it began

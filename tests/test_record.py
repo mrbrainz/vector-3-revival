@@ -103,7 +103,7 @@ def test_a_print_that_did_not_finish(recorder, boss, port, tmp_path, how, kind):
     ([(record.CLOSING, True)], "closed"), ([(record.CLOSING, False)], P.FAILED),
     ([("The nozzle is too hot.", True), (record.CLOSING, True)], P.FAILED),
     ([(record.CLOSING, True), ("Something else.", True)], "closed"), ([], P.FAILED),
-    ([("Stopped by you.", False), (record.CLOSING, True)], P.STOPPED),
+    ([("Stopped by you.", False), ("The nozzle is too hot.", False)], P.FAILED),
     ([("The nozzle is too hot.", False), ("Stopped by you.", False)], P.FAILED)])
 def test_the_first_stop_says_why_the_print_ended(recorder, tmp_path, stops, kept):
     made, went = record.Record(recorder, job_from(tmp_path), "/dev/ttys999"), []
