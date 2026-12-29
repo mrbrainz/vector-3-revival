@@ -46,6 +46,7 @@ class Picture(QWidget):
     def __init__(self):
         super().__init__()
         self.kind = HOOD_UP
+        self.sheets = 1                     # as many as there are drawn
         self.setFixedSize(150, 136)
 
     def paintEvent(self, _):
@@ -75,8 +76,8 @@ class Picture(QWidget):
     def _gap(self, painter, c):
         """The nozzle, the bed, and what goes between them."""
         pencil = self.kind == PENCIL
-        bed = 92 if pencil else 86
-        _nozzle(painter, 70, bed - (24 if pencil else 10), c, 38, 44)
+        bed, sheets = 92 if pencil else 86, self.sheets if self.kind == SHEETS else 1
+        _nozzle(painter, 70, bed - (24 if pencil else 4 + 6 * sheets), c, 38, 44)
         _bed(painter, QRectF(12, bed, 116, 14), c)
         if self.kind == KNOB:
             painter.drawRect(QRectF(37, bed + 14, 6, 9))
@@ -93,10 +94,9 @@ class Picture(QWidget):
             painter.setBrush(QColor(c["text"]))
             painter.drawEllipse(QPointF(70, bed - 10.5), 2.5, 2.5)
             return
-        sheets = 2 if self.kind == SHEETS else 1
-        for sheet in range(sheets):
-            painter.setPen(_pen(c["accent"], 3.5))
-            y = bed - 5 - 5 * sheet if sheets > 1 else bed - 5.5
+        painter.setPen(_pen(c["accent"], 3))
+        for sheet in range(sheets):         # apart, and each a little shorter, so they can be counted
+            y = bed - 5 - 6 * sheet
             painter.drawLine(QPointF(4 + 8 * sheet, y), QPointF(104, y))
         if self.kind != KNOB:
             painter.setPen(_pen(c["accent"], 3))
@@ -132,7 +132,7 @@ class BedMap(QWidget):
     """The bed from above, with the points to measure or the corners to choose from."""
     chosen = Signal(int)
     LEFT, BOTTOM = 7.5, 110.5
-    SMALL = 0.6                     # beside a question, which needs the room itself
+    SMALL = 0.72                    # beside a question, which needs the room itself
 
     def __init__(self):
         super().__init__()
@@ -185,7 +185,7 @@ class BedMap(QWidget):
         painter.drawRoundedRect(QRectF(self.LEFT, 0.5, 135, 110), 4, 4)
         for number in range(self.corners or len(POINTS)):
             here, spot = number == self.point, self._spot(number)
-            size = 12 if self.corners else 11 if here else 6
+            size = 12 if self.corners else 9 if here else 5
             done = number in self.done
             painter.setPen(QColor(c["text"]))
             painter.setBrush(QColor(c["accent"]) if here or done else QColor(c["panel"]) if self.corners

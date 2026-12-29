@@ -205,7 +205,7 @@ def test_a_new_sheet_is_impossible_to_miss(person):
     person.reads_on = True
     person.settle()
     assert panel.buttons["loose"][1].isVisible()
-    assert panel.buttons["loose"][1].text() == "1   Loose\nwith 2 sheets"
+    assert panel.heading.text() == "How did the 2 sheets feel?" and panel.buttons["loose"][1].text() == "1   Loose"
     assert panel.last.text() == "All the sheets out and hood fully closed? Then answer."
     while panel._run.point == 0:                    # the next point starts with one again
         person.step()

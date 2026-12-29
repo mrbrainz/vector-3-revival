@@ -644,7 +644,7 @@ class PaperTestPanel(QGroupBox):
         for label in (self.where, self.text, self.status, self.last):
             label.setVisible(bool(label.text()))
         if picture:
-            self.picture.kind = picture
+            self.picture.kind, self.picture.sheets = picture, sheets
             self.picture.update()
         self.picture.setVisible(bool(picture))
         self.map.setVisible(asking and not picture)
@@ -661,9 +661,7 @@ class PaperTestPanel(QGroupBox):
             button.setEnabled(ready and (not asking or at_answers))
         for on_page in QUESTIONS:
             for number, (words, name) in enumerate(BUTTONS[on_page], 1):
-                if on_page == "paper" and sheets > 1:       # so a new sheet cannot be missed
-                    words = f"{words}\nwith {sheets} sheets"
-                elif on_page == "corner" and levelling and number - 1 in run.done:
+                if on_page == "corner" and levelling and number - 1 in run.done:
                     words = f"{words}  ✓"
                 self.buttons[name][1].setText(f"{number}   {words}")
         if at_answers:
@@ -765,8 +763,7 @@ class PaperTestPanel(QGroupBox):
             what, it = ("paper", "it") if sheets == 1 else (f"{sheets} sheets together", "them")
             do = Step(PAPER if sheets == 1 else SHEETS, f"Slide the {what} under the nozzle",
                       f"Move {it} about. Remember how it feels.",
-                      "Slide the paper under the nozzle and move it about." if sheets == 1 else
-                      f"Move the {sheets} sheets about under the nozzle.")
+                      f"Slide the {what} under the nozzle and move {it} about.")
             what = "paper" if sheets == 1 else "sheets"
         before, out = self._first_words(), "Take all the sheets out" if what == "sheets" else f"Take the {what} out"
         return [Step(HOOD_UP, "Lift the hood", "\n\n".join(filter(None, (before, still))), "Lift the hood."),
@@ -810,7 +807,8 @@ class PaperTestPanel(QGroupBox):
         return "Did the pencil fit?", self._first_words()
 
     def _paper_text(self):
-        return "How did the paper feel?", self._first_words()
+        sheets = self._run.sheets               # in the heading, so a new sheet cannot be missed
+        return f"How did the {'paper' if sheets == 1 else f'{sheets} sheets'} feel?", self._first_words()
 
     def _near_text(self):
         return "How did the paper feel?", ""

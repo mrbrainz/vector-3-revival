@@ -2,18 +2,18 @@
 import pytest
 from app_helpers import go, printer, run_until
 from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
-from PySide6.QtGui import QKeyEvent
+from PySide6.QtGui import QColor, QKeyEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QAbstractButton, QApplication, QLineEdit
 from test_bed_height import files  # noqa: F401  (temporary copies of everything saved)
 from test_levelling import Leveller
 from test_paper_test import connected_person, nothing_saved, safe  # noqa: F401
 
-from vector3 import bed_height, places
+from vector3 import bed_height, places, style
 from vector3 import link as L
-from vector3.panels.bed_pictures import HOOD_DOWN, HOOD_UP, PAPER, PENCIL
+from vector3.panels.bed_pictures import HOOD_DOWN, HOOD_UP, PAPER, PENCIL, SHEETS
 from vector3.panels.paper_test import QUESTIONS, SETTLE_SECONDS
-from vector3.paper_test import POINTS
+from vector3.paper_test import MOST_SHEETS, POINTS
 
 KEYS = {1: Qt.Key.Key_1, 2: Qt.Key.Key_2, 3: Qt.Key.Key_3}
 
@@ -180,6 +180,42 @@ def test_all_the_sheets_come_out(person):
         panel.next.click()
         cards.append(panel.heading.text())
     assert "Take all the sheets out. Close the hood fully." in cards
+
+
+def sheets_drawn(picture):
+    """The lines of paper to the left of the nozzle, counted in the drawing itself."""
+    image, paper = picture.grab().toImage(), QColor(style.colours()["accent"])
+    ratio = image.devicePixelRatio()
+
+    def is_paper(y):
+        at = image.pixelColor(round(44 * ratio), y)
+        return all(abs(a - b) < 60 for a, b in zip(at.getRgb()[:3], paper.getRgb()[:3], strict=True))
+    rows = [is_paper(y) for y in range(round(86 * ratio))]
+    return sum(now and not before for before, now in zip([False, *rows], rows, strict=False))
+
+
+@pytest.mark.parametrize("dark", [False, True])
+def test_the_picture_has_as_many_sheets_as_the_words(person, monkeypatch, dark):
+    """Moe, 29 December: it had two for every number, so one sheet was forgotten."""
+    monkeypatch.setattr(style, "is_dark", lambda: dark)
+    panel = person.panel
+    to_paper(person)
+    panel.each.click()
+    for sheets in range(1, MOST_SHEETS + 1):
+        seen = 0
+        while panel.next.isVisible():
+            if panel.picture.kind in (PAPER, SHEETS):
+                words = panel.heading.text()
+                assert ("the paper" if sheets == 1 else f"{sheets} sheets") in words
+                assert sheets_drawn(panel.picture) == sheets, words
+                seen += 1
+            panel.next.click()
+        assert seen == (1 if sheets == 1 else 2)        # "Add a sheet" and "Slide the 2 sheets"
+        assert panel._run.sheets == sheets
+        if sheets < MOST_SHEETS:
+            while panel._run.sheets == sheets:          # the bed may come up a little first
+                read_on(person)
+                person.press("loose")
 
 
 def test_the_way_out_is_small_and_at_the_right_on_every_card(person):
@@ -461,7 +497,7 @@ def test_the_smallest_window_shows_each_card(person):
 
 
 def test_the_smallest_window_shows_the_whole_answers(person):
-    """With one sheet and with two, which take a second line."""
+    """With one sheet and with two."""
     window, panel = person.window, person.panel
     window.resize(window.minimumSizeHint())
     person.reads_on, person.tilt = True, (.1, .35, 0, 0)
