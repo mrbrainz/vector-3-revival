@@ -85,30 +85,10 @@ window.BACKLOG = {
   "B48",
   "B49",
   "B50",
-  "B55"
+  "B55",
+  "B63"
  ],
  "activities": [
-  {
-   "id": "B63",
-   "order": 101,
-   "phase": "A9",
-   "size": "M",
-   "status": "In progress",
-   "depends": [],
-   "read": [
-    "vector3/window.py",
-    "vector3/style.py",
-    "vector3/panels/__init__.py",
-    "vector3/panels/temperatures.py",
-    "vector3/panels/filament.py",
-    "vector3/panels/setup.py",
-    "../vector-3/ux/plan.md"
-   ],
-   "title": "New frame: a list of places, with STOP on top",
-   "description": "Replace the one long page with a list of places down the side (Print, Filament, Bed, Help, Printer) and one page at a time. Set up comes first in the list until it is done, then moves inside Printer. A fixed top bar holds STOP, both temperatures and the power switch line. Today's panels move in as they are, and danger, stopped and notice strips show above every page. A place is listed only once it has something in it. Each place shows one short line on how it stands, using only what the app knows. If the list does not fit at the side in a window as narrow as today's smallest, it becomes a row along the top.",
-   "done_when": "Every feature can still be reached. STOP, both temperatures, the message strips and, with the pretend printer, a PRACTICE label show on every page, down to the smallest window. Leaving a hot filament job asks first, and leaving turns the heat off. No text says STOP is at the bottom. The Stop test passes on the pretend printer. No place ever says Ready while something stops a print.",
-   "note": "Step 1 of the design plan. Watch for: hiding the Filament panel turns its heat off (hideEvent), so changing page would end the job; the Stop test and the cancel message say STOP is at the bottom; the pretend printer note is only in the Connection panel."
-  },
   {
    "id": "B46",
    "order": 102,
@@ -128,50 +108,29 @@ window.BACKLOG = {
    "note": "Groucho is building this in the Groucho copy, and joins it into the team copy after B63 has passed (Larry decided to bring it in, as the owner asked, 2026-12-29). Join the late nozzle start from the public copy by hand: only the B46 parts of early_raise.py, printjob.py and tests/test_start_and_end.py, keeping newer code such as the bed-forward move and the 0-140 bed. The public copy stays as it is. Moe also tests: a bed that warms slowly, so the printer homes again; Stop and Cancel while the nozzle waits; a bed that never gets warm enough ends with the heat off; the page says it is warming the bed. Then Blocked until the owner has seen the exact commands in the new order and done one real print with a whole prime line."
   },
   {
-   "id": "B64",
+   "id": "B72",
    "order": 103,
-   "phase": "A9",
-   "size": "M",
-   "status": "Backlog",
-   "depends": [
-    "B63"
-   ],
+   "phase": "A5",
+   "size": "S",
+   "status": "In progress",
+   "depends": [],
    "read": [
-    "vector3/panels/printing.py",
-    "vector3/window.py",
+    "vector3/chosen.py",
+    "vector3/bed_height.py",
+    "tests/test_own_settings.py",
     "../vector-3/ux/plan.md"
    ],
-   "title": "Print page: check, print and cool down, one page at a time",
-   "description": "Split the Print panel into Ready, Checking a file, Printing, Cooling down and Finished. The time left is the biggest thing while printing. During a print the other places can be read but not used: one sentence says why, and a strip leads back to the print. The printing code (printjob.py) stays as it is. A print file can be chosen or dragged onto the page. The time left also shows in the list.",
-   "done_when": "On the pretend printer, a print goes from choosing a file to \"The part can come off now\", and finished, cancelled, stopped and failed prints each end on the right page. Every reason why Print cannot be pressed still shows. Refusals and warnings are never hidden under \"All the details\". A dragged file gets the same check as a chosen one, and a drop during a print changes nothing.",
-   "note": "Step 2 of the design plan. \"How did it turn out?\" comes with B52, which keeps the answer."
-  },
-  {
-   "id": "B65",
-   "order": 104,
-   "phase": "A9",
-   "size": "M",
-   "status": "Backlog",
-   "depends": [
-    "B64"
-   ],
-   "read": [
-    "vector3/filecheck.py",
-    "vector3/printjob.py",
-    "vector3/panels/printing.py",
-    "../vector-3/ux/plan.md"
-   ],
-   "title": "Show a preview of the part on the bed",
-   "description": "Draw the part from the print file's own lines, at its real size and place on the bed, from one fixed angle. The part is yellow; brim, supports and other extra lines are grey. While printing, the picture fills in and the rest is faint; this is an estimate, from the lines sent. Draw it on its own thread, and drop fine detail for very big files. No turning, zooming or layer slider.",
-   "done_when": "The cube and the Game Gear door match PrusaSlicer's view in shape, size and place, and a file without line types still draws. A slow or failed preview never blocks or changes the file check or the print, and Stop on the pretend printer is as quick while a very big file is drawn. The owner has then done a whole practice print, and what they found is dealt with or has a ticket.",
-   "note": "Step 3 of the design plan. A trial on 2026-12-29 drew the cube and door in under 0.2 s, and 520,000 lines in 5 s. Do not build at the same time as B56 or B57: all change filecheck.py."
+   "title": "Past prints, storage half: keep the list of prints safely",
+   "description": "The part of B52 behind the pages: a new module that keeps one entry for each print in the settings folder on this Mac: file, printer, start, time taken, bed height used, temperatures, how it ended, how it turned out (Good, Not right or no answer) and a note. It can add, list, answer, note and delete. It takes plain values, so no other file needs to change yet: printjob.py, filecheck.py and panels/ are left alone. It also keeps the filament used, as an estimate or \"not known\". An entry can be opened when a print starts and closed when it ends; if nothing closes it, its ending reads \"not known\", never \"finished\".",
+   "done_when": "Entries, answers and notes survive a restart, and an entry can be deleted. A damaged, missing, full-disk or read-only history never raises into the caller or loses the readable entries, and a damaged file is put aside, not overwritten. Adding the same print twice keeps one entry. Tests use a temporary settings folder only. A print that was started but never closed is still listed after a restart, with its ending not known.",
+   "note": "Zeppo, in the Zeppo copy. B52 keeps the page, and the link that records each print. Larry judges B52 and B72 together."
   },
   {
    "id": "B56",
-   "order": 105,
+   "order": 104,
    "phase": "A5",
    "size": "S",
-   "status": "Backlog",
+   "status": "In progress",
    "depends": [],
    "read": [
     "vector3/filecheck.py",
@@ -179,13 +138,122 @@ window.BACKLOG = {
     "docs/guide.md"
    ],
    "title": "Warn when a print needs supports and has none",
-   "description": "PrusaSlicer's \"For support enforcers only\" setting makes no supports unless the person has painted some on, but looks as if supports are on. Warn before printing if the file says supports are on and holds none. Also warn if walls start in mid-air: compare each layer with the one below. Say what to choose in PrusaSlicer. A warning only, as small overhangs print well.",
-   "done_when": "The Game Gear door file sliced without supports gives a warning that says what to change, the same door with supports does not, and the cube and Benchy files give no false warning.",
-   "note": "A two-hour print was spoiled this way on 2026-12-17: the clips and curved edge were printed in mid-air."
+   "description": "PrusaSlicer's \"For support enforcers only\" setting makes no supports unless the person has painted some on, but looks as if supports are on. Warn before printing if supports are set to \"For support enforcers only\" and the file holds none. Also warn if walls start in mid-air: compare each layer with the one below. Say what to choose in PrusaSlicer. A warning only, as small overhangs print well.",
+   "done_when": "The Game Gear door file sliced without supports gives a warning that says what to change, the same door with supports does not, and the cube and Benchy files give no false warning. No warning tells the person to choose a setting they already have.",
+   "note": "A two-hour print was spoiled this way on 2026-12-17: the clips and curved edge were printed in mid-air. Groucho builds it in the Groucho copy, on top of B46."
+  },
+  {
+   "id": "B76",
+   "order": 105,
+   "phase": "A2",
+   "size": "XS",
+   "status": "Ready",
+   "depends": [],
+   "read": [
+    "vector3/fake_printer.py",
+    "../vector-3/team/reports/B63.md"
+   ],
+   "title": "Pretend printer: try again when the Mac cannot make a port",
+   "description": "Tests now and then time out because the Mac sometimes fails to make a pretend port when many are made at once (OSError 34 from os.ttyname, or \"out of pty devices\"). Let plug_in() in fake_printer.py try again a few times, then fail with a clear message. The pretend printer only: nothing that talks to a real printer changes.",
+   "done_when": "A test that makes the first tries fail shows that plug_in() tries again and then works, and that it gives a clear error if every try fails. No port is left open after a failed try. Three full runs have no test that times out for this reason.",
+   "note": "Found by Moe on 2026-12-29 while testing B63. Zeppo."
+  },
+  {
+   "id": "B64",
+   "order": 106,
+   "phase": "A9",
+   "size": "M",
+   "status": "In progress",
+   "depends": [
+    "B63"
+   ],
+   "read": [
+    "vector3/panels/printing.py",
+    "vector3/window.py",
+    "../vector-3/team/reports/changed-file.md",
+    "../vector-3/ux/plan.md"
+   ],
+   "title": "Print page: check, print and cool down, one page at a time",
+   "description": "Split the Print panel into Ready, Checking a file, Printing, Cooling down and Finished. The time left is the biggest thing while printing. During a print the other places can be read but not used: one sentence says why, and a strip leads back to the print. The printing code (printjob.py) stays as it is. A print file can be chosen or dragged onto the page. The time left also shows in the list. Only the newest file check is ever shown: a result from an older one is ignored. A long file name is shortened in the middle, so its start and ending show; the full name is under \"All the details\". While the bed warms before the first layer, the page says: \"Warming up the bed to 50 °C. Then the nozzle heats up, and printing starts.\" If something other than the file stops a print, the Print page says so before a file is chosen.",
+   "done_when": "On the pretend printer, a print goes from choosing a file to \"The part can come off now\", and finished, cancelled, stopped and failed prints each end on the right page. Every reason why Print cannot be pressed still shows. Refusals and warnings are never hidden under \"All the details\". A dragged file gets the same check as a chosen one, and a drop during a print changes nothing. If a file changes while two checks are queued, the page never shows the old \"OK\", not even for a moment, and only the newest check counts. No file name, however long, makes a page scroll sideways or hides a button, down to the smallest window. The file chooser does not open on top of STOP, checked on a real Mac screen. While heating, the page never says printing starts before both the bed and the nozzle are ready.",
+   "note": "Step 2 of the design plan. \"How did it turn out?\" comes with B52, which keeps the answer. The old \"OK\" was found by Moe on 2026-12-29: it shows briefly, but a changed file is still checked again before anything prints. If the Mac does not let us control where the file chooser opens, Curly tells Larry what is possible before building around it."
+  },
+  {
+   "id": "B73",
+   "status": "Backlog",
+   "depends": [
+    "B72"
+   ],
+   "order": 107,
+   "phase": "A5",
+   "size": "S",
+   "read": [
+    "vector3/chosen.py",
+    "../vector-3/ux/plan.md"
+   ],
+   "title": "Filament left, counting half: keep the estimate",
+   "description": "The part of B53 behind the pages: a new module that keeps how much filament is left on the spool, in the settings folder. Plain values in, an estimate out: the spool's size, what a print or a loading used, and a correction by the person. No other file changes yet.",
+   "done_when": "A finished print, a part-finished print and a loading each take off only what was used. The person can correct the amount, and it survives a restart. With no spool size entered it says \"not known\", never 0. A damaged file never raises into the caller. Tests use a temporary settings folder only.",
+   "note": "Zeppo, after B72. B53 keeps the page and the warning before a print. Larry judges B53 and B73 together."
+  },
+  {
+   "id": "B71",
+   "order": 108,
+   "phase": "A9",
+   "size": "M",
+   "status": "Backlog",
+   "depends": [],
+   "read": [
+    "vector3/filecheck.py",
+    "tests/test_filecheck.py",
+    "../vector-3/ux/plan.md"
+   ],
+   "title": "Preview, picture half: draw the part from the print file",
+   "description": "The part of B65 behind the pages. filecheck.py keeps the printing lines as it reads the file, and a new preview.py turns them into a picture on a thread of its own, never the window's or the printer's. It takes a checked file and gives back a picture, whole or filled up to a given point with the rest faint, in light or dark colours, or a plain \"no picture\". One fixed angle, real size and place on the bed; the part yellow, and brim, supports and other extra lines grey. Fine detail is dropped for very big files. No turning, zooming or layer slider.",
+   "done_when": "The cube and the Game Gear door match PrusaSlicer's view in shape, size and place, and a file without line types still draws. Every file check result is the same as before. A failed or slow drawing gives \"no picture\" and never blocks or changes the file check or the print. Stop on the pretend printer is as quick while a very big file is drawn. Moe has tested it joined with B65.",
+   "note": "Groucho, after B56 and before B57: all change filecheck.py. First agree with Curly how the halves meet (what goes in, what comes out, how \"filled up to here\" is counted when the app has added or moved lines), and write it at the top of preview.py. Larry judges B65 and B71 together. B57 may start once Moe has passed this half. A trial on 2026-12-29 drew the cube and door in under 0.2 s, and 520,000 lines in 5 s."
+  },
+  {
+   "id": "B65",
+   "order": 109,
+   "phase": "A9",
+   "size": "M",
+   "status": "Backlog",
+   "depends": [
+    "B64",
+    "B71"
+   ],
+   "read": [
+    "vector3/preview.py",
+    "vector3/panels/printing.py",
+    "../vector-3/ux/plan.md"
+   ],
+   "title": "Show a preview of the part on the bed (page half)",
+   "description": "Put the picture from B71 on \"Checking a file\" and \"Printing\". The page shows at once and the picture arrives when it is ready. While printing, the picture fills in and the rest is faint; the page says this is an estimate, from the lines sent. If there is no picture, it says \"No preview for this file\" and everything else works as usual.",
+   "done_when": "The picture shows on both pages, light and dark, wide and at the smallest window, and fills in during a practice print. The page never waits for the picture, and a slow, failed or missing one never blocks or changes the file check or the print. Moe has tested both halves joined. The owner has then done a whole practice print, and what they found is dealt with or has a ticket.",
+   "note": "Step 3 of the design plan. Curly; the picture itself is B71 (Groucho). Curly can build against a stand-in picture once the two have agreed how the halves meet. Larry judges both together."
+  },
+  {
+   "id": "B74",
+   "status": "Backlog",
+   "depends": [],
+   "order": 110,
+   "phase": "A4",
+   "size": "S",
+   "read": [
+    "docs/guide.md",
+    "vector3/limits.toml",
+    "../vector-3/ux/plan.md",
+    "../vector-3/ux/words.md"
+   ],
+   "title": "What went wrong, content half: the problems and what to try",
+   "description": "The part of B54 behind the page: a new module with the list of print problems, such as stringing, not sticking, an unreadable bottom or gaps, and for each the things to try, one at a time and in order. Each tip says what to change in the slicer and why, as the owner wants to learn the fixes, and how well it is known. No page and no photos yet.",
+   "done_when": "Each problem leads to one clear first step and a next one if that did not help. Every tip has a source or says it is only a common tip. A test shows that no tip goes past the heat limits or the bed height range. Larry has read the text before it is tested. The name and place of each PrusaSlicer setting have been checked, without touching the owner's PrusaSlicer settings.",
+   "note": "Zeppo, after B73. Send Larry the text first. B54 keeps the page, the photos and the \"Not right\" link. Larry judges B54 and B74 together. Larry approved the text on 2026-12-29 (B74-text.md in the shared notes, with four small edits): test against that."
   },
   {
    "id": "B57",
-   "order": 106,
+   "order": 111,
    "phase": "A5",
    "size": "L",
    "status": "Backlog",
@@ -202,8 +270,25 @@ window.BACKLOG = {
    "done_when": "A file with empty start and end G-code prints on the pretend printer with the app's start and end, files sliced with today's settings still print the same, and the file check still refuses unsafe files."
   },
   {
+   "id": "B75",
+   "status": "Backlog",
+   "depends": [],
+   "order": 112,
+   "phase": "A8",
+   "size": "S",
+   "read": [
+    "Open Vector 3.command",
+    "vector3/app.py",
+    "vector3/notify.py"
+   ],
+   "title": "Mac app, wrapper half: an icon and no Terminal window",
+   "description": "The part of B51 that does not touch the pages: a wrapper that opens the app with its own icon and no Terminal window, and shows notifications as \"Vector 3\". The crash guard, the log folder and the one-app-at-a-time lock keep working. If Python is missing, it says so plainly.",
+   "done_when": "Built and opened from a test folder with the pretend printer and a temporary settings folder: no Terminal window, notifications show the app's name, and the crash guard still turns the heat off if the app is killed. The owner's working app, and how it opens, are unchanged.",
+   "note": "Zeppo, after B74. Never installed over or beside the owner's working app. B51 keeps the final look and waits for the new design. Larry judges B51 and B75 together."
+  },
+  {
    "id": "B66",
-   "order": 107,
+   "order": 113,
    "phase": "A9",
    "size": "M",
    "status": "Backlog",
@@ -226,7 +311,7 @@ window.BACKLOG = {
   },
   {
    "id": "B69",
-   "order": 108,
+   "order": 114,
    "phase": "A9",
    "size": "M",
    "status": "Backlog",
@@ -245,33 +330,36 @@ window.BACKLOG = {
   },
   {
    "id": "B52",
-   "order": 109,
+   "order": 115,
    "phase": "A5",
    "size": "M",
    "status": "Backlog",
    "depends": [
-    "B64"
+    "B64",
+    "B72"
    ],
    "read": [
     "vector3/printjob.py",
     "vector3/panels/printing.py",
     "vector3/chosen.py",
+    "../vector-3/team/reports/B72.md",
     "../vector-3/ux/plan.md"
    ],
-   "title": "Keep a history of prints",
-   "description": "Record each print by itself: file, printer, start, time taken, bed height used, temperatures and how it ended. After a print, ask \"How did it turn out?\" (Good, Not right or Skip) and offer a note. Show the list as its own place, Past prints, where entries can be deleted. It is kept only on this Mac, in the settings folder, and a fault in it must never disturb a print.",
-   "done_when": "Finished, failed, stopped and cancelled prints each appear once with the right details, the answers and notes survive a restart, and a damaged history file does not stop the app or a print.",
-   "note": "Step 8 of the design plan. The owner chose a note and no photos (2026-12-18)."
+   "title": "Keep a history of prints (page half)",
+   "description": "Record each print by itself: file, printer, start, time taken, bed height used, temperatures and how it ended. After a print, ask \"How did it turn out?\" (Good, Not right or Skip) and offer a note. Show the list as its own place, Past prints, where entries can be deleted. It is kept only on this Mac, in the settings folder, and a fault in it must never disturb a print. The page opens an entry when a print starts and closes it when it ends.",
+   "done_when": "Finished, failed, stopped and cancelled prints each appear once with the right details, the answers and notes survive a restart, and a damaged history file does not stop the app or a print. A print cut off by the app closing or dying appears once, with its ending not known if nothing recorded it. If a damaged entry is put aside, the page says so, also when it is first found while saving or answering.",
+   "note": "Step 8 of the design plan. The owner chose a note and no photos (2026-12-18). The storage is B72 (Zeppo). This ticket builds the page and records each print through it. If that needs printjob.py, that part waits until B57 is through. Moe or Shemp tests both halves joined."
   },
   {
    "id": "B53",
-   "order": 110,
+   "order": 116,
    "phase": "A5",
    "size": "M",
    "status": "Backlog",
    "depends": [
     "B52",
-    "B69"
+    "B69",
+    "B73"
    ],
    "read": [
     "vector3/filecheck.py",
@@ -286,7 +374,7 @@ window.BACKLOG = {
   },
   {
    "id": "B60",
-   "order": 111,
+   "order": 117,
    "phase": "A5",
    "size": "L",
    "status": "Backlog",
@@ -307,7 +395,7 @@ window.BACKLOG = {
   },
   {
    "id": "B67",
-   "order": 112,
+   "order": 118,
    "phase": "A9",
    "size": "M",
    "status": "Backlog",
@@ -321,13 +409,13 @@ window.BACKLOG = {
     "../vector-3/ux/plan.md"
    ],
    "title": "Setup and the Stop test, one step at a time",
-   "description": "Show the setup list with the next step on top, then one step on each page, with very large words when it is time to press STOP. Steps lead to the right place and back. What the Stop test does and proves (stop_test.py, proof.py) stays the same. The Printer page gets the new words (words.md 3, 4 and 5), and \"Homed: yes\" is no longer shown: the app speaks up only when the person must act.",
-   "done_when": "All seven steps can be done on the pretend printer, and a person can stop part way and return. A real printer stays locked until the same proofs exist. The Printer page uses the new words (words.md 3, 4 and 5) and does not show \"Homed: yes\". It still says when the person must act.",
+   "description": "Show the setup list with the next step on top, then one step on each page, with very large words when it is time to press STOP. Steps lead to the right place and back. What the Stop test does and proves (stop_test.py, proof.py) stays the same. The Printer page gets the new words (words.md 3, 4 and 5), and \"Homed: yes\" is no longer shown: the app speaks up only when the person must act. When it is time to press STOP, a strip above every page says so with the seconds left, and Set up in the list says \"Press STOP now\". The strip is not red, and the app does not change the page by itself. \"Hide the steps\" goes, as Set up now has its own page.",
+   "done_when": "All seven steps can be done on the pretend printer, and a person can stop part way and return. A real printer stays locked until the same proofs exist. The Printer page uses the new words (words.md 3, 4 and 5) and does not show \"Homed: yes\". It still says when the person must act. On any page, the person is told to press STOP in time. The strip goes when STOP is pressed or the time is up, and then says what happened.",
    "note": "Step 5 of the design plan."
   },
   {
    "id": "B68",
-   "order": 113,
+   "order": 119,
    "phase": "A9",
    "size": "M",
    "status": "Backlog",
@@ -340,19 +428,20 @@ window.BACKLOG = {
     "../vector-3/ux/plan.md"
    ],
    "title": "Bed page: paper test and levelling as cards with pictures",
-   "description": "One action on each card, with a drawing of the nozzle, paper and bed or a map of the corners. Keys 1, 2, 3 and space answer. Moving the bed by hand and fine-tuning sit below, less prominent. The steps and moves behind them stay the same.",
-   "done_when": "On the pretend printer, the paper test and levelling give the same results as before. A key answers only the card on screen, once, and does nothing while the bed moves.",
+   "description": "One action on each card, with a drawing of the nozzle, paper and bed or a map of the corners. Keys 1, 2, 3 and space answer. Moving the bed by hand and fine-tuning sit below, less prominent. The steps and moves behind them stay the same. While the pretend printer is connected, Bed in the list says \"Practice only\", before and after a practice paper test.",
+   "done_when": "On the pretend printer, the paper test and levelling give the same results as before. A key answers only the card on screen, once, and does nothing while the bed moves. A practice paper test never makes the real printer look measured, and with the real printer the list says what is true for that printer. While a paper test or levelling is waiting for an answer, other pages show a strip that leads back to it.",
    "note": "Step 6 of the design plan."
   },
   {
    "id": "B54",
-   "order": 114,
+   "order": 120,
    "phase": "A4",
    "size": "M",
    "status": "Backlog",
    "depends": [
     "B52",
-    "B63"
+    "B63",
+    "B74"
    ],
    "read": [
     "docs/guide.md",
@@ -360,13 +449,13 @@ window.BACKLOG = {
     "../vector-3/ux/plan.md"
    ],
    "title": "Help with a print that went wrong",
-   "description": "Pick what the print looks like from a short list with pictures, such as stringing, not sticking, an unreadable bottom or gaps, and get one thing to try at a time, in order. Only suggest settings inside the app's limits. Say how well each tip is known, as the guide does. \"Not right\" in Past prints and after a print leads here: this ticket builds that link, and B52 only saves the answer.",
+   "description": "Pick what the print looks like from a short list with pictures, such as stringing, not sticking, an unreadable bottom or gaps, and get one thing to try at a time, in order. Only suggest settings inside the app's limits. Say how well each tip is known, as the guide does. \"Not right\" in Past prints and after a print leads here: this ticket builds that link, and B52 only saves the answer. Six problems show first, the rest under \"More problems\", and \"None of these\" is always there. A step that uses the app has a button that goes to that place. \"Close the guide\" goes, as Help now has its own page.",
    "done_when": "Each listed problem leads to one clear first step and a next one if that did not help, and nothing suggests going past the heat limits or the app's bed height range. Choosing \"Not right\" after a print, or opening such a print in Past prints, leads to this help.",
    "note": "Step 10 of the design plan: it goes under Help, and \"Not right\" after a print (B52) leads to it. It needs real photos of failed prints."
   },
   {
    "id": "B58",
-   "order": 115,
+   "order": 121,
    "phase": "A5",
    "size": "M",
    "status": "Backlog",
@@ -383,7 +472,7 @@ window.BACKLOG = {
   },
   {
    "id": "B59",
-   "order": 116,
+   "order": 122,
    "phase": "A5",
    "size": "S",
    "status": "Backlog",
@@ -399,7 +488,7 @@ window.BACKLOG = {
   },
   {
    "id": "B62",
-   "order": 117,
+   "order": 123,
    "phase": "A4",
    "size": "L",
    "status": "Backlog",
@@ -416,12 +505,12 @@ window.BACKLOG = {
    ],
    "title": "Clear a filament jam, as a guided maintenance job",
    "description": "A \"Clear a jam\" job for when filament will not load, unload or come out. It checks the feeder's spring screw, heats the nozzle hotter than for printing, pushes the stuck piece down and out with good filament behind it, then flushes until the colour runs clean and tests the flow at 190 C. Say early on not to yank the filament, as it can snap inside the head. It needs its own heat limit, for this job only, with its own time limit and cut-offs: the owner decides these.",
-   "done_when": "On the pretend printer, a jam is cleared and flushed, and every fault or walking away turns the heat off. The higher limit cannot be used for printing. On the real printer, the owner runs it from start to finish.",
+   "done_when": "On the pretend printer, a jam is cleared and flushed, and every fault or walking away turns the heat off. The higher limit cannot be used for printing. On the real printer, the owner runs it from start to finish. \"What went wrong?\" sends people with a jam to this job, instead of saying the app cannot clear one.",
    "note": "Done by hand on 2026-12-23. Pulling back failed at 190 and 217 C and the filament snapped twice; pushing down cleared it at 220-234 C, set to 240. This nozzle is slow over the last few degrees, which the normal heating check takes for a fault. Find out first whether the print head has a PTFE lining (see B20)."
   },
   {
    "id": "B61",
-   "order": 118,
+   "order": 124,
    "phase": "A5",
    "size": "L",
    "status": "Backlog",
@@ -442,7 +531,7 @@ window.BACKLOG = {
   },
   {
    "id": "B51",
-   "order": 119,
+   "order": 125,
    "phase": "A8",
    "size": "M",
    "status": "Backlog",
@@ -453,7 +542,8 @@ window.BACKLOG = {
     "B66",
     "B67",
     "B68",
-    "B69"
+    "B69",
+    "B75"
    ],
    "read": [
     "Open Vector 3.command",
@@ -469,7 +559,7 @@ window.BACKLOG = {
   },
   {
    "id": "B31",
-   "order": 120,
+   "order": 126,
    "phase": "A6",
    "size": "S",
    "status": "Blocked",
@@ -485,7 +575,7 @@ window.BACKLOG = {
   },
   {
    "id": "B18",
-   "order": 121,
+   "order": 127,
    "phase": "A6",
    "size": "S",
    "status": "Blocked",
@@ -501,7 +591,7 @@ window.BACKLOG = {
   },
   {
    "id": "B43",
-   "order": 122,
+   "order": 128,
    "phase": "A8",
    "size": "S",
    "status": "Blocked",
@@ -525,7 +615,7 @@ window.BACKLOG = {
   },
   {
    "id": "B20",
-   "order": 123,
+   "order": 129,
    "phase": "A7",
    "size": "S",
    "status": "Blocked",
@@ -545,7 +635,7 @@ window.BACKLOG = {
   },
   {
    "id": "B45",
-   "order": 124,
+   "order": 130,
    "phase": "A4",
    "size": "M",
    "status": "Blocked",

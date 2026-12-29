@@ -823,6 +823,27 @@ window.BACKLOG_ARCHIVE = [
   "note": "The owner chose a mix of the three directions on 2026-12-18. The building work is B63 to B69, then B52, B53, B54 and B51. Moe passed it and Larry called it done on 2026-12-29."
  },
  {
+  "id": "B63",
+  "order": 101,
+  "phase": "A9",
+  "size": "M",
+  "status": "Done",
+  "depends": [],
+  "read": [
+   "vector3/window.py",
+   "vector3/style.py",
+   "vector3/panels/__init__.py",
+   "vector3/panels/temperatures.py",
+   "vector3/panels/filament.py",
+   "vector3/panels/setup.py",
+   "../vector-3/ux/plan.md"
+  ],
+  "title": "New frame: a list of places, with STOP on top",
+  "description": "Replace the one long page with a list of places down the side (Print, Filament, Bed, Help, Printer) and one page at a time. Set up comes first in the list until it is done, then moves inside Printer. A fixed top bar holds STOP, both temperatures and the power switch line. Today's panels move in as they are, and danger, stopped and notice strips show above every page. A place is listed only once it has something in it. Each place shows one short line on how it stands, using only what the app knows. If the list does not fit at the side in a window as narrow as today's smallest, it becomes a row along the top.",
+  "done_when": "Every feature can still be reached. STOP, both temperatures, the message strips and, with the pretend printer, a PRACTICE label show on every page, down to the smallest window. Leaving a hot filament job asks first, and leaving turns the heat off. No text says STOP is at the bottom. The Stop test passes on the pretend printer. No place ever says Ready while something stops a print.",
+  "note": "Built by Curly; Moe passed it on 2026-12-29 (963 tests, none failed; report and pictures in ../vector-3/team/reports) and Larry called it done. Leaving a hot filament job asks first; change place only through open_place(). Smaller findings went to B64, B67 and B68."
+ },
+ {
   "id": "B47",
   "order": 102,
   "phase": "A5",
