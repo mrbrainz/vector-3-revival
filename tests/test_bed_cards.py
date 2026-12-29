@@ -509,6 +509,12 @@ def click(button):
     QTest.mouseClick(button, Qt.MouseButton.LeftButton)
 
 
+def with_space(button):
+    """As somebody who goes there with Tab."""
+    button.setFocus()
+    QTest.keyClick(button, Qt.Key.Key_Space)
+
+
 @pytest.mark.parametrize("at", ["a card to read", "the answers", "the bed moves", "the review", "the corners"])
 def test_another_page_never_gives_the_keyboard_to_stop(on_a_mac, at):
     person, window, panel = on_a_mac, on_a_mac.window, on_a_mac.panel
@@ -547,26 +553,29 @@ def test_another_page_never_gives_the_keyboard_to_stop(on_a_mac, at):
 
 @pytest.mark.parametrize("job", ["start", "level"])
 @pytest.mark.parametrize("at", ["a card", "the answers"])
-def test_the_end_of_a_test_never_gives_the_keyboard_to_stop(on_a_mac, job, at):
+@pytest.mark.parametrize("press", [click, with_space])
+def test_the_end_of_a_test_never_gives_the_keyboard_to_stop(on_a_mac, job, at, press):
     person, window, panel = on_a_mac, on_a_mac.window, on_a_mac.panel
     click(panel.buttons[job][1])
     person.settle()
     if at == "the answers":
         read_on(person)
-    click(panel.leave)
+    press(panel.leave)
     assert window.focusWidget() is not window.stop
     run_until(lambda: panel.page == "start" and not window.worker.in_the_way(), 30)
     space_is_harmless(person)
     assert not panel.running
 
 
-def test_the_keyboard_after_the_review(on_a_mac):
+@pytest.mark.parametrize("answer", ["discard", "save"])
+@pytest.mark.parametrize("press", [click, with_space])
+def test_the_keyboard_after_the_review(on_a_mac, press, answer):
     person, panel = on_a_mac, on_a_mac.panel
     person.reads_on = True
     person.run()
     space_is_harmless(person)
     assert panel.page == "review"
-    click(panel.buttons["discard"][1])
+    press(panel.buttons[answer][1])
     run_until(lambda: panel.page == "start" and not person.window.worker.in_the_way(), 30)
     space_is_harmless(person)
     assert not panel.running

@@ -3,7 +3,7 @@
 Stop, the temperatures and the messages are outside the places, so they always show. The
 panels are found by themselves: see panels/__init__.py to add one.
 """
-from PySide6.QtCore import QPoint, QRect, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QPoint, QRect, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import (QFileDialog, QFrame, QHBoxLayout, QLabel, QMainWindow, QMessageBox,
                                QPushButton, QScrollArea, QVBoxLayout, QWidget)
@@ -215,6 +215,7 @@ class MainWindow(QMainWindow):
         style.apply(self)
         self._settle_setup()
         self._show_place(places.PRINT if self.setup.finished else places.SET_UP)
+        self._rest_keyboard()                   # else the first in line gets it: STOP
         # Never so narrow that the right-hand side is cut off, in any place. Places that
         # have not been shown yet do not know their fonts until they are polished.
         for each in (*inside.findChildren(QWidget), *self.danger.findChildren(QWidget)):
@@ -320,10 +321,36 @@ class MainWindow(QMainWindow):
         if panel is not None and self._wanted is None:
             self._scroll_to(panel)
 
+    def focusNextPrevChild(self, forward):
+        """A button gets the keyboard only when a person goes there with Tab, STOP above all.
+
+        Qt also comes here by itself, when what had the keyboard has just been hidden or gone
+        grey. The next in line would get it, and the Space bar would then press that: STOP, or
+        "End the test"."""
+        now = self.focusWidget()
+        if now is None or now.isVisibleTo(self) and now.isEnabled():
+            return super().focusNextPrevChild(forward)
+        self._rest_keyboard(now)
+        return True
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.ActivationChange and self.focusWidget() is None:
+            self._rest_keyboard()               # else the first in line gets it on coming back: STOP
+
+    def _rest_keyboard(self, after=None):
+        """Where it presses nothing: the heading of the same panel, if that still shows. Tab
+        goes on from there."""
+        while after is not None:
+            heading = getattr(after, "heading", None)
+            if isinstance(heading, QLabel) and heading.isVisibleTo(self):
+                heading.setFocus()
+                return
+            after = after.parentWidget()
+        (self._scroll if self._scroll.isVisibleTo(self) else self.bar).setFocus()
+
     def _show_place(self, name):
         if self.place:
-            if self.pages[self.place].isAncestorOf(self.focusWidget()):
-                self._scroll.setFocus()         # else Qt gives the keyboard to STOP, and Space would press it
             self.pages[self.place].hide()       # the filament panel turns its heat off here
         self.place = ""
         self._settle_setup()
