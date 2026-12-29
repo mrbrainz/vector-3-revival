@@ -48,7 +48,7 @@ class MidAir:
         self._recent = []       # the last few layers: (height, lines)
         self._places = None     # square: the points in it just below this layer
         self._first = None      # the first layer, by the file's own count...
-        self._bed = 0.0         # ...and the bed under it
+        self.bed = 0.0         # ...and the bed under it
         self._z, self._height = None, 0.0
         self._end = None        # of the last line
         self._lines = []        # of this layer: (points, is it a support?)
@@ -60,7 +60,7 @@ class MidAir:
         if self._z is None or abs(z - self._z) > 0.001:
             self._layer_done()
             if self._first is None:
-                self._first, self._bed = z, z - height
+                self._first, self.bed = z, z - height
                 height = height or USUAL
             elif not height:
                 height = self._step_up(start, z)
@@ -169,7 +169,7 @@ class MidAir:
             at = end
 
     def _add(self, length, reach):
-        self._found.append(Hanging(self._z - self._bed, length, reach))
+        self._found.append(Hanging(self._z - self.bed, length, reach))
 
 
 def _square(x, y):

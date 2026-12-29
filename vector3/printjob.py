@@ -230,6 +230,7 @@ class Progress:
     part: str = OTHER                   # what is being waited for...
     target: float = 0.0                 # ...and how hot it must get
     raising: float | None = None        # seconds until the bed is up, while it comes up
+    line: int = 0                       # the last one sent, counted as in the lines checked
 
 
 @dataclass(frozen=True)
@@ -259,6 +260,7 @@ class PrintRun:
         self._told_at = 0.0
         self._phase = None
         self._done = 0.0            # seconds of movement sent
+        self._line = 0              # the last line of the job that was sent
         self._total = sum(step.seconds for step in job.steps) or 1.0
         self._began = None          # when the first plastic was laid down
         self._waited = 0.0          # time spent waiting for heat since then
@@ -340,7 +342,7 @@ class PrintRun:
                 phase = self._getting_ready(self.job.steps, at)
             self._tell(phase)
             self._send(step.command, step.seconds)
-            self._done += step.seconds
+            self._done, self._line = self._done + step.seconds, step.line
             if self.job.early:
                 self._bed_waits = step.line == self.job.early.last or (
                     self._bed_waits and not _moves(step.command))
@@ -522,7 +524,7 @@ class PrintRun:
         percent = min(99, int(share * 100))
         raising = max(0.0, self._raised_at - self.clock()) if phase == RAISING else None
         self.on_progress(Progress(phase, percent, self._seconds_left(done, share), part, target,
-                                  raising))
+                                  raising, self._line))
 
     def _seconds_left(self, done, share):
         """The slicer's estimate at first, and more and more the real pace so far."""

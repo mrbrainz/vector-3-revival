@@ -10,6 +10,7 @@ What is allowed, and how hot or far, is decided by gate.py and limits.toml.
 """
 import math
 import re
+from array import array
 from dataclasses import dataclass, field
 
 from .gate import FIRMWARE_Z_CAP, HOMED_Z, WORD, Gate, Limits, Refused, clean
@@ -27,6 +28,7 @@ GRAMS_PER_CM3 = {"PLA": 1.24, "ABS": 1.04}
 
 NOTE = re.compile(r"\s*;\s*([A-Za-z][\w \[\]()]*?)\s*[=:]\s*(.*?)\s*$")
 NOT_THE_MODEL = {"custom", "skirt/brim", "skirt", "brim"}
+EXTRAS = {*NOT_THE_MODEL, "wipe tower", "prime-tower", "prime tower"}      # and supports
 OUTSIDE_BRIMS = {"outer_only", "outer_and_inner"}
 
 
@@ -78,12 +80,28 @@ class Summary:
                 f"Size: {size}", f"Time: {time}", f"Filament: {filament}"]
 
 
+@dataclass(frozen=True, eq=False, repr=False)
+class Part:
+    """Every line that lays down plastic, in order, for the picture (preview.py)."""
+    lines: array            # PER_LINE numbers for each: see _Walk._print
+    width: float            # of the bed, mm from 0
+    depth: float
+    bed: float              # the height of the bed, as the lines count it
+
+    PER_LINE = 8            # number in the file, from x y, to x y, z, wide, 1 if not the model
+
+    def __len__(self):
+        return len(self.lines) // self.PER_LINE
+
+
 @dataclass(frozen=True)
 class FileCheck:
     summary: Summary = field(default_factory=Summary)
     refusals: tuple = ()
     warnings: tuple = ()
     hidden_refusals: int = 0    # further refusals left out to keep the list short
+    # Only for the picture, so it is no part of the result: None if there is nothing to draw.
+    part: Part | None = field(default=None, compare=False, repr=False)
 
     @property
     def ok(self):
@@ -130,7 +148,8 @@ def check_lines(lines, material, limits=None):
 
     refusals, hidden = _gate_refusals(lines, material, limits)
     refusals += walk.refusals
-    return FileCheck(walk.summary(material), tuple(refusals), tuple(walk.warnings), hidden)
+    return FileCheck(walk.summary(material), tuple(refusals), tuple(walk.warnings), hidden,
+                     walk.part())
 
 
 def _gate_refusals(lines, material, limits):
@@ -156,6 +175,8 @@ class _Walk:
 
     def __init__(self, limits):
         self.z_bottom = limits.z_bottom
+        self.bed_size = limits.x_max, limits.y_max
+        self.lines = array("f")                 # for the picture: see Part
         self.refusals, self.warnings = [], []
         self.notes = {}                         # slicer settings found in comments
         self.kind, self.kinds = None, set()     # ";TYPE:" markers: what is being printed
@@ -228,6 +249,9 @@ class _Walk:
         return Summary(tuple(sorted(self.temps["nozzle"])), tuple(sorted(self.temps["bed"])),
                        box.size() if box.used else None, self.model.used,
                        seconds, rough, self.most_fed, grams)
+
+    def part(self):
+        return Part(self.lines, *self.bed_size, self.mid_air.bed) if self.lines else None
 
     # ---- inside ----------------------------------------------------------
     def _warn(self, message, at=None):
@@ -318,6 +342,8 @@ class _Walk:
         for box in boxes:
             box.add(before["X"], before["Y"], z, self.width / 2)
             box.add(self._true("X"), self._true("Y"), z, self.width / 2)
+        self.lines.extend((self.number, before["X"], before["Y"], self._true("X"), self._true("Y"),
+                           z, self.width, self.kind in EXTRAS or is_support(self.kind)))
         if self.kind != "custom":               # the start line
             self.mid_air.line((before["X"], before["Y"]), (self._true("X"), self._true("Y")),
                               z, self.thick, self.kind)
