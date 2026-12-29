@@ -32,7 +32,7 @@ from .early_raise import BED_LEAD, EarlyRaise, raise_early
 from .file_height import FileHeight, use_current
 from .filecheck import FileCheck, Finding, check_lines
 from .gate import FIRMWARE_Z_CAP, Gate, Limits, Refused, State, clean
-from .link import READY, LinkError, PrinterFault
+from .link import DISCONNECTED, READY, STARTING, LinkError, PrinterFault
 from .own_start import ADDED, add_own
 
 LONGEST = 80            # the printer reads 95 characters, line number and checksum included
@@ -276,12 +276,25 @@ class Progress:
     left_is_sure: bool = False          # else it is likely to take longer: say "at least"
 
 
+# Where the bed is when a print has ended.
+LOWERED, NOT_LOWERED, NOT_MOVED = "lowered", "not lowered", "not moved"
+# What was lost.
+CONNECTION, RESTARTED = "connection", "restarted"
+
+
 @dataclass(frozen=True)
 class Ending:
     kind: str               # finished, cancelled, stopped or failed
     heading: str
     detail: str
     heaters_off: bool
+    # What is known, for the pages to say in their own words. Not sure counts as the worst.
+    reason: str = ""        # why it ended, in the words of the first stop; "" if as intended
+    bed: str = NOT_LOWERED  # LOWERED only once the printer has confirmed it
+    plastic: bool = True    # the first plastic was sent, or was about to be
+    complete: bool = False  # the printer has confirmed that the last plastic is down
+    lost: str = ""          # CONNECTION, RESTARTED or "". The motors let go after any stop, so
+                            # "" does not mean that the printer knows where the nozzle is
 
 
 class _Cancel(Exception):
@@ -312,6 +325,10 @@ class PrintRun:
         self._waited = 0.0          # time spent waiting for heat since then
         self._left, self._sure = 0.0, False     # what was last said about the time left
         self._moved = False         # the printer has been told to move
+        self._all_fed = False       # the last line with plastic has been accepted
+        self._complete = False      # and is certainly over
+        self._still = False         # every move sent is certainly over
+        self._lowered = False       # the bed is certainly down, to stay there
         self._last_moved = 0.0      # when the last move sent should be over
         self._bed_waits = False     # the bed is up, and waits for the heat
         self._raised_at = 0.0       # when the bed should be up
@@ -344,10 +361,14 @@ class PrintRun:
             self.link.end_print()
         if not cancelled:
             return Ending(FINISHED, "The print is finished", "The heaters are off. Wait until the "
-                          "bed has cooled down before you take the part off.", True)
+                          "bed has cooled down before you take the part off.", True,
+                          **self._facts())
         bed = ("The heaters are off and the bed has been lowered to the bottom." if lowered else
                "The heaters are off. The bed was not moved.")
-        return Ending(CANCELLED, "The print was cancelled", f"{bed} {START_AGAIN}", True)
+        facts = self._facts()
+        if not lowered:
+            facts["bed"] = NOT_MOVED
+        return Ending(CANCELLED, "The print was cancelled", f"{bed} {START_AGAIN}", True, **facts)
 
     def _may_start(self):
         check, gate = self.job.check, self.link.gate
@@ -392,6 +413,7 @@ class PrintRun:
             self._done, self._line = self._done + step.seconds, step.line
             self._out += step.feed_mm
             self.fed_mm = max(self.fed_mm, self._out)
+            self._all_fed = at >= last_feed
             if self.job.early:
                 self._bed_waits = step.line == self.job.early.last or (
                     self._bed_waits and not _moves(step.command))
@@ -429,9 +451,11 @@ class PrintRun:
         if busy > 2:                # the printer may be too busy to answer for a while
             self.supervisor.expect_busy(busy + self._silence)
         self._moved = self._moved or _moves(command)
+        self._still = self._still and not _moves(command)
         self.link.print_line(command, timeout=busy + ANSWER)
         if command.startswith(("G28", "G4")):
             self._still_until = self.clock()        # confirmed only when it is over
+            self._still, self._complete = True, self._all_fed
         if _moves(command):
             self._last_moved = self._still_until
 
@@ -504,8 +528,10 @@ class PrintRun:
         # first: that only takes the bed down, and the count comes back under the cap.
         if lowered and not (self._at_bottom() and self._within_cap()):
             self._send("G28 Z", _other_seconds("G28", ["Z"]))
+        self._lowered = lowered and self._still     # if not, a move down may still be going on
         if lowered:
             self._send("G28 Y", _other_seconds("G28", ["Y"]))
+            self._lowered = True
             self._send(f"G1 Y{self._front():g} F{FORWARD_SPEED}")
         self._send("M107")
         self._send("M84")
@@ -529,6 +555,11 @@ class PrintRun:
         return ("Z" in state.homed
                 and state.position[2] + state.offset[2] >= self.link.gate.limits.z_bottom - 0.1)
 
+    def _facts(self):
+        """What an Ending says about the bed and the part."""
+        bed = LOWERED if self._lowered else NOT_LOWERED if self._moved else NOT_MOVED
+        return dict(bed=bed, plastic=self._began is not None, complete=self._complete)
+
     def _broken(self, problem):
         """Anything but a tidy ending. Make sure the heat is off, and say what happened."""
         self.link.end_print()
@@ -541,13 +572,18 @@ class PrintRun:
         else:
             stopped = supervisor.stop(_plain_words(problem))
         detail = stopped.message
-        if "Lost the connection" in f"{problem} {stopped.reason}":
+        no_cable = "Lost the connection" in f"{problem} {stopped.reason}"
+        if no_cable:
             detail += (" Plugging the cable back in restarts the printer, and it then no longer "
                        "knows where the nozzle is.")
         detail += f" The bed was not lowered, so the nozzle may be touching the print. {START_AGAIN}"
+        # A Stop that failed has closed the port, and could not open it again.
+        gone = no_cable or stopped.how == "failed" and self.link.state in (DISCONNECTED, STARTING)
+        facts = dict(self._facts(), reason=stopped.reason,
+                     lost=RESTARTED if restarted else CONNECTION if gone else "")
         if stopped.reason.startswith("Stopped by you"):
-            return Ending(STOPPED, "The print was stopped", detail, stopped.heaters_off)
-        return Ending(FAILED, "The print has failed", detail, stopped.heaters_off)
+            return Ending(STOPPED, "The print was stopped", detail, stopped.heaters_off, **facts)
+        return Ending(FAILED, "The print has failed", detail, stopped.heaters_off, **facts)
 
     def _stopped_by_somebody(self):
         return (self.supervisor.gate.stopped
