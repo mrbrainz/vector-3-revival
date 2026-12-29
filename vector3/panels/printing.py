@@ -12,6 +12,7 @@ from .. import link as L
 from .. import bed_height, cooling, notify, places, print_words, printjob, proof, style
 from ..print_words import breakable, raising_left, short, time_left
 from ..safety import too_warm
+from . import picture
 from .temperatures import unread
 
 LID = ("Keep the Mac's lid open and its charger plugged in until the print has ended. The app keeps "
@@ -123,8 +124,10 @@ class PrintingPanel(QGroupBox):
         self.other = button("Choose another file...", self._ask_for_file)
         self.more = button("", lambda: self._show_details(self.details.isHidden()))
         self.details = label()
+        self.seen = picture.Canvas()    # before the boxes: is this the right part?
+        self.no_picture = label()
         self.before = group(self.verdict, self.file, self.facts, self.findings, self.height,
-                            self.accept, self.clear_bed, (self.print, self.why_not),
+                            self.seen, self.no_picture, self.accept, self.clear_bed, (self.print, self.why_not),
                             (self.other, self.more, None), self.details)
         for box in (self.accept, self.clear_bed):
             box.toggled.connect(self._refresh)
@@ -143,6 +146,11 @@ class PrintingPanel(QGroupBox):
         self.during = group(self.left, self.phase, self.printed, self.detail, self.bar,
                             (self.cancel, None), self.sure, (self.yes, self.no, None))
 
+        # Under Cancel and the note about the lid, so that it never pushes them away.
+        self.filling = picture.Canvas()
+        self.estimate = label()
+        self.watching = group(self.filling, self.estimate)
+
         # Cooling down, and Finished. While a part cools, its lines stay when another file is chosen.
         self.ended = label("heading")
         self.ended_detail = label()
@@ -155,8 +163,10 @@ class PrintingPanel(QGroupBox):
         self.lid.setText(LID)
         whole = QVBoxLayout(self)
         for widget in (self.note, self.ended, self.ended_detail, self.cool, self.cool_detail,
-                       self.after, self.ready, self.before, self.during, self.lid):
+                       self.after, self.ready, self.before, self.during, self.lid, self.watching):
             whole.addWidget(widget)
+        self.picture = picture.Picture(self, self.seen, self.filling)
+        self.picture.news.connect(self._show_picture)
         self._show_details(False)
         self._say("")
 
@@ -214,6 +224,7 @@ class PrintingPanel(QGroupBox):
         """From how the last print ended, back to the start."""
         if self._run is None:
             self._path = self._job = self._ending = None
+            self.picture.clear()
             self._refresh()
 
     def load(self, path):
@@ -223,6 +234,7 @@ class PrintingPanel(QGroupBox):
         self._path, self._job, self._ending = path, None, None
         self._check += 1                # whatever is still being checked does not count any more
         self._checking = False
+        self.picture.clear()
         self._say("")
         self._show_details(False)
         for box in (self.accept, self.clear_bed):
@@ -264,6 +276,8 @@ class PrintingPanel(QGroupBox):
             job = future.result()
             if material is not None and job.material == material.name:
                 self._job, self._stamp = job, stamp
+                if job.check.ok:
+                    self.picture.show(job.check.part, short(job.name))
         self._refresh()
 
     @property
@@ -308,6 +322,7 @@ class PrintingPanel(QGroupBox):
         self.printed.setText(self._job.name)
         self._show_progress(printjob.Progress(printjob.GETTING_READY,
                                               seconds_left=self._job.seconds))
+        self.picture.fill(0)                    # all of it is still to come
         claim.submit_last(lambda _: run.run(), "Printing").add_done_callback(
             lambda future: self._send(self._finished, future))
         self._refresh()
@@ -352,6 +367,7 @@ class PrintingPanel(QGroupBox):
             words = {printjob.HOMING: "The head and the bed move to their end positions.",
                      printjob.RAISING: raising_left(progress.raising)}.get(progress.phase, "")
         self.detail.setText(words)
+        self.picture.fill(progress.line)
         self.progressed.emit()
 
     def _warming(self, progress):
@@ -568,6 +584,7 @@ class PrintingPanel(QGroupBox):
     def _show_page(self):
         page, cool = self._page(), self._heat is not None
         for part, pages in ((self.ready, (READY,)), (self.before, (CHECK,)), (self.during, (PRINT,)),
+                            (self.watching, (PRINT,)),
                             (self.after, (COOL_DOWN, FINISHED)), (self.ended, (COOL_DOWN, FINISHED)),
                             (self.ended_detail, (COOL_DOWN, FINISHED))):
             part.setVisible(page in pages)
@@ -581,6 +598,17 @@ class PrintingPanel(QGroupBox):
             if widget.property("role") != role:
                 style.role(widget, role)
                 widget.style().polish(widget)
+
+    def _show_picture(self):
+        """Only words and pictures: whether a file may be printed never depends on this."""
+        ok = bool(self._job and self._job.check.ok)
+        some = self.picture.state != picture.NOTHING
+        self.seen.setVisible(ok and some)
+        self.no_picture.setVisible(ok and not some)
+        self.no_picture.setText(print_words.NO_PICTURE if self._why_nothing() else
+                                f"{print_words.NO_PICTURE} {print_words.STILL}")
+        self.filling.setVisible(some)
+        self.estimate.setText(print_words.ESTIMATE if some else print_words.NO_PICTURE)
 
     def _show_details(self, shown):
         self.details.setVisible(shown)
@@ -623,6 +651,7 @@ class PrintingPanel(QGroupBox):
             if self._cooling:
                 detail = detail.replace(WAIT, "").strip()
             self.ended_detail.setText(breakable(detail))
+        self._show_picture()
         self._show_cooling()
         self.progressed.emit()
 

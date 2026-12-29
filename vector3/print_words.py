@@ -6,6 +6,10 @@ from itertools import takewhile
 LONG_WORD = re.compile(r"\S{16,}")
 NO_BRIM = "This file has no brim"               # how filecheck.py begins these two warnings
 MAYBE_NO_BRIM = "Could not tell whether this file has a brim"
+NO_PICTURE = "No preview for this file."
+STILL = "You can still print it."
+ESTIMATE = ("This shows what the app has sent, not what the printer has really done. Look at the real "
+            "print too.")
 READ_THEM = "I have read the warnings and want to print it anyway"
 
 
@@ -65,7 +69,8 @@ def facts(summary):
     """Size, time and filament, in one line."""
     found = []
     if summary.size:
-        found.append(" x ".join(f"{mm:.0f}" if mm >= 10 else f"{mm:.1f}" for mm in summary.size) + " mm.")
+        found.append(" x ".join(f"{mm:.0f}" if mm >= 10 else f"{mm:.1f}" for mm in summary.size)
+                     + (" mm." if summary.size_is_model else " mm, with brim and start line."))
     if summary.seconds is not None:
         hours, minutes = divmod(max(1, round(summary.seconds / 60)), 60)
         found.append("About " + (f"{hours} h {minutes} min" if hours else f"{minutes} min")
