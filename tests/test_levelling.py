@@ -8,7 +8,8 @@ from test_paper_test import Person, connected_person, nothing_saved, safe  # noq
 
 from vector3 import bed_height, fake_printer, levelling, moves
 from vector3.gate import Limits
-from vector3.paper_test import BIGGEST_STEP, LOOSE
+from vector3.panels.bed_pictures import SHEETS
+from vector3.paper_test import BIGGEST_STEP
 
 PERFECT = (-0.1, -0.1, -0.1, -0.1)      # all four drag at the height the levelling uses
 
@@ -193,9 +194,27 @@ def test_a_new_sheet_is_impossible_to_miss(person):
     person.tilt = (0.35, 0.35, 0.35, 0.35)
     person.press("start")
     while person.panel._run.sheets == 1:
+        person.reads_on = True
+        person.settle()
+        person.reads_on = False
         person.step()
-    assert person.panel.heading.text() == "Add a sheet: now use 2 sheets together"
-    assert person.panel.buttons[LOOSE][1].text() == "Loose with 2 sheets"
+    panel = person.panel
+    assert panel.heading.text() == "Add a sheet: now use 2 sheets together"
+    assert panel.picture.isVisible() and panel.picture.kind == SHEETS
+    assert panel.next.isVisible() and not panel.buttons["loose"][1].isVisible()    # nothing to answer yet
+    person.reads_on = True
+    person.settle()
+    assert panel.buttons["loose"][1].isVisible()
+    assert panel.buttons["loose"][1].text() == "1   Loose\nwith 2 sheets"
+    assert panel.last.text() == "All the sheets out and hood fully closed? Then answer."
+    while panel._run.point == 0:                    # the next point starts with one again
+        person.step()
+    person.reads_on = False
+    while panel.page == "pencil":
+        person.step()
+    assert panel._run.sheets == 1 and panel.heading.text() == "Back to one sheet of paper"
+    panel.next.click()
+    assert panel.buttons["loose"][1].isVisible() and panel.buttons["loose"][1].text() == "1   Loose"
 
 
 @pytest.mark.parametrize("bottom", [129.1, 131.0, 134.1])

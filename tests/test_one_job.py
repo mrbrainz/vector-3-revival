@@ -340,7 +340,11 @@ def test_controls_come_back_however_it_ends(ready, monkeypatch, job, way):
         (paper.leave if job == PAPER else filament.leave).click()
     elif way == "failed" and job == PAPER:
         for _ in range(4):                      # the pencil never fits: it gives up
-            run_until(paper.buttons["pencil_stuck"][1].isEnabled)
+            run_until(lambda: not paper.next.isHidden() or paper.at_answers)
+            while not paper.next.isHidden():
+                run_until(lambda: paper.settled)
+                paper.next.click()
+            run_until(lambda: paper.settled and paper.buttons["pencil_stuck"][1].isEnabled())
             paper.buttons["pencil_stuck"][1].click()
             run_until(lambda: not paper._moving)
         assert not paper.running

@@ -9,7 +9,7 @@ from PySide6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QMainWindow, QMessag
                                QPushButton, QScrollArea, QVBoxLayout, QWidget)
 
 from . import link as L
-from . import bed_height, chooser, places, ports, style
+from . import chooser, places, ports, style
 from .fake_printer import FakePort
 from .panels import find_panels
 from .panels.connection import ConnectionPanel
@@ -232,7 +232,8 @@ class MainWindow(QMainWindow):
         self._status_soon.timeout.connect(self._show_statuses)
         for news in (worker.reading, worker.state_changed, worker.busy_changed, worker.claimed,
                      worker.material_changed, worker.stopping, worker.stopped, worker.restarted,
-                     worker.closed, self.setup.progressed, self.printing.progressed, self.past.standing_changed):
+                     worker.closed, self.setup.progressed, self.printing.progressed, self.past.standing_changed,
+                     self.paper_test.job_changed):
             news.connect(self._statuses_changed)
         self._show_statuses()
         for news in (worker.state_changed, worker.stopping, worker.stopped, worker.closed):
@@ -305,6 +306,8 @@ class MainWindow(QMainWindow):
 
     def _show_place(self, name):
         if self.place:
+            if self.pages[self.place].isAncestorOf(self.focusWidget()):
+                self._scroll.setFocus()         # else Qt gives the keyboard to STOP, and Space would press it
             self.pages[self.place].hide()       # the filament panel turns its heat off here
         self.place = ""
         self._settle_setup()
@@ -335,13 +338,16 @@ class MainWindow(QMainWindow):
         """How each place stands. Only what the app knows. Help has nothing to say."""
         for name, status in ((places.SET_UP, self.setup.standing), (places.PRINT, self.printing.standing),
                              (places.FILAMENT, self.material.standing),
-                             (places.BED, "Measured" if bed_height.is_measured() else "Not measured"),
+                             (places.BED, self.paper_test.standing),
                              (places.PAST, self.past.standing), (places.PRINTER, self.connection.standing)):
             self.places.buttons[name].say(status)
         self._show_strip()
 
     def _show_strip(self):
-        """One strip and one sentence, not a reason in every panel. Only during a print."""
+        """One strip and one sentence, not a reason in every panel. Only one job goes on at a time."""
+        if self.paper_test.going_on and self.place != places.BED:
+            self.strip.say(self.paper_test.going_on, "", self.paper_test.way_back, places.BED)
+            return
         if not self.printing.running or self.place == places.PRINT:
             self.strip.hide()
             return

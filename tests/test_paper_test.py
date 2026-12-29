@@ -76,12 +76,18 @@ class Person:
     def __init__(self, window, tilt=TILT):
         self.window, self.panel, self.tilt = window, window.paper_test, tilt
         self.lowest, self.answers = [99.0] * len(POINTS), 0
+        self.panel.settle_seconds = 0       # what it is for has tests of its own
+        self.reads_on = True                # turns the cards up to the one with the answers
         go(window, places.BED)
 
     def settle(self):
         worker = self.window.worker
         run_until(lambda: not self.panel._moving and not worker._doing and not worker._jobs
                   and not self.panel._doing, limit=30)
+        while self.reads_on and self.panel.next.isVisible():
+            card = self.panel._card
+            self.panel.next.click()
+            assert self.panel._card == card + 1 and self.panel.next.isVisible() == self.panel._on_step
 
     def press(self, name):
         button = self.panel.buttons[name][1]
@@ -475,7 +481,7 @@ def to_bad_review(person):
     person.tilt = BAD
     result = person.run()
     assert not result.can_save and result.oddest_first[0] == 1
-    assert person.panel.buttons["again_0"][1].text() == "Front right (the odd one out)"
+    assert person.panel.buttons["again_1"][1].text() == "Front right (the odd one out)"
     person.tilt, person.answers = (0, 0, 0, 0), 0
     return result
 
@@ -499,12 +505,12 @@ def test_one_bad_point_is_measured_again_and_the_height_saved(either, files, for
     monkeypatch.setattr(moves, "move_head",
                         lambda p, x, y: (sideways.append((fake.actual["Z"], x, y)), real(p, x, y)))
     since = len(fake.executed)
-    person.press("again_0")
+    person.press("again_1")
     ran = [c for c in fake.executed[since:] if c != "M105"]
     assert [c for c in ran if c.startswith("G28")] == ["G28 Z", "G28 X Y"]
     assert sideways == [(fake_printer.BED_BOTTOM, *POINTS[1][1:])]      # with the bed at the bottom
     panel, run = person.panel, person.panel._run
-    assert panel.page == "pencil" and panel.heading.text() == "Measuring again: front right"
+    assert panel.page == "pencil" and panel.where.text() == "Measuring again: front right"
     assert fake.actual["Z"] > (8 if measured else 20)
     assert run.result is None and not panel.buttons["save"][1].isVisible()
     panel._save()                                                       # a press that got past that
@@ -527,14 +533,14 @@ def test_one_bad_point_is_measured_again_and_the_height_saved(either, files, for
 def test_still_not_agreeing_cannot_be_saved(person, files):  # noqa: F811
     to_bad_review(person)
     person.tilt = BAD
-    person.press("again_0")
+    person.press("again_1")
     person.until("review")
     assert not person.panel._run.result.can_save and not person.panel.buttons["save"][1].isEnabled()
     person.tilt = (0, 0, 0, 0)
     person.press("again_3")                     # another point, which was right: no help
     person.until("review")
     assert not person.panel._run.result.can_save and nothing_saved(files)
-    person.press("again_0")                     # and as often as wanted
+    person.press("again_1")                     # and as often as wanted
     person.until("review")
     assert person.panel._run.result.can_save and nothing_saved(files)
 
@@ -545,7 +551,7 @@ def test_half_a_measurement_leaves_nothing_to_save(person, files, how, step):  #
     to_bad_review(person)
     window, panel, run = person.window, person.panel, person.panel._run
     fake = printer(window)
-    person.press("again_0")
+    person.press("again_1")
     person.until(step)
     if how == "stop":
         window.stop.click()
@@ -575,7 +581,7 @@ def test_stop_and_closing_while_the_bed_comes_up_again(person, files, for_real):
     window, run = person.window, person.panel._run
     homed = printer(window).executed.count("G28 Z")
     window.connection.port.speed = 5
-    person.panel.buttons["again_0"][1].click()
+    person.panel.buttons["again_1"][1].click()
     run_until(lambda: printer(window).executed.count("G28 Z") > homed)
     assert not person.panel.buttons["save"][1].isEnabled() and run.result is None
     window.stop.click()
@@ -589,13 +595,13 @@ def test_hood_up_on_the_review_screen_keeps_the_result(person):
     old = to_bad_review(person)
     fake = printer(person.window)
     fake.hood_up()
-    person.panel.buttons["again_0"][1].click()
+    person.panel.buttons["again_1"][1].click()
     person.settle()
     assert person.panel.page == "review" and person.panel._run.result is old
     assert "hood" in person.panel.status.text() and not fake.motors_on
     fake.close_hood()
-    run_until(lambda: person.panel.buttons["again_0"][1].isEnabled())
-    person.press("again_0")
+    run_until(lambda: person.panel.buttons["again_1"][1].isEnabled())
+    person.press("again_1")
     fake.hood_up()                              # and in the middle of the measurement
     person.panel.buttons["pencil_fits"][1].click()
     before = fake.actual["Z"]
@@ -625,4 +631,4 @@ def test_the_review_fits_in_a_narrow_window(person):
         assert person.panel.minimumSizeHint().width() <= person.panel.width()
         assert window._scroll.horizontalScrollBar().maximum() == 0
         if page == "review":
-            person.press("again_0")
+            person.press("again_1")

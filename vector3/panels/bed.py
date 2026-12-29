@@ -5,6 +5,8 @@ from PySide6.QtWidgets import (QButtonGroup, QGridLayout, QGroupBox, QHBoxLayout
 from .. import link as L
 from .. import moves, places, ports, style
 from ..gate import NOT_MEASURED, Refused
+from ..levelling import Levelling
+from ..paper_test import PaperTest
 
 DISTANCES = (1, 10, 50)     # mm
 CLOSEST = 5.0               # mm: these buttons bring the bed no nearer to the nozzle
@@ -40,12 +42,11 @@ def raise_(printer, distance):
 
 class BedPanel(QGroupBox):
     def __init__(self, worker):
-        super().__init__("Move the bed")
+        super().__init__("Move the bed by hand")
         self._worker = worker
         self._doing = ""
         self.place = QLabel(wordWrap=True)
         self.bottom = self._button("Bed to bottom", to_bottom, "Sending the bed to the bottom")
-        style.role(self.bottom, "main")
         self.bottom.setToolTip("Lowers the bed all the way, then lets the motors go.")
         self.motors = self._button("Motors off", motors_off, "Turning the motors off")
         self.motors.setToolTip("The app then no longer knows where the bed is.")
@@ -75,6 +76,8 @@ class BedPanel(QGroupBox):
         grid.addWidget(self.raise_, 3, 0)
         grid.addWidget(self.lower, 3, 1)
         self.distances[10].setChecked(True)
+        # During those only their own card shows, and nothing here could be used.
+        worker.claimed.connect(lambda job: self.setHidden(job in (PaperTest.name, Levelling.name)))
         worker.busy_changed.connect(self._show_busy)
         for news in (worker.state_changed, worker.reading, worker.claimed, worker.stopping,
                      worker.stopped, worker.restarted):
@@ -138,4 +141,4 @@ class BedPanel(QGroupBox):
         self.place.setVisible(bool(text))
 
 
-PANEL, ORDER, PLACE = BedPanel, 30, places.BED
+PANEL, ORDER, PLACE = BedPanel, 40, places.BED

@@ -128,9 +128,12 @@ def test_each_place_says_how_it_stands(window):
     says(window, places.BED, "Not measured")
     says(window, places.PRINTER, "Not connected")
     assert window.places.buttons[places.HELP].status == ""
+    ports.remember(PRINTER)
+    bed_height.save(133.56, 134.1)
     window.setup.check.setChecked(True)
     window.setup.main.click()
     says(window, places.SET_UP, "Step 2 of 7")
+    says(window, places.BED, "Measured")
     window.connection.button.click()
     says(window, places.PRINTER, "Connected")
     says(window, places.SET_UP, "Step 3 of 7")
@@ -144,9 +147,7 @@ def test_each_place_says_how_it_stands(window):
     run_until(window.halted.isVisible)
     window.halted.button.click()
     says(window, places.PRINT, "Ready")
-    ports.remember(PRINTER)
-    bed_height.save(133.56, 134.1)
-    says(window, places.BED, "Measured")
+    says(window, places.BED, "Practice only")       # it is the pretend printer that is connected
 
 
 def test_never_ready_while_something_stops_a_print(connected, monkeypatch):
