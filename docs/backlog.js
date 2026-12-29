@@ -81,108 +81,37 @@ window.BACKLOG = {
   "B41",
   "B42",
   "B44",
+  "B47",
   "B48",
   "B49",
-  "B50"
+  "B50",
+  "B55"
  ],
  "activities": [
   {
-   "id": "B18",
-   "order": 18,
-   "phase": "A6",
-   "size": "S",
-   "status": "Backlog",
-   "depends": [],
-   "read": [
-    "CONTEXT.md",
-    "printer/NOTES.md"
-   ],
-   "title": "Fix the Z jump at the low sticky spot",
-   "description": "The bed still jumps at one low height on the way up. Find whether it is the rod, a guide or something catching. A jump during a print would ruin the height.",
-   "done_when": "Five slow full-height trips with no jump, and the height repeats afterwards."
-  },
-  {
-   "id": "B20",
-   "order": 20,
-   "phase": "A7",
-   "size": "S",
-   "status": "Backlog",
-   "depends": [
-    "B14",
-    "B17",
-    "B34"
-   ],
-   "read": [
-    "CONTEXT.md",
-    "printer/NOTES.md"
-   ],
-   "title": "Test hotter, then unlock ABS",
-   "description": "The manual allows ABS at 240-260 C nozzle and 90-100 C bed; we have only tested to 198 C. Before going hotter: check for nozzle leaks, find out whether the print head has a PTFE liner (it can give off harmful fumes from about 240-250 C), arrange ventilation, and have Stop and the watchdog proven. Then small supervised steps. The published firmware has its own heater watch switched off.",
-   "done_when": "Each step up is logged and the owner has decided. If yes, ABS is unlocked in limits.toml.",
-   "note": "[after_off] highest = 225 in limits.toml suits PLA only: ABS needs its own number."
-  },
-  {
-   "id": "B31",
-   "order": 31,
-   "phase": "A6",
-   "size": "S",
-   "status": "Backlog",
-   "depends": [],
-   "read": [
-    "vector3/filecheck.py",
-    "vector3/limits.toml"
-   ],
-   "title": "Keep prints off the metal clip",
-   "description": "A metal clip stands above the glass at the front centre of the bed. The file check does not know about it, so a wide part could send the nozzle into it. Have the owner measure how far it reaches, then refuse files that go low over it. Check the two small black clips at the back too.",
-   "done_when": "A file that goes low over a clip is refused, and the cube still passes."
-  },
-  {
-   "id": "B43",
-   "order": 43,
-   "phase": "A8",
-   "size": "S",
-   "status": "Backlog",
-   "depends": [
-    "B37",
-    "B38",
-    "B39",
-    "B40",
-    "B41",
-    "B42",
-    "B50"
-   ],
-   "read": [
-    "README.md",
-    "requirements.txt"
-   ],
-   "title": "Get ready to go public",
-   "description": "Choose a licence that works with Printrun (GPL v3 or later) and check PySide6's terms. Rewrite the README for strangers: what it does, Mac only, how well tested, mains and heat warnings, no guarantee. Add how to report a problem or help. Search the files and the whole git history for personal details: email address, name in paths, USB serial number, logs, photos. Check that we may share the manual, firmware and model files we include or quote.",
-   "done_when": "The owner has approved the licence, the README and the result of the personal-details search. Only the owner makes the repo public.",
-   "note": "First look on 2026-12-17: commit addresses are already GitHub's private ones; the USB serial number or user name is in CONTEXT.md, ports.py, two tests, and the notes, checklist and scripts in printer/. If the history holds anything private, the owner decides between rewriting it and starting the public repo fresh. Also decide what to do with printer/cube_20mm.gcode, which holds this owner's old height, and fix the diary's pointer to commit 54c11ae if the history is not kept. REAL_PRINTER_ALLOWED: suggested to become only an off switch, as choosing the printer, the firmware check and the Stop test now guard it; the owner decides."
-  },
-  {
-   "id": "B45",
-   "order": 45,
-   "phase": "A4",
+   "id": "B63",
+   "order": 101,
+   "phase": "A9",
    "size": "M",
-   "status": "Backlog",
-   "depends": [
-    "B44"
-   ],
+   "status": "In progress",
+   "depends": [],
    "read": [
-    "vector3/paper_test.py",
-    "vector3/levelling.py",
-    "vector3/moves.py",
-    "vector3/panels/paper_test.py"
+    "vector3/window.py",
+    "vector3/style.py",
+    "vector3/panels/__init__.py",
+    "vector3/panels/temperatures.py",
+    "vector3/panels/filament.py",
+    "vector3/panels/setup.py",
+    "../vector-3/ux/plan.md"
    ],
-   "title": "Add a \"Check the bed\" screen",
-   "description": "For checking the bed by feel, mainly after levelling. Visit the four points in any order, nudge the bed up or down by 0.05 or 0.1 mm, see the live height compared with the last measured one, and measure a point again. The guided paper test stays the default. Heaters must be off. Do the pencil check once after each homing, not at every point. Always lower the bed before moving sideways, limit every step up near the nozzle, keep the safety floor, and stay at Y15 or more (metal clip). Home again if a reading looks wrong or the motors may have let go.",
-   "done_when": "On the pretend printer, all four points can be visited in any order with one pencil check, and tests show the bed is lowered before each sideways move and never passes the floor. The owner has then tried it on the real printer after seeing the commands.",
-   "note": "Idea from the original Eaglemoss calibration screen. Fewer pencil checks means less protection if the bed slips at the sticky spot (B18): the owner should agree to that before it is built. Decide how far to lower the bed between points."
+   "title": "New frame: a list of places, with STOP on top",
+   "description": "Replace the one long page with a list of places down the side (Print, Filament, Bed, Help, Printer) and one page at a time. Set up comes first in the list until it is done, then moves inside Printer. A fixed top bar holds STOP, both temperatures and the power switch line. Today's panels move in as they are, and danger, stopped and notice strips show above every page. A place is listed only once it has something in it. Each place shows one short line on how it stands, using only what the app knows. If the list does not fit at the side in a window as narrow as today's smallest, it becomes a row along the top.",
+   "done_when": "Every feature can still be reached. STOP, both temperatures, the message strips and, with the pretend printer, a PRACTICE label show on every page, down to the smallest window. Leaving a hot filament job asks first, and leaving turns the heat off. No text says STOP is at the bottom. The Stop test passes on the pretend printer. No place ever says Ready while something stops a print.",
+   "note": "Step 1 of the design plan. Watch for: hiding the Filament panel turns its heat off (hideEvent), so changing page would end the job; the Stop test and the cancel message say STOP is at the bottom; the pretend printer note is only in the Connection panel."
   },
   {
    "id": "B46",
-   "order": 46,
+   "order": 102,
    "phase": "A5",
    "size": "S",
    "status": "In progress",
@@ -196,116 +125,50 @@ window.BACKLOG = {
    "title": "Raise the bed while the nozzle heats",
    "description": "The nozzle reaches full heat with the bed at the bottom, then waits about 54 seconds while the bed climbs, and can ooze. Home first, raise the bed at F150 to about 15 mm from the nozzle while both heat, then make only the short final approach at F150 once hot. The printer lets its motors go after about 6 minutes without a move: if heating takes that long, home again before going on. While the bed climbs, say \"Raising the bed\" and about how long it takes, not \"Getting ready\".",
    "done_when": "On the pretend printer, the long climb happens while heating, a slow heat-up homes again, and the file check passes the new start. After the owner has seen the commands, a real print starts with a whole prime line and at most about 10 seconds between full heat and priming.",
-   "note": "Built in the app (early_raise.py), so no new profile or slicing is needed; only files that start exactly like the profile are changed. Passes on the pretend printer. Left: the owner sees the commands, and one real print shows a whole prime line."
+   "note": "Groucho is building this in the Groucho copy, and joins it into the team copy after B63 has passed (Larry decided to bring it in, as the owner asked, 2026-12-29). Join the late nozzle start from the public copy by hand: only the B46 parts of early_raise.py, printjob.py and tests/test_start_and_end.py, keeping newer code such as the bed-forward move and the 0-140 bed. The public copy stays as it is. Moe also tests: a bed that warms slowly, so the printer homes again; Stop and Cancel while the nozzle waits; a bed that never gets warm enough ends with the heat off; the page says it is warming the bed. Then Blocked until the owner has seen the exact commands in the new order and done one real print with a whole prime line."
   },
   {
-   "id": "B47",
-   "order": 47,
-   "phase": "A5",
-   "size": "S",
-   "status": "In progress",
-   "depends": [],
-   "read": [
-    "vector3/printjob.py",
-    "vector3/gate.py",
-    "vector3/filecheck.py",
-    "printer/vector3_template_do_not_import.ini"
-   ],
-   "title": "Lower the bed fully when a print ends",
-   "description": "The app should lower the bed 10 mm more at the end, but never does after a finished print: the M84 in the slicer end code lets the motors go, so the app no longer knows where the bed is and skips the move. The bed stays 5 mm below the top of the part. Send it to the bottom instead, after a finished or cancelled print, with the heaters already off. Keep the first 5 mm drop before the head moves away. After a fault or Stop, still move nothing.",
-   "done_when": "On the pretend printer, finished and cancelled prints end with the heaters off, the bed at the bottom and the motors off, and Stop and faults move nothing. The owner has seen the commands and one real print has ended this way.",
-   "note": "Built in printjob.py: heaters off, G28 Z, motors off; skipped if the part is within 3 mm of full height. Passes on the pretend printer. Left: the owner sees the commands, and one real print ends this way."
-  },
-  {
-   "id": "B51",
-   "order": 51,
-   "phase": "A8",
-   "size": "M",
-   "status": "Backlog",
-   "depends": [],
-   "read": [
-    "Open Vector 3.command",
-    "vector3/app.py",
-    "vector3/notify.py",
-    "vector3/style.py"
-   ],
-   "title": "Make it a proper Mac app",
-   "description": "Open Vector 3 from the Dock or Applications with its own icon and no Terminal window, and show notifications as \"Vector 3\". Keep the crash guard, the log folder and the one-app-at-a-time lock working. Python may still need installing in the first version; say so plainly if it is missing.",
-   "done_when": "The app opens by double-clicking its icon with no Terminal window, a real notification shows the app's name, and the crash guard still turns the heat off if the app is killed (pretend printer).",
-   "note": "Owner's go-ahead for the idea on 2026-12-17. Fit its look to the outcome of B55."
-  },
-  {
-   "id": "B52",
-   "order": 52,
-   "phase": "A5",
-   "size": "M",
-   "status": "Backlog",
-   "depends": [],
-   "read": [
-    "vector3/printjob.py",
-    "vector3/panels/printing.py",
-    "vector3/chosen.py"
-   ],
-   "title": "Keep a history of prints",
-   "description": "Record each print by itself: file, printer, start, time taken, bed height used, temperatures and how it ended. Let the person add a note and photos, see the list and delete entries. It is kept only on this Mac, in the settings folder, and a fault in it must never disturb a print.",
-   "done_when": "Finished, failed, stopped and cancelled prints each appear once with the right details, notes survive a restart, and a damaged history file does not stop the app or a print.",
-   "note": "Where it goes in the app depends on B55."
-  },
-  {
-   "id": "B53",
-   "order": 53,
-   "phase": "A5",
+   "id": "B64",
+   "order": 103,
+   "phase": "A9",
    "size": "M",
    "status": "Backlog",
    "depends": [
-    "B52"
+    "B63"
+   ],
+   "read": [
+    "vector3/panels/printing.py",
+    "vector3/window.py",
+    "../vector-3/ux/plan.md"
+   ],
+   "title": "Print page: check, print and cool down, one page at a time",
+   "description": "Split the Print panel into Ready, Checking a file, Printing, Cooling down and Finished. The time left is the biggest thing while printing. During a print the other places can be read but not used: one sentence says why, and a strip leads back to the print. The printing code (printjob.py) stays as it is. A print file can be chosen or dragged onto the page. The time left also shows in the list.",
+   "done_when": "On the pretend printer, a print goes from choosing a file to \"The part can come off now\", and finished, cancelled, stopped and failed prints each end on the right page. Every reason why Print cannot be pressed still shows. Refusals and warnings are never hidden under \"All the details\". A dragged file gets the same check as a chosen one, and a drop during a print changes nothing.",
+   "note": "Step 2 of the design plan. \"How did it turn out?\" comes with B52, which keeps the answer."
+  },
+  {
+   "id": "B65",
+   "order": 104,
+   "phase": "A9",
+   "size": "M",
+   "status": "Backlog",
+   "depends": [
+    "B64"
    ],
    "read": [
     "vector3/filecheck.py",
-    "vector3/panels/filament.py",
-    "vector3/panels/printing.py"
+    "vector3/printjob.py",
+    "vector3/panels/printing.py",
+    "../vector-3/ux/plan.md"
    ],
-   "title": "Track the filament left on the spool",
-   "description": "Keep a running estimate of what is left: the person enters the spool's size once, and each print and each loading takes its share off. Warn before a print that needs more than is left, without blocking it. Always call it an estimate, as the feeder can slip.",
-   "done_when": "Finished and part-finished prints take off the right length, a print that needs more than is left gives a warning first, and the person can correct the amount.",
-   "note": "The spool holds 100 g of 1.75 mm filament (manual, p5). A print was lost to a short spool on 2026-12-23, which this warning would have caught before it started. Where it goes in the app depends on B55."
-  },
-  {
-   "id": "B54",
-   "order": 54,
-   "phase": "A4",
-   "size": "M",
-   "status": "Backlog",
-   "depends": [],
-   "read": [
-    "docs/guide.md",
-    "vector3/panels/guide.py"
-   ],
-   "title": "Help with a print that went wrong",
-   "description": "Pick what the print looks like from a short list with pictures, such as stringing, not sticking, an unreadable bottom or gaps, and get one thing to try at a time, in order. Only suggest settings inside the app's limits. Say how well each tip is known, as the guide does.",
-   "done_when": "Each listed problem leads to one clear first step and a next one if that did not help, and nothing suggests going past the heat limits or the app's bed height range.",
-   "note": "Where it goes in the app depends on B55."
-  },
-  {
-   "id": "B55",
-   "order": 55,
-   "phase": "A9",
-   "size": "L",
-   "status": "In progress",
-   "depends": [],
-   "read": [
-    "vector3/window.py",
-    "vector3/style.py",
-    "vector3/panels/setup.py"
-   ],
-   "title": "Redesign the app around one thing at a time",
-   "description": "The owner finds the app crowded: every panel is on one long page, with a lot of text. Research good design for this kind of app, propose wireframes, and let the owner choose before anything is built. Cover first-time setup, the everyday print, bed care, filament, faults and cooling down. Stop, temperatures and danger messages must always be in view, and no safety step may be lost to make a screen simpler.",
-   "done_when": "The owner has chosen a direction from wireframes, and the building work is split into tickets of its own.",
-   "note": "Asked for by the owner on 2026-12-17. The research and wireframes are by \"Larry\", a UX research agent."
+   "title": "Show a preview of the part on the bed",
+   "description": "Draw the part from the print file's own lines, at its real size and place on the bed, from one fixed angle. The part is yellow; brim, supports and other extra lines are grey. While printing, the picture fills in and the rest is faint; this is an estimate, from the lines sent. Draw it on its own thread, and drop fine detail for very big files. No turning, zooming or layer slider.",
+   "done_when": "The cube and the Game Gear door match PrusaSlicer's view in shape, size and place, and a file without line types still draws. A slow or failed preview never blocks or changes the file check or the print, and Stop on the pretend printer is as quick while a very big file is drawn. The owner has then done a whole practice print, and what they found is dealt with or has a ticket.",
+   "note": "Step 3 of the design plan. A trial on 2026-12-29 drew the cube and door in under 0.2 s, and 520,000 lines in 5 s. Do not build at the same time as B56 or B57: all change filecheck.py."
   },
   {
    "id": "B56",
-   "order": 56,
+   "order": 105,
    "phase": "A5",
    "size": "S",
    "status": "Backlog",
@@ -322,7 +185,7 @@ window.BACKLOG = {
   },
   {
    "id": "B57",
-   "order": 57,
+   "order": 106,
    "phase": "A5",
    "size": "L",
    "status": "Backlog",
@@ -339,8 +202,171 @@ window.BACKLOG = {
    "done_when": "A file with empty start and end G-code prints on the pretend printer with the app's start and end, files sliced with today's settings still print the same, and the file check still refuses unsafe files."
   },
   {
+   "id": "B66",
+   "order": 107,
+   "phase": "A9",
+   "size": "M",
+   "status": "Backlog",
+   "depends": [
+    "B63",
+    "B64"
+   ],
+   "read": [
+    "vector3/window.py",
+    "vector3/panels/printing.py",
+    "vector3/style.py",
+    "vector3/printjob.py",
+    "tests/test_start_and_end.py",
+    "../vector-3/ux/plan.md"
+   ],
+   "title": "Clear pages for danger, stopped and \"cannot tell\"",
+   "description": "Danger fills the window under the top bar and hides the list, with what to do first and why second. \"You stopped the print\" and \"The app cannot tell how hot it is\" become calm, full pages. Only danger is red. Say the bed was not lowered only when that is so.",
+   "done_when": "Each fault the pretend printer can make shows the right page from every place. Danger stays until the app knows the heat is off, STOP is never covered, and the questions asked when closing the app still work. After a Stop or fault while the bed moves forward at the end of a print, the page does not say the bed was not lowered. If the app is not sure where the bed is, it keeps the warning. The test that a fault moves nothing checks that no G0, G1 or G28 of any kind is sent, not only G28 Z.",
+   "note": "Step 4 of the design plan. In printjob.py change wording only: what the printer is sent stays the same (found by Moe, team/reports/B47.md)."
+  },
+  {
+   "id": "B69",
+   "order": 108,
+   "phase": "A9",
+   "size": "M",
+   "status": "Backlog",
+   "depends": [
+    "B63"
+   ],
+   "read": [
+    "vector3/panels/filament.py",
+    "vector3/panels/material.py",
+    "../vector-3/ux/plan.md"
+   ],
+   "title": "Filament page: loading and unloading as cards",
+   "description": "Put the plastic choice and loading on one page, then one card for each push: \"Is plastic coming out?\" Not yet, Yes or Badly. The time until the heat goes off by itself is always shown. Keys 1, 2 and 3 answer.",
+   "done_when": "On the pretend printer, loading and unloading work as before, the heat still goes off by itself if nobody answers, and ABS is still locked. A key answers only the card on screen, once, and does nothing while filament moves.",
+   "note": "Step 7 of the design plan. B60 and B62 add to this page, so they are best done after it."
+  },
+  {
+   "id": "B52",
+   "order": 109,
+   "phase": "A5",
+   "size": "M",
+   "status": "Backlog",
+   "depends": [
+    "B64"
+   ],
+   "read": [
+    "vector3/printjob.py",
+    "vector3/panels/printing.py",
+    "vector3/chosen.py",
+    "../vector-3/ux/plan.md"
+   ],
+   "title": "Keep a history of prints",
+   "description": "Record each print by itself: file, printer, start, time taken, bed height used, temperatures and how it ended. After a print, ask \"How did it turn out?\" (Good, Not right or Skip) and offer a note. Show the list as its own place, Past prints, where entries can be deleted. It is kept only on this Mac, in the settings folder, and a fault in it must never disturb a print.",
+   "done_when": "Finished, failed, stopped and cancelled prints each appear once with the right details, the answers and notes survive a restart, and a damaged history file does not stop the app or a print.",
+   "note": "Step 8 of the design plan. The owner chose a note and no photos (2026-12-18)."
+  },
+  {
+   "id": "B53",
+   "order": 110,
+   "phase": "A5",
+   "size": "M",
+   "status": "Backlog",
+   "depends": [
+    "B52",
+    "B69"
+   ],
+   "read": [
+    "vector3/filecheck.py",
+    "vector3/panels/filament.py",
+    "vector3/panels/printing.py",
+    "../vector-3/ux/plan.md"
+   ],
+   "title": "Track the filament left on the spool",
+   "description": "Keep a running estimate of what is left: the person enters the spool's size once, and each print and each loading takes its share off. Warn before a print that needs more than is left, without blocking it. Always call it an estimate, as the feeder can slip.",
+   "done_when": "Finished and part-finished prints take off the right length, a print that needs more than is left gives a warning first, and the person can correct the amount.",
+   "note": "The spool holds 100 g of 1.75 mm filament (manual, p5). A print was lost to a short spool on 2026-12-23, which this warning would have caught before it started. Step 9 of the design plan: the amount shows on the Filament page and in the list."
+  },
+  {
+   "id": "B60",
+   "order": 111,
+   "phase": "A5",
+   "size": "L",
+   "status": "Backlog",
+   "depends": [
+    "B69"
+   ],
+   "read": [
+    "vector3/printjob.py",
+    "vector3/safety.py",
+    "vector3/gate.py",
+    "vector3/panels/printing.py",
+    "vector3/panels/filament.py"
+   ],
+   "title": "Pause a print to change the filament, then carry on",
+   "description": "A Pause button stops at a safe point, draws the filament back, lowers the bed clear of the nozzle, and guides the person through taking the old filament out and feeding the new one in until it flows. Carry on returns to the same place and height. The safety checks keep running, and the nozzle turns off if nobody comes back in time, with the bed kept warm so the part stays stuck. The printer ignores everything while the hood is up, so first find out whether filament can be changed with it closed.",
+   "done_when": "On the pretend printer, a paused print carries on with no line missed or printed twice, a forgotten pause turns the nozzle off, and Stop works throughout. On the real printer, the owner changes filament partway through a small cube and it finishes.",
+   "note": "The Parts Tray Holder was lost at 38.1 of 59.9 mm on 2026-12-23, after nearly 10 hours: the spool ran low, and the feeder gripped new filament pushed in behind the old but nothing came out. So take the old piece out first, and check that plastic flows before carrying on."
+  },
+  {
+   "id": "B67",
+   "order": 112,
+   "phase": "A9",
+   "size": "M",
+   "status": "Backlog",
+   "depends": [
+    "B63"
+   ],
+   "read": [
+    "vector3/panels/setup.py",
+    "vector3/stop_test.py",
+    "vector3/panels/connection.py",
+    "../vector-3/ux/plan.md"
+   ],
+   "title": "Setup and the Stop test, one step at a time",
+   "description": "Show the setup list with the next step on top, then one step on each page, with very large words when it is time to press STOP. Steps lead to the right place and back. What the Stop test does and proves (stop_test.py, proof.py) stays the same. The Printer page gets the new words (words.md 3, 4 and 5), and \"Homed: yes\" is no longer shown: the app speaks up only when the person must act.",
+   "done_when": "All seven steps can be done on the pretend printer, and a person can stop part way and return. A real printer stays locked until the same proofs exist. The Printer page uses the new words (words.md 3, 4 and 5) and does not show \"Homed: yes\". It still says when the person must act.",
+   "note": "Step 5 of the design plan."
+  },
+  {
+   "id": "B68",
+   "order": 113,
+   "phase": "A9",
+   "size": "M",
+   "status": "Backlog",
+   "depends": [
+    "B63"
+   ],
+   "read": [
+    "vector3/panels/paper_test.py",
+    "vector3/panels/bed.py",
+    "../vector-3/ux/plan.md"
+   ],
+   "title": "Bed page: paper test and levelling as cards with pictures",
+   "description": "One action on each card, with a drawing of the nozzle, paper and bed or a map of the corners. Keys 1, 2, 3 and space answer. Moving the bed by hand and fine-tuning sit below, less prominent. The steps and moves behind them stay the same.",
+   "done_when": "On the pretend printer, the paper test and levelling give the same results as before. A key answers only the card on screen, once, and does nothing while the bed moves.",
+   "note": "Step 6 of the design plan."
+  },
+  {
+   "id": "B54",
+   "order": 114,
+   "phase": "A4",
+   "size": "M",
+   "status": "Backlog",
+   "depends": [
+    "B52",
+    "B63"
+   ],
+   "read": [
+    "docs/guide.md",
+    "vector3/panels/guide.py",
+    "../vector-3/ux/plan.md"
+   ],
+   "title": "Help with a print that went wrong",
+   "description": "Pick what the print looks like from a short list with pictures, such as stringing, not sticking, an unreadable bottom or gaps, and get one thing to try at a time, in order. Only suggest settings inside the app's limits. Say how well each tip is known, as the guide does. \"Not right\" in Past prints and after a print leads here: this ticket builds that link, and B52 only saves the answer.",
+   "done_when": "Each listed problem leads to one clear first step and a next one if that did not help, and nothing suggests going past the heat limits or the app's bed height range. Choosing \"Not right\" after a print, or opening such a print in Past prints, leads to this help.",
+   "note": "Step 10 of the design plan: it goes under Help, and \"Not right\" after a print (B52) leads to it. It needs real photos of failed prints."
+  },
+  {
    "id": "B58",
-   "order": 58,
+   "order": 115,
    "phase": "A5",
    "size": "M",
    "status": "Backlog",
@@ -357,7 +383,7 @@ window.BACKLOG = {
   },
   {
    "id": "B59",
-   "order": 59,
+   "order": 116,
    "phase": "A5",
    "size": "S",
    "status": "Backlog",
@@ -372,31 +398,35 @@ window.BACKLOG = {
    "done_when": "Following the page, a cube sliced in OrcaSlicer and one in Cura are both accepted by the app and print on the pretend printer."
   },
   {
-   "id": "B60",
-   "order": 60,
-   "phase": "A5",
+   "id": "B62",
+   "order": 117,
+   "phase": "A4",
    "size": "L",
    "status": "Backlog",
-   "depends": [],
+   "depends": [
+    "B69"
+   ],
    "read": [
-    "vector3/printjob.py",
+    "vector3/panels/filament.py",
     "vector3/safety.py",
     "vector3/gate.py",
-    "vector3/panels/printing.py",
-    "vector3/panels/filament.py"
+    "vector3/limits.toml",
+    "docs/guide.md",
+    "printer/NOTES.md"
    ],
-   "title": "Pause a print to change the filament, then carry on",
-   "description": "A Pause button stops at a safe point, draws the filament back, lowers the bed clear of the nozzle, and guides the person through taking the old filament out and feeding the new one in until it flows. Carry on returns to the same place and height. The safety checks keep running, and the nozzle turns off if nobody comes back in time, with the bed kept warm so the part stays stuck. The printer ignores everything while the hood is up, so first find out whether filament can be changed with it closed.",
-   "done_when": "On the pretend printer, a paused print carries on with no line missed or printed twice, a forgotten pause turns the nozzle off, and Stop works throughout. On the real printer, the owner changes filament partway through a small cube and it finishes.",
-   "note": "The Parts Tray Holder was lost at 38.1 of 59.9 mm on 2026-12-23, after nearly 10 hours: the spool ran low, and the feeder gripped new filament pushed in behind the old but nothing came out. So take the old piece out first, and check that plastic flows before carrying on."
+   "title": "Clear a filament jam, as a guided maintenance job",
+   "description": "A \"Clear a jam\" job for when filament will not load, unload or come out. It checks the feeder's spring screw, heats the nozzle hotter than for printing, pushes the stuck piece down and out with good filament behind it, then flushes until the colour runs clean and tests the flow at 190 C. Say early on not to yank the filament, as it can snap inside the head. It needs its own heat limit, for this job only, with its own time limit and cut-offs: the owner decides these.",
+   "done_when": "On the pretend printer, a jam is cleared and flushed, and every fault or walking away turns the heat off. The higher limit cannot be used for printing. On the real printer, the owner runs it from start to finish.",
+   "note": "Done by hand on 2026-12-23. Pulling back failed at 190 and 217 C and the filament snapped twice; pushing down cleared it at 220-234 C, set to 240. This nozzle is slow over the last few degrees, which the normal heating check takes for a fault. Find out first whether the print head has a PTFE lining (see B20)."
   },
   {
    "id": "B61",
-   "order": 61,
+   "order": 118,
    "phase": "A5",
    "size": "L",
    "status": "Backlog",
    "depends": [
+    "B57",
     "B60"
    ],
    "read": [
@@ -411,24 +441,128 @@ window.BACKLOG = {
    "note": "The join may show or be weak, and a part can come loose as the bed cools, so say so before starting."
   },
   {
-   "id": "B62",
-   "order": 62,
-   "phase": "A4",
-   "size": "L",
+   "id": "B51",
+   "order": 119,
+   "phase": "A8",
+   "size": "M",
    "status": "Backlog",
+   "depends": [
+    "B63",
+    "B64",
+    "B65",
+    "B66",
+    "B67",
+    "B68",
+    "B69"
+   ],
+   "read": [
+    "Open Vector 3.command",
+    "vector3/app.py",
+    "vector3/notify.py",
+    "vector3/style.py",
+    "../vector-3/ux/plan.md"
+   ],
+   "title": "Make it a proper Mac app",
+   "description": "Open Vector 3 from the Dock or Applications with its own icon and no Terminal window, and show notifications as \"Vector 3\". Keep the crash guard, the log folder and the one-app-at-a-time lock working. Python may still need installing in the first version; say so plainly if it is missing.",
+   "done_when": "The app opens by double-clicking its icon with no Terminal window, a real notification shows the app's name, and the crash guard still turns the heat off if the app is killed (pretend printer).",
+   "note": "Owner's go-ahead for the idea on 2026-12-17. Step 11 of the design plan: after the new design is in."
+  },
+  {
+   "id": "B31",
+   "order": 120,
+   "phase": "A6",
+   "size": "S",
+   "status": "Blocked",
    "depends": [],
    "read": [
-    "vector3/panels/filament.py",
-    "vector3/safety.py",
-    "vector3/gate.py",
-    "vector3/limits.toml",
-    "docs/guide.md",
+    "vector3/filecheck.py",
+    "vector3/limits.toml"
+   ],
+   "title": "Keep prints off the metal clip",
+   "description": "A metal clip stands above the glass at the front centre of the bed. The file check does not know about it, so a wide part could send the nozzle into it. Have the owner measure how far it reaches, then refuse files that go low over it. Check the two small black clips at the back too.",
+   "done_when": "A file that goes low over a clip is refused, and the cube still passes.",
+   "note": "Waiting for the owner to measure, power off and cold: how far the front clip reaches in from the front edge of the glass, how wide it is and where, and how far it stands above the glass; the same for the two black clips at the back. Then the check can be built. Until then the owner has accepted the risk (diary, 2026-12-18)."
+  },
+  {
+   "id": "B18",
+   "order": 121,
+   "phase": "A6",
+   "size": "S",
+   "status": "Blocked",
+   "depends": [],
+   "read": [
+    "CONTEXT.md",
     "printer/NOTES.md"
    ],
-   "title": "Clear a filament jam, as a guided maintenance job",
-   "description": "A \"Clear a jam\" job for when filament will not load, unload or come out. It checks the feeder's spring screw, heats the nozzle hotter than for printing, pushes the stuck piece down and out with good filament behind it, then flushes until the colour runs clean and tests the flow at 190 C. Say early on not to yank the filament, as it can snap inside the head. It needs its own heat limit, for this job only, with its own time limit and cut-offs: the owner decides these.",
-   "done_when": "On the pretend printer, a jam is cleared and flushed, and every fault or walking away turns the heat off. The higher limit cannot be used for printing. On the real printer, the owner runs it from start to finish.",
-   "note": "Done by hand on 2026-12-23. Pulling back failed at 190 and 217 C and the filament snapped twice; pushing down cleared it at 220-234 C, set to 240. This nozzle settles about 8 C below its setting, which the normal heating check takes for a fault. Find out first whether the print head has a PTFE lining (see B20)."
+   "title": "Fix the Z jump at the low sticky spot",
+   "description": "The bed still jumps at one low height on the way up. Find whether it is the rod, a guide or something catching. A jump during a print would ruin the height.",
+   "done_when": "Five slow full-height trips with no jump, and the height repeats afterwards.",
+   "note": "Waiting for the owner, at the printer with the heat off: look for what the bed catches on at the low sticky height, then approve five slow full-height trips. Moving at F150 gets past it for now."
+  },
+  {
+   "id": "B43",
+   "order": 122,
+   "phase": "A8",
+   "size": "S",
+   "status": "Blocked",
+   "depends": [
+    "B37",
+    "B38",
+    "B39",
+    "B40",
+    "B41",
+    "B42",
+    "B50"
+   ],
+   "read": [
+    "README.md",
+    "requirements.txt"
+   ],
+   "title": "Get ready to go public",
+   "description": "Choose a licence that works with Printrun (GPL v3 or later) and check PySide6's terms. Rewrite the README for strangers: what it does, Mac only, how well tested, mains and heat warnings, no guarantee. Add how to report a problem or help. Search the files and the whole git history for personal details: email address, name in paths, USB serial number, logs, photos. Check that we may share the manual, firmware and model files we include or quote.",
+   "done_when": "The owner has approved the licence, the README and the result of the personal-details search. Only the owner makes the repo public.",
+   "note": "Waiting for the owner. Drafted, uncommitted, in the public copy: GPL v3 or later (LICENSE), the README, and a made-up USB serial number. That copy's ticket says its search found no user name, email or home folder path; the real serial number is still in older commits. To decide: the licence and README, keep the history or start fresh, REAL_PRINTER_ALLOWED, and printer/cube_20mm.gcode (it holds this owner's old height). The README's list of finished prints is out of date."
+  },
+  {
+   "id": "B20",
+   "order": 123,
+   "phase": "A7",
+   "size": "S",
+   "status": "Blocked",
+   "depends": [
+    "B14",
+    "B17",
+    "B34"
+   ],
+   "read": [
+    "CONTEXT.md",
+    "printer/NOTES.md"
+   ],
+   "title": "Test hotter, then unlock ABS",
+   "description": "The manual allows ABS at 240-260 C nozzle and 90-100 C bed; we have only tested to 198 C. Before going hotter: check for nozzle leaks, find out whether the print head has a PTFE liner (it can give off harmful fumes from about 240-250 C), arrange ventilation, and have Stop and the watchdog proven. Then small supervised steps. The published firmware has its own heater watch switched off.",
+   "done_when": "Each step up is logged and the owner has decided. If yes, ABS is unlocked in limits.toml.",
+   "note": "Waiting for the owner: find out whether the print head has a PTFE lining (power off and cold), arrange ventilation, and decide whether ABS is wanted at all. Nothing hotter is tried before that. The hottest so far is 234 C, for the jam on 2026-12-23. [after_off] highest = 225 in limits.toml suits PLA only: ABS needs its own number."
+  },
+  {
+   "id": "B45",
+   "order": 124,
+   "phase": "A4",
+   "size": "M",
+   "status": "Blocked",
+   "depends": [
+    "B44",
+    "B68"
+   ],
+   "read": [
+    "vector3/paper_test.py",
+    "vector3/levelling.py",
+    "vector3/moves.py",
+    "vector3/panels/paper_test.py"
+   ],
+   "title": "Add a \"Check the bed\" screen",
+   "description": "For checking the bed by feel, mainly after levelling. Visit the four points in any order, nudge the bed up or down by 0.05 or 0.1 mm, see the live height compared with the last measured one, and measure a point again. The guided paper test stays the default. Heaters must be off. Do the pencil check once after each homing, not at every point. Always lower the bed before moving sideways, limit every step up near the nozzle, keep the safety floor, and stay at Y15 or more (metal clip). Home again if a reading looks wrong or the motors may have let go.",
+   "done_when": "On the pretend printer, all four points can be visited in any order with one pencil check, and tests show the bed is lowered before each sideways move and never passes the floor. The owner has then tried it on the real printer after seeing the commands.",
+   "note": "Waiting for the owner: is this still wanted? If yes, they must first agree to fewer pencil checks, which means less protection if the bed slips at the sticky spot (B18). Idea from the original Eaglemoss calibration screen. Still to decide: how far to lower the bed between points."
   }
  ]
 };

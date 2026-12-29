@@ -802,5 +802,59 @@ window.BACKLOG_ARCHIVE = [
   "description": "First-time setup levels the bed before the paper test, so a new owner levels to a guessed height and could be told to turn every knob by the same large amount. Measure roughly first, or level the corners to each other. Also, a height outside 129.1-135.1 is refused only at Save, after all four points: say so early, in plain words.",
   "done_when": "On pretend printers with true heights of 129.1 and 134.1, setup never asks for the same large turn on every knob, and an impossible height is explained at the first point.",
   "note": "Built: on an unmeasured printer the first corner is not turned, and the others are matched to it. A height outside 129.1-135.1 is explained at the first point. Tested on the pretend printer only."
+ },
+ {
+  "id": "B55",
+  "order": 101,
+  "phase": "A9",
+  "size": "L",
+  "status": "Done",
+  "depends": [],
+  "read": [
+   "vector3/window.py",
+   "vector3/style.py",
+   "vector3/panels/setup.py",
+   "../vector-3/ux/plan.md",
+   "../vector-3/ux/wireframes.html"
+  ],
+  "title": "Redesign the app around one thing at a time",
+  "description": "The owner finds the app crowded: every panel is on one long page, with a lot of text. Research good design for this kind of app, propose wireframes, and let the owner choose before anything is built. Cover first-time setup, the everyday print, bed care, filament, faults and cooling down. Stop, temperatures and danger messages must always be in view, and no safety step may be lost to make a screen simpler.",
+  "done_when": "The owner has chosen a direction from wireframes, and the building work is split into tickets of its own.",
+  "note": "The owner chose a mix of the three directions on 2026-12-18. The building work is B63 to B69, then B52, B53, B54 and B51. Moe passed it and Larry called it done on 2026-12-29."
+ },
+ {
+  "id": "B47",
+  "order": 102,
+  "phase": "A5",
+  "size": "S",
+  "status": "Done",
+  "depends": [],
+  "read": [
+   "vector3/printjob.py",
+   "vector3/gate.py",
+   "vector3/filecheck.py",
+   "printer/vector3_template_do_not_import.ini"
+  ],
+  "title": "Lower the bed fully when a print ends",
+  "description": "The app should lower the bed 10 mm more at the end, but never does after a finished print: the M84 in the slicer end code lets the motors go, so the app no longer knows where the bed is and skips the move. The bed stays 5 mm below the top of the part. Send it to the bottom instead, after a finished or cancelled print, with the heaters already off. Keep the first 5 mm drop before the head moves away. After a fault or Stop, still move nothing.",
+  "done_when": "On the pretend printer, finished and cancelled prints end with the heaters off, the bed at the bottom and the motors off, and Stop and faults move nothing. The owner has seen the commands and one real print has ended this way.",
+  "note": "Built in printjob.py: heaters off, bed to the bottom, bed forward, fan off, motors off. Moe passed it on the pretend printer and in three real logs (link_20261217_181023, link_20261218_173008, link_20261222_134729). Larry accepted the ending, as the owner asked, on 2026-12-29. A part within 3 mm of full height is not lowered."
+ },
+ {
+  "id": "B70",
+  "order": 109,
+  "phase": "A5",
+  "size": "XS",
+  "status": "Won't fix",
+  "depends": [],
+  "read": [
+   "vector3/printjob.py",
+   "tests/test_start_and_end.py",
+   "../vector-3/team/reports/B47.md"
+  ],
+  "title": "Say the right thing if a print is stopped while the bed comes forward",
+  "description": "At the end of a print the bed goes to the bottom, then comes forward. If Stop is pressed or something fails during the forward move, the app says \"The bed was not lowered, so the nozzle may be touching the print\", but the bed is already at the bottom. Say so only when the bed really was not lowered, or when the app cannot tell. Change the words only, not what is sent.",
+  "done_when": "On the pretend printer, Stop and a fault during the forward move no longer say the bed was not lowered, the same faults before or during the lowering still do, and nothing moves after any of them.",
+  "note": "Merged into B66 on 2026-12-29, at Larry's request."
  }
 ];
