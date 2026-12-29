@@ -21,10 +21,10 @@ DIM = "#b5b0a3"             # an old reading, on the dark bar
 
 LIGHT = dict(bench="#e7e5e0", pegs="#d5d2ca", panel="#faf9f6", line="#c3beb3", edge="#86806f",
              text=INK, soft="#625e54", accent="#f2b400", hover="#fff3cc", bar="#f2b400", head="#2b2a27",
-             stop_edge="#ffffff", extra="#9b958a", bed="#e7e5e0")
+             stop_edge="#ffffff", extra="#9b958a", bed="#e7e5e0", field="#ffffff")
 DARK = dict(bench="#1d1d1c", pegs="#2b2b29", panel="#2a2a28", line="#4b4944", edge="#8f8a7d",
             text="#f1eee6", soft="#b5b0a3", accent="#ffc526", hover="#423c28", bar="#8a6400", head="#121211",
-            stop_edge="#ffffff", extra="#8f8a7d", bed="#3a3a36")
+            stop_edge="#ffffff", extra="#8f8a7d", bed="#3a3a36", field="#1d1d1c")
 STOP, STOP_PRESSED = "#c62015", "#7a1710"
 BANNERS = {"danger": "#b3261e", "halted": "#8a5200", "notice": "#4d493f"}   # all with white text
 
@@ -111,6 +111,11 @@ def sheet(c):
     QCheckBox::indicator:checked {{ image: url("{TICK}"); }}
     QRadioButton::indicator:focus, QCheckBox::indicator:focus {{ border-color: {c['text']}; }}
     QRadioButton::indicator:disabled, QCheckBox::indicator:disabled {{ border-color: {c['line']}; }}
+
+    QLineEdit {{ background: {c['field']}; color: {c['text']}; border: 1px solid {c['edge']};
+        border-radius: 5px; padding: 5px 7px; selection-background-color: {c['accent']};
+        selection-color: {INK}; }}
+    QLineEdit:focus {{ border: 2px solid {c['text']}; padding: 4px 6px; }}
 
     QProgressBar {{ min-height: 20px; border: 1px solid {c['edge']}; border-radius: 5px;
         background: {c['bench']}; text-align: center; font-weight: bold; }}

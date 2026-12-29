@@ -46,7 +46,8 @@ STEPS = (
     ("8. Let it cool, then take it off",
      "The app turns the heaters off at the end. Keep the power on, and wait until the nozzle is "
      "under 50 °C and the bed under 30 °C. The app tells you when, under Print. Then lift "
-     "the hood and ease the part off. Use a plastic scraper if it sticks."),
+     "the hood and ease the part off. Use a plastic scraper if it sticks. Say how it turned out, and "
+     "write a note if you like: both are kept under Past prints."),
 )
 CHANGES = (
     ("New bed height, or the nozzle set higher or lower",

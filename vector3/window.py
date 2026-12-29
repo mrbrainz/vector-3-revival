@@ -119,6 +119,9 @@ class PlaceList(QWidget):
             button.clicked.connect(lambda _=False, name=name: self.pressed.emit(name))
             column.addWidget(button)
         column.addStretch(1)
+        # Room for all of them from the start, so the window never grows when one comes or goes.
+        self.setMinimumHeight(len(self.buttons) * style.PlaceButton.HIGH
+                              + (len(self.buttons) - 1) * column.spacing())
 
     def mark(self, current):
         """Also undoes the tick that a click puts on a place that did not open."""
@@ -190,6 +193,8 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.notice)
         layout.addLayout(middle, 1)
         self.setCentralWidget(whole)
+        self.printing.record_with(self.past.recorder)
+        self.printing.past_wanted.connect(self._open_past)
         self.resize(760, 780)
         style.apply(self)
         self._settle_setup()
@@ -225,7 +230,7 @@ class MainWindow(QMainWindow):
         self._status_soon.timeout.connect(self._show_statuses)
         for news in (worker.reading, worker.state_changed, worker.busy_changed, worker.claimed,
                      worker.material_changed, worker.stopping, worker.stopped, worker.restarted,
-                     worker.closed, self.setup.progressed, self.printing.progressed):
+                     worker.closed, self.setup.progressed, self.printing.progressed, self.past.standing_changed):
             news.connect(self._statuses_changed)
         self._show_statuses()
         for news in (worker.state_changed, worker.stopping, worker.stopped, worker.closed):
@@ -280,6 +285,10 @@ class MainWindow(QMainWindow):
             self.guide.open()
         self.open_place(name)
 
+    def _open_past(self, key):
+        self.past.open(key)
+        self.open_place(places.PAST)
+
     def open_place(self, name, panel=None):
         """The one way to another place, as leaving a hot filament job ends it."""
         self._wanted = None
@@ -325,7 +334,7 @@ class MainWindow(QMainWindow):
         for name, status in ((places.SET_UP, self.setup.standing), (places.PRINT, self.printing.standing),
                              (places.FILAMENT, self.material.standing),
                              (places.BED, "Measured" if bed_height.is_measured() else "Not measured"),
-                             (places.PRINTER, self.connection.standing)):
+                             (places.PAST, self.past.standing), (places.PRINTER, self.connection.standing)):
             self.places.buttons[name].say(status)
         self._show_strip()
 
@@ -397,6 +406,8 @@ class MainWindow(QMainWindow):
     # ---- closing ---------------------------------------------------------
     def closeEvent(self, event):
         if self.safe_to_close:
+            self.printing.turned_out.save()     # a note that is still being typed
+            self.past.finish()
             event.accept()
             return
         event.ignore()

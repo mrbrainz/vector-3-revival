@@ -3,6 +3,7 @@
 One of five pages shows, worked out each time from what is true now: see _page().
 """
 import os
+import time
 from dataclasses import replace
 
 from PySide6.QtCore import Qt, QTimer, Signal
@@ -10,12 +11,13 @@ from PySide6.QtWidgets import (QCheckBox, QFileDialog, QFrame, QGroupBox, QHBoxL
                                QProgressBar, QPushButton, QVBoxLayout, QWidget)
 
 from .. import link as L
-from .. import bed_height, cooling, notify, places, print_words, printjob, proof, style
+from .. import bed_height, cooling, notify, places, print_words, printjob, proof, record, style
 from ..print_words import breakable, raising_left, short, time_left
 from ..safety import too_warm
 from ..worker import GUARD_GONE, about_guard
 from . import picture
 from .temperatures import unread
+from .turned_out import TurnedOut
 
 LID = ("Keep the Mac's lid open and its charger plugged in until the print has ended. The app keeps "
        "the Mac awake, but closing the lid still puts it to sleep: the print stops and the "
@@ -80,6 +82,7 @@ class PrintingPanel(QGroupBox):
     guide_wanted = Signal()
     progressed = Signal()               # `standing` or `going_on` may have changed
     chooser_opened = Signal(object)     # the file dialog, for the window to keep off Stop
+    past_wanted = Signal(str)           # the key of a print, to be opened in Past prints
 
     clock = None            # tests make time run faster
 
@@ -103,6 +106,10 @@ class PrintingPanel(QGroupBox):
         self._cooling = None            # of the last print, from its start
         self._ended_at = None           # while the first readings after a print are waited for
         self._heat = None               # what `_cooling` says now
+        self._recorder = None           # keeps each print for Past prints: see record_with()
+        self._record = None             # of the last print
+        self._kept = None               # its key there; "": it could not be kept; None: not yet
+        self._told = False              # how it turned out has been answered, or skipped
 
         def button(text, clicked, role=""):
             made = style.role(QPushButton(text), role)
@@ -175,11 +182,17 @@ class PrintingPanel(QGroupBox):
         self.another = button("Print another file", self._put_away)
         self.again = button("Print this one again", lambda: self.load(self._path))
         self.after = group((self.another, self.again, None))
+        self.asked = QVBoxLayout()          # how did it turn out? See record_with()
+        self.kept = label()
+        self.see_past = button("Open Past prints", lambda: self.past_wanted.emit(self._kept))
+        self.kept_row = group((self.kept, self.see_past))
         self.lid = label()
         self.lid.setText(LID)
         whole = QVBoxLayout(self)
-        for widget in (self.note, self.ended, self.ended_detail, self.cool, self.cool_detail,
-                       self.after, self.ready, self.before, self.during, self.lid, self.watching):
+        for widget in (self.note, self.ended, self.ended_detail, self.cool, self.cool_detail):
+            whole.addWidget(widget)
+        whole.addLayout(self.asked)
+        for widget in (self.kept_row, self.after, self.ready, self.before, self.during, self.lid, self.watching):
             whole.addWidget(widget)
         self.picture = picture.Picture(self, self.seen, self.filling)
         self.picture.news.connect(self._show_picture)
@@ -194,6 +207,8 @@ class PrintingPanel(QGroupBox):
         worker.material_changed.connect(self._material_changed)
         worker.reading.connect(self._show_reading)
         worker.stopped.connect(self._heat_news)
+        # At once, on the thread that stops, so that a print knows it before it ends.
+        worker.stopping.connect(self._note_stop, Qt.ConnectionType.DirectConnection)
         worker.claimed.connect(self._claim_changed)
         for news in (worker.state_changed, worker.restarted):
             news.connect(self._refresh)
@@ -205,6 +220,63 @@ class PrintingPanel(QGroupBox):
     @property
     def running(self):
         return self._run is not None
+
+    # ---- keeping it for Past prints ----------------------------------------
+    def record_with(self, recorder):
+        """Without this, prints are not kept. The window gives the one that Past prints has."""
+        self._recorder = recorder
+        self.turned_out = TurnedOut(recorder, neither="Skip")
+        self.turned_out.answered.connect(self._answered)
+        self.turned_out.failed.connect(self._not_kept)
+        recorder.listed.connect(self._follow)
+        self.asked.addWidget(self.turned_out)
+        self._show_asked()
+
+    def _note_stop(self, reason):
+        """Not on the window's thread: only pass it on."""
+        made = self._record
+        if made is not None:
+            made.stopping(reason, self._worker.closing)
+
+    def _was_kept(self, made, key):
+        if made is self._record:            # and not of a print before this one
+            self._kept = key
+            if key:
+                self.turned_out.ask(key)
+            self._show_asked()
+
+    def _answered(self, _):
+        self._told = True
+        self._show_asked()
+
+    def _not_kept(self):
+        """Ask again, with what was typed and why it could not be saved."""
+        self._told = False
+        self._show_asked()
+
+    def _follow(self, listed):
+        """It may have been answered, changed or deleted in Past prints."""
+        if not self._kept:
+            return
+        one = next((each for each in listed.prints if each.key == self._kept), None)
+        if one is not None:
+            self.turned_out.ask(one.key, one.turned_out, one.note)
+            self._told = self._told or bool(self.turned_out.turned_out)
+        self._show_asked()
+
+    def _show_asked(self):
+        """Only about a print that laid down plastic, and never beside the red message."""
+        if self._recorder is None:
+            return
+        about = (self._page() in (COOL_DOWN, FINISHED) and self._laid and self._kept is not None
+                 and self._kept not in self._recorder.deleted
+                 and not self._worker.supervisor.danger)
+        skipped = self._told and not self.turned_out.turned_out
+        self.turned_out.setVisible(bool(about and self._kept and not skipped))
+        self.kept_row.setVisible(bool(about and (self._told or not self._kept)))
+        self.kept.setText("Kept in Past prints." if self._kept else
+                          "This print could not be kept in Past prints.")
+        self.see_past.setVisible(bool(self._kept))
 
     # ---- choosing and checking -------------------------------------------
     def _ask_for_file(self):
@@ -327,9 +399,18 @@ class PrintingPanel(QGroupBox):
         self._under_way = self._begun = self._laid = False
         self._clock.stop()
         self._cooling = cooling.Cooling(self._job.name, self._worker.supervisor.port)
-        run = self._run = printjob.PrintRun(
-            self._worker.supervisor, self._job, self.accept.isChecked(),
-            on_progress=lambda progress: self._send(self._progressed, progress), clock=self.clock)
+        self._kept, self._told, made = None, False, None
+        if self._recorder is not None:
+            made = record.Record(self._recorder, self._job, self._worker.supervisor.port,
+                                 lambda key: self._was_kept(made, key), self.clock or time.monotonic)
+        self._record = made
+
+        def tell(progress):
+            if made is not None:
+                made.noticed()
+            self._send(self._progressed, progress)
+        run = self._run = printjob.PrintRun(self._worker.supervisor, self._job, self.accept.isChecked(),
+                                            on_progress=tell, clock=self.clock)
         for box in (self.accept, self.clear_bed):
             box.setChecked(False)               # to be ticked again for the next print
         self._asking(False)
@@ -339,7 +420,7 @@ class PrintingPanel(QGroupBox):
         self._show_progress(printjob.Progress(printjob.GETTING_READY,
                                               seconds_left=self._job.seconds))
         self.picture.fill(0)                    # all of it is still to come
-        claim.submit_last(lambda _: run.run(), "Printing").add_done_callback(
+        claim.submit_last(lambda _: made.run(run) if made else run.run(), "Printing").add_done_callback(
             lambda future: self._send(self._finished, future))
         self._refresh()
 
@@ -489,6 +570,7 @@ class PrintingPanel(QGroupBox):
             self._clock.stop()
         self._heat = heat
         self._show_page()
+        self._show_asked()
 
     def _first_look(self, heat):
         """Just after a print there is no new reading yet, which is no fault. Only the words
