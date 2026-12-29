@@ -6,7 +6,7 @@ import pytest
 
 from vector3 import bed_height
 from vector3.filecheck import check_file, check_lines
-from vector3.gate import LIMITS_FILE, Gate, Limits, clean
+from vector3.gate import Gate, Limits, clean
 
 # An exact copy of the owner's sliced cube (2026-12-15), not yet printed. Its start code
 # has the hidden bed move that the profile no longer has.
@@ -178,22 +178,80 @@ def test_files_that_are_not_prints(tmp_path):
 
 
 # ---- warnings --------------------------------------------------------------
+def measured(z_bottom=134.1):
+    limits = Limits()
+    limits.z_bottom, limits.measured = z_bottom, True
+    return limits
+
+
 def test_outdated_height():
-    only_warning(check(("G92 Z134.1", "G92 Z133.6")), 9, "out of date", "133.6", "134.1",
-                 "0.50 mm too far from")
-    only_warning(check(("G92 Z134.1", "G92 Z134.2")), 9, "0.10 mm too close to")
+    def check_measured(*swap):
+        return check_lines(GOOD.replace(*swap).splitlines(keepends=True), "PLA", measured())
+    only_warning(check_measured("G92 Z134.1", "G92 Z133.6"), 9, "out of date", "133.6",
+                 "latest measurement makes it 134.1", "0.50 mm too far from")
+    only_warning(check_measured("G92 Z134.1", "G92 Z134.2"), 9, "0.10 mm too close to")
+    only_warning(check_measured("G92 Z134.1 ; measured\n", ""), 8, "does not set the measured",
+                 "14.10 mm too far")
 
 
-def test_height_never_set():
-    only_warning(check(("G92 Z134.1 ; measured\n", "")), 8, "does not set", "14.10 mm too far")
-
-
-def test_height_follows_a_new_measurement(tmp_path):
-    (tmp_path / "limits.toml").write_text(
-        LIMITS_FILE.read_text().replace("z_bottom = 134.1", "z_bottom = 134.4"))
-    result = check_file(CUBE, "PLA", Limits(tmp_path / "limits.toml"))
+def test_height_follows_a_new_measurement():
+    result = check_file(CUBE, "PLA", measured(134.4))
     assert result.ok
     only(result.warnings[1:], 21, "134.1", "134.4")      # after the hidden bed move
+
+
+def test_no_message_speaks_of_a_measurement_that_was_never_made():
+    """The height is only a guess then, so any height a Vector 3 can have is as good."""
+    assert not Limits().measured
+    for possible in ("133.6", "134.2", "129.1", "135.1"):
+        assert not check(("G92 Z134.1", f"G92 Z{possible}")).warnings
+    never = check(("G92 Z134.1 ; measured\n", ""))
+    only_warning(never, 8, "does not set the bed height", "about 14 mm too far")
+    odd = check(("G92 Z134.1", "G92 Z120"))
+    only_warning(odd, 9, "120 mm", "cannot be right", "about 14 mm too far")
+    assert not any("measure" in str(w) for w in (*never.warnings, *odd.warnings))
+
+
+SECOND_LAYER = "G1 X50 E3 F900\n"      # Z is 0.3 there
+COUNT = "changes its height count in the middle of the print"
+
+
+@pytest.mark.parametrize("height", ("0", "-3", "0.31", "3", "5"))
+def test_a_height_count_changed_in_the_middle_of_a_print(height):
+    """Strange whatever the height of the bed is, so it needs no measurement."""
+    result = check((SECOND_LAYER, f"{SECOND_LAYER}G92 Z{height}\n"))
+    only_warning(result, 23, COUNT, "too close to the bed or too far from it")
+    assert "measure" not in str(result.warnings[0])
+
+
+def test_a_height_count_changed_so_far_that_it_is_refused_is_told_too():
+    result = check((SECOND_LAYER, f"{SECOND_LAYER}G92 Z20\n"))
+    assert not result.ok and any(COUNT in str(warning) for warning in result.warnings)
+
+
+def test_a_changed_height_count_is_told_once():
+    twice = f"{SECOND_LAYER}G92 Z1\nG1 X40 E3.5\nG92 Z2\n"
+    only_warning(check((SECOND_LAYER, twice)), 23, COUNT)
+
+
+def test_a_height_count_changed_to_what_was_guessed_is_still_a_change():
+    text = GOOD.replace("G92 Z134.1", "G92 Z133.6").replace(SECOND_LAYER, f"{SECOND_LAYER}G92 Z0.8\n")
+    only(check_lines(text.splitlines(keepends=True), "PLA").warnings, 23, COUNT)
+
+
+def test_a_height_count_that_does_not_change_gives_no_warning():
+    assert not check((SECOND_LAYER, f"{SECOND_LAYER}G92 Z0.3\n")).warnings
+    assert not check((SECOND_LAYER, f"{SECOND_LAYER}G92 Z5\nG92 Z5\nG92 E3\nG1 Z5.3\nG92 Z0.6\n"
+                                    "G1 Z0.3 F150\n")).warnings            # and back again
+    assert not check(("M84\n", "G92 Z0\nM84\n")).warnings                 # nothing printed after
+    odd = GOOD.replace("G92 Z134.1", "G92 Z120").replace(SECOND_LAYER, f"{SECOND_LAYER}G92 Z0.3\n")
+    only(check_lines(odd.splitlines(keepends=True), "PLA").warnings, 9, "cannot be right")
+
+
+def test_with_a_measured_height_a_changed_count_reads_as_before():
+    text = GOOD.replace(SECOND_LAYER, f"{SECOND_LAYER}G92 Z3\n")
+    only(check_lines(text.splitlines(keepends=True), "PLA", measured()).warnings, 23,
+         "says 3 mm here", "latest measurement makes it 0.3 mm", "2.70 mm too close to")
 
 
 def test_height_set_after_a_move_is_judged_by_where_the_bed_is():

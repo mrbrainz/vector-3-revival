@@ -23,7 +23,7 @@ FILE = NEW_START + BODY + END
 def measure(height, *gates):
     bed_height.save(height, USUAL)
     for gate in gates:
-        gate.limits.z_bottom = height
+        bed_height.use(gate.limits)
 
 
 def change(text, saved=133.36):

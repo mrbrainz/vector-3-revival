@@ -13,6 +13,7 @@ import re
 from array import array
 from dataclasses import dataclass, field
 
+from . import bed_height
 from .gate import FIRMWARE_Z_CAP, HOMED_Z, WORD, Gate, Limits, Refused, clean
 from .mid_air import MidAir, is_support
 
@@ -174,7 +175,7 @@ class _Walk:
     """
 
     def __init__(self, limits):
-        self.z_bottom = limits.z_bottom
+        self.z_bottom, self.measured = limits.z_bottom, limits.measured
         self.bed_size = limits.x_max, limits.y_max
         self.lines = array("f")                 # for the picture: see Part
         self.refusals, self.warnings = [], []
@@ -193,7 +194,8 @@ class _Walk:
         self.everything, self.model = _Box(), _Box()
         self.printing = False
         self.z_set_at = None        # (line, command, value) that last set the bed height
-        self.height_warned = self.start_warned = self.hidden_warned = False
+        self.count = None           # the offset of Z at the first plastic
+        self.height_warned = self.start_warned = self.hidden_warned = self.count_warned = False
         self.end_warning = None     # problem with the moves since the last printing move
         self.cleared = False
         self.wiped = 0.0
@@ -351,11 +353,17 @@ class _Walk:
 
     def _check_height(self):
         off = self.offset["Z"]
+        if self.count is None:
+            self.count = off
+        elif not self.measured and self.z_homed and self.z_set_at[2] is not None:
+            return self._check_count(off)
         if self.height_warned or not self.z_homed or abs(off) <= HEIGHT_MATCH:
             return
         self.height_warned = True
         number, command, value = self.z_set_at
-        if value is None:
+        if not self.measured:
+            self._warn_unmeasured(off, value, (number, command))
+        elif value is None:
             self._warn(f"The file does not set the measured bed height ({self.z_bottom:g} mm) after "
                        f"homing, so the nozzle would be {abs(off):.2f} mm too far from the bed. "
                        "Slice it again with the current printer profile.", (number, command))
@@ -365,6 +373,30 @@ class _Walk:
                        f"latest measurement makes it {value + off:g} mm. The nozzle would be "
                        f"{abs(off):.2f} mm too {side} the bed. Slice it again with the current "
                        "printer profile.", (number, command))
+
+    def _check_count(self, off):
+        """Strange whatever the height of the bed is, so this needs no measurement."""
+        if self.count_warned or abs(off - self.count) <= HEIGHT_MATCH:
+            return
+        self.count_warned = True
+        self._warn("This file changes its height count in the middle of the print, so the nozzle "
+                   "could end up too close to the bed or too far from it. Slice it again with the "
+                   "current printer profile.", self.z_set_at[:2])
+
+    def _warn_unmeasured(self, off, value, where):
+        """There is only a guess to go by, so say nothing if the file's height is possible too."""
+        if value is None:
+            self._warn(f"The file does not set the bed height after homing, so the nozzle would be "
+                       f"about {abs(off):.0f} mm too far from the bed. Slice it again with the "
+                       "current printer profile.", where)
+            return
+        try:
+            bed_height.check(self.z_bottom - off, self.z_bottom)
+        except bed_height.HeightProblem:
+            side = "far from" if off > 0 else "close to"
+            self._warn(f"The bed height in this file ({value:g} mm) cannot be right for a Vector 3: "
+                       f"the nozzle would be about {abs(off):.0f} mm too {side} the bed. Slice it "
+                       "again with the current printer profile.", where)
 
     def _check_start_speed(self):
         if self.start_warned or (self.speed is not None and self.speed <= SLOW_Z):
