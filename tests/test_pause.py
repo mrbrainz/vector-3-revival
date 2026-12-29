@@ -85,8 +85,9 @@ def job(request):
         return places_of(TEXTS[request.param])
     loaded = printjob.load(request.param, "PLA")            # as the app reads a file
     if not loaded.check.ok:
-        assert "cube" not in request.param.stem
-        pytest.skip("the app does not print this one")
+        why = loaded.check.refusals[0].message.partition(". ")[0]
+        assert request.param.name == "box_other_start.gcode", why      # any other must be printed
+        pytest.skip(f"the app refuses this file, as it should: {why}")
     return loaded.steps, P.find(loaded.steps, "PLA")
 
 

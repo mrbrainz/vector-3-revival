@@ -5,6 +5,7 @@
 
 A batch that fails is run again, one test at a time, on its own. A test that
 passes then is listed as shaky: it did not pass side by side, so look at it.
+Every skipped test is named at the end, with the reason: nothing was tested there.
 """
 import os
 import pathlib
@@ -20,6 +21,7 @@ AT_ONCE = int(os.environ.get("TESTS_AT_ONCE", 24))
 BATCH = 6
 LIMIT = 180         # seconds for one batch. The longest takes about 65
 PYTEST = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider"]
+NAME_SKIPPED = "-rfEs", "--no-fold-skipped"       # -rfE is what pytest shows without being asked
 
 
 def pytest(*arguments):
@@ -42,10 +44,16 @@ def main():
         return 1
     batches = [names[i:i + BATCH] for i in range(0, len(names), BATCH)]
     with ThreadPoolExecutor(AT_ONCE) as pool:
-        results = list(pool.map(lambda batch: pytest("--durations=3", *batch), batches))
+        results = list(pool.map(
+            lambda batch: pytest("--durations=3", *NAME_SKIPPED, *batch), batches))
 
     passed = sum(int(n) for _, text in results for n in re.findall(r"(\d+) passed", text))
     skipped = sum(int(n) for _, text in results for n in re.findall(r"(\d+) skipped", text))
+    unseen = [f"{name}: {line.partition(f'{name} - ')[2].removeprefix('Skipped: ')}"
+              for batch, (_, text) in zip(batches, results) for name in batch
+              for line in text.splitlines() if line.startswith(f"SKIPPED {name} - ")]
+    if len(unseen) != skipped:
+        unseen.append(f"{skipped} were skipped, but {len(unseen)} could be named here")
     slow = sorted(((float(s), name) for _, text in results
                    for s, name in re.findall(r"^([\d.]+)s \w+ +(.+)$", text, re.M)), reverse=True)
     failed, shaky = [], []
@@ -61,7 +69,8 @@ def main():
         if not any(name in failed for name in batch):
             shaky += re.findall(r"^(?:FAILED|ERROR) (\S+::.+?)(?: - .*)?$", text, re.M) or batch
     print("Slowest:", *(f"{seconds:6.1f} s  {name}" for seconds, name in slow[:5]), sep="\n  ")
-    for label, some in ("FAILED", failed), ("SHAKY (passed when run alone)", shaky):
+    for label, some in (("SKIPPED", unseen), ("FAILED", failed),
+                        ("SHAKY (passed when run alone)", shaky)):
         if some:
             print(f"{label}:", *some, sep="\n  ")
     print(f"{len(names)} tests: {passed} passed side by side, {skipped} skipped, {len(failed)} "
