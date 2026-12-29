@@ -1,4 +1,5 @@
 """What an Ending knows: why the print ended, where the bed is, and whether the part is whole."""
+import threading
 import time
 from types import SimpleNamespace
 
@@ -27,6 +28,7 @@ class Paper:
         self.gate.unknown = ""
         self.link, self.state, self.restarts, self.port = self, L.READY, 0, "paper"
         self.last_stop, self.poll, self.now = None, 0, 0.0
+        self.on_event = lambda kind, detail: None
         self.sent, self.confirmed = [], []
         self.run = P.PrintRun(self, job, True)
 
@@ -302,3 +304,99 @@ def test_a_mistake_in_the_app_is_a_reason_too(tmp_path, port, boss):
     running.run.on_progress = lambda progress: 1 / 0
     ending = running.wait()
     assert "wrong in the app" in ending.reason and ending.lost == "" and ending.heaters_off
+
+
+# ---- a fault and STOP at the same moment --------------------------------------
+HOT = "The nozzle is too hot: 230 C when set to 190 C."
+
+
+@pytest.mark.parametrize("later", [0, 0.01, 0.03, 0.1, 0.5])
+def test_stop_just_after_a_fault_does_not_hide_it(tmp_path, port, boss, later):
+    running = Running(boss, job_from(tmp_path, START + LONG + END))
+    at_printing(port, running)
+    fault = threading.Thread(target=boss.stop, args=(HOT,))
+    fault.start()
+    wait_for(lambda: boss.gate.stopped)
+    time.sleep(later)
+    boss.stop()
+    fault.join()
+    ending = running.wait()
+    assert (ending.kind, ending.reason) == (P.FAILED, HOT) and ending.detail.startswith(HOT)
+    assert ending.heaters_off and is_off(port)
+
+
+def test_a_fault_just_after_stop_is_named_as_well(tmp_path, port, boss):
+    """Found before the STOP, but it had to wait until that was over."""
+    running = Running(boss, job_from(tmp_path, START + LONG + END))
+    at_printing(port, running)
+    fault = threading.Thread(target=boss.stop, args=(HOT,))
+    ask_off = boss._ask_off
+
+    def meanwhile():
+        boss._ask_off = ask_off
+        fault.start()
+        time.sleep(0.01)
+        return ask_off()
+
+    boss._ask_off = meanwhile
+    boss.stop()
+    fault.join()
+    ending = running.wait()
+    assert (ending.kind, ending.reason) == (P.FAILED, HOT) and ending.heaters_off and is_off(port)
+
+
+@pytest.mark.parametrize("place", [at_homing, at_printing])
+def test_stop_alone_is_no_fault(tmp_path, port, boss, place):
+    """Also while homing, when it has to close the port itself and restart the printer."""
+    if place is at_homing:              # cold, or the watchdog may have something to say (B87)
+        port.printer.nozzle.temp = port.printer.bed.temp = 25
+    heard = []
+    boss.on_event = tell = lambda kind, detail: heard.append(kind)
+    running = Running(boss, job_from(tmp_path, START + LONG + END))
+    place(port, running)
+    boss.stop()
+    boss.stop()
+    ending = running.wait()
+    assert (ending.kind, ending.reason, ending.lost) == (P.STOPPED, "Stopped by you.", "")
+    assert heard.count("stopping") == heard.count("stopped") == 2 and boss.on_event is tell
+
+
+def test_stop_after_the_cable_came_out(tmp_path, port, boss):
+    running = Running(boss, job_from(tmp_path, START + LONG + END))
+    at_printing(port, running)
+    port.unplug()
+    boss.stop()
+    ending = running.wait()
+    assert ending.kind == P.FAILED and ending.reason.startswith("Lost the connection")
+    assert ending.lost == P.CONNECTION and not ending.heaters_off
+    port.plug_in()
+    wait_for(lambda: boss.last_stop.heaters_off)
+
+
+def test_a_fault_that_waits_for_the_stop_to_finish_is_heard(tmp_path):
+    paper = Paper(job_from(tmp_path, SHORT))
+    send = paper.print_line
+
+    def print_line(command, timeout):
+        if len(paper.sent) == 20:
+            paper.on_event("stopping", "Stopped by you.")
+            paper.last_stop = Stopped("Stopped by you.", True, "asked")
+            threading.Timer(0.02, paper.on_event, ("stopping", HOT)).start()
+            raise L.PrintEnded("The print was ended.")
+        send(command, timeout)
+
+    paper.print_line = print_line
+    ending = paper.run.run()
+    assert (ending.kind, ending.reason) == (P.FAILED, HOT)
+
+
+def test_stop_and_then_closing_the_app_is_no_fault(tmp_path, port, boss):
+    running = Running(boss, job_from(tmp_path, START + LONG + END))
+    at_printing(port, running)
+    stop = threading.Thread(target=boss.stop)
+    stop.start()
+    wait_for(lambda: boss.gate.stopped)
+    assert boss.close().heaters_off
+    stop.join()
+    ending = running.wait()
+    assert (ending.kind, ending.reason) == (P.STOPPED, "Stopped by you."), ending

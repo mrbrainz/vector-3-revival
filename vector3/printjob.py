@@ -280,6 +280,9 @@ class Progress:
 LOWERED, NOT_LOWERED, NOT_MOVED = "lowered", "not lowered", "not moved"
 # What was lost.
 CONNECTION, RESTARTED = "connection", "restarted"
+# Reasons for a stop that are no fault. Any other one is, and gives the print's ending its name.
+BY_YOU = "Stopped by you"
+NO_FAULT = (BY_YOU, "Still trying to turn the heaters off", "Closing.", "The app ended.")
 
 
 @dataclass(frozen=True)
@@ -341,6 +344,20 @@ class PrintRun:
         """Print, and return an Ending. Raises Refused if it may not even start."""
         self._may_start()
         self._restarts, self._last_stop = self.link.restarts, self.supervisor.last_stop
+        tell, self._why = self.supervisor.on_event, []
+
+        def hear(kind, detail):
+            if kind == "stopping":
+                self._why.append(detail)
+            tell(kind, detail)
+
+        self.supervisor.on_event = hear
+        try:
+            return self._run()
+        finally:
+            self.supervisor.on_event = tell
+
+    def _run(self):
         cancelled = False
         try:
             self._tell(GETTING_READY)
@@ -568,7 +585,7 @@ class PrintRun:
         if restarted:
             stopped = supervisor.stop("The printer restarted by itself.")
         elif self._stopped_by_somebody():
-            stopped = self._their_stop()
+            stopped = self._their_stop(problem)
         else:
             stopped = supervisor.stop(_plain_words(problem))
         detail = stopped.message
@@ -581,7 +598,7 @@ class PrintRun:
         gone = no_cable or stopped.how == "failed" and self.link.state in (DISCONNECTED, STARTING)
         facts = dict(self._facts(), reason=stopped.reason,
                      lost=RESTARTED if restarted else CONNECTION if gone else "")
-        if stopped.reason.startswith("Stopped by you"):
+        if stopped.reason.startswith(BY_YOU):
             return Ending(STOPPED, "The print was stopped", detail, stopped.heaters_off, **facts)
         return Ending(FAILED, "The print has failed", detail, stopped.heaters_off, **facts)
 
@@ -589,14 +606,27 @@ class PrintRun:
         return (self.supervisor.gate.stopped
                 or self.supervisor.last_stop is not self._last_stop)
 
-    def _their_stop(self):
-        """Stop, the watchdog or closing the app got there first: wait for the result."""
+    def _their_stop(self, problem):
+        """Stop, the watchdog or closing the app got there first: wait for the result. If a
+        fault stops the print and somebody presses Stop at that moment, it is still the fault.
+        And Stop is still Stop if the app is closed just after it."""
         end = time.monotonic() + 90         # restarting the board twice, and then some
         while self.supervisor.last_stop is self._last_stop:
             if time.monotonic() > end:
                 return self.supervisor.stop("The print was stopped.")
             time.sleep(0.02)
-        return self.supervisor.last_stop
+        if not self._fault(problem):
+            time.sleep(0.05)            # one that had to wait for that stop begins at once
+        stopped, why = self.supervisor.last_stop, tuple(self._why)
+        by_you = next((reason for reason in why if reason.startswith(BY_YOU)), "")
+        first = why[0] if why else stopped.reason
+        return replace(stopped, reason=self._fault(problem) or by_you or first)
+
+    def _fault(self, problem):
+        """The first real one, or ""."""
+        if isinstance(problem, PrinterFault) or str(problem).startswith("Lost the connection"):
+            return _plain_words(problem)
+        return next((why for why in self._why if not why.startswith(NO_FAULT)), "")
 
     # ---- telling ----------------------------------------------------------
     def _tell(self, phase, part=OTHER, target=0.0):
