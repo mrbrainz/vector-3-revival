@@ -122,6 +122,10 @@ class FakePrinter:
         self.frame_hits = 0
         self.cold_extrudes = 0
         self.extruded_mm = 0.0
+        self.jam_mm = self.dirty_mm = 0.0   # see jam_up()
+        self.jam_melts = 0.0
+        self.ground_mm = 0.0            # the feeder turned, and nothing moved
+        self.dirty_out_mm = 0.0         # burnt plastic that came out
         self.lost_bytes = 0
         self.clock = 0.0
         self._leftover = 0.0
@@ -164,6 +168,30 @@ class FakePrinter:
     def freeze_nozzle_sensor(self):
         """Sensor stops following the heat, so the nozzle can run away."""
         self.nozzle.stuck_at = self.nozzle.reading
+
+    def jam_up(self, mm=20.0, dirty=65.0, melts=218.0):
+        """A piece is stuck, with `mm` to go. It only moves when pushed from `melts` C on, and never
+        when pulled. After it, `dirty` mm come out before it is clean. [seen] on 2026-12-23: the
+        8 pushes of 3 mm that freed it began at 220 C, and 24 more made it clean. Pulling, also at
+        about 217 C, did not help. That less heat is never enough is a [guess]."""
+        self.jam_mm, self.dirty_mm, self.jam_melts = mm, dirty, melts
+
+    @property
+    def comes_out(self):
+        """What the person would see at the next push: "nothing", "dirty" or "clean"."""
+        return "nothing" if self.jam_mm > 0 else "dirty" if self.dirty_mm > 0 else "clean"
+
+    def _push(self, mm):
+        """Filament pushed down through a hot nozzle."""
+        if self.jam_mm > 0 and self.nozzle.temp < self.jam_melts:
+            self.ground_mm += mm
+            return
+        stuck = min(mm, self.jam_mm)
+        dirty = min(mm - stuck, self.dirty_mm)
+        self.jam_mm -= stuck
+        self.dirty_mm -= dirty
+        self.dirty_out_mm += dirty
+        self.extruded_mm += mm - stuck
 
     def slip_z(self, mm):
         """The sticky spot: the bed ends up `mm` lower than the firmware thinks."""
@@ -457,7 +485,7 @@ class FakePrinter:
                 if self.nozzle.temp < COLD:
                     self.cold_extrudes += 1
                 else:
-                    self.extruded_mm += change["E"]
+                    self._push(change["E"])
             yield from self._glide(change, self.feed_rate)
         for axis in "XYZE":
             self.position[axis] += change[axis]
@@ -647,7 +675,7 @@ def main():
         p = port.printer
         actions = {"hood up": p.hood_up, "hood down": p.close_hood,
                    "unplug nozzle": p.unplug_nozzle, "plug nozzle": p.plug_in_nozzle,
-                   "freeze sensor": p.freeze_nozzle_sensor,
+                   "freeze sensor": p.freeze_nozzle_sensor, "jam": p.jam_up,
                    "unplug usb": port.unplug, "plug usb": port.plug_in}
         print(f"Pretend printer at: {port.path}")
         print("Type one of:", ", ".join(actions), "- or status, quit")

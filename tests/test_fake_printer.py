@@ -456,3 +456,16 @@ def test_closing_leaves_nothing():
     port.plug_in()
     port.close()
     assert files_open() == before and not os.path.exists(os.path.dirname(port.path))
+
+
+def test_a_jam_moves_only_when_hot_and_pushed(printer):
+    printer.jam_up(mm=6, dirty=3)
+    printer._push(3)
+    assert printer.ground_mm == 3 and printer.jam_mm == 6 and printer.comes_out == "nothing"
+    printer.nozzle.temp = 225
+    printer._push(5)
+    assert printer.jam_mm == 1 and printer.extruded_mm == 0
+    printer._push(2)
+    assert printer.comes_out == "dirty" and printer.extruded_mm == 1
+    printer._push(5)
+    assert printer.comes_out == "clean" and printer.extruded_mm == 6 and printer.dirty_out_mm == 3

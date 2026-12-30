@@ -294,11 +294,12 @@ class PrinterWorker(QObject):
     def _port_now(self):
         return None if self.link.state == L.DISCONNECTED else self.supervisor.port
 
-    def lend_material(self, name):
+    def lend_material(self, name, instead=False):
         """For a test that heats while nobody has chosen a plastic: the gate wants one. Call it
-        on the worker's thread, and take_back_material() when the test is over, however it ended."""
+        on the worker's thread, and take_back_material() when the test is over, however it ended.
+        `instead`: also if one is chosen. Afterwards none is, until somebody chooses again."""
         with self._news:
-            if self.link.gate.material is not None:
+            if self.link.gate.material is not None and not instead:
                 if self._lent:
                     self._take_back = False     # still lent, as the heat was not off yet
                 return
