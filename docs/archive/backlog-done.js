@@ -862,6 +862,44 @@ window.BACKLOG_ARCHIVE = [
   "note": "Built in printjob.py: heaters off, bed to the bottom, bed forward, fan off, motors off. Moe passed it on the pretend printer and in three real logs (link_20261217_181023, link_20261218_173008, link_20261222_134729). Larry accepted the ending, as the owner asked, on 2026-12-29. A part within 3 mm of full height is not lowered."
  },
  {
+  "id": "B57",
+  "order": 102,
+  "phase": "A5",
+  "size": "L",
+  "status": "Done",
+  "depends": [],
+  "read": [
+   "vector3/printjob.py",
+   "vector3/file_height.py",
+   "vector3/early_raise.py",
+   "vector3/filecheck.py",
+   "printer/vector3_template_do_not_import.ini",
+   "groucho-B57-plan.md in the shared notes folder"
+  ],
+  "title": "The app does the start and end of every print",
+  "description": "Today a file must start in exactly the Vector 3 way (home, bed height, slow climb, prime line), which only our PrusaSlicer settings write. Let the slicer's start and end G-code be empty, and have the app add its own start and end when it prints, so any slicer works with only the bed size, nozzle, filament and temperatures set. Files that already have our start keep working.",
+  "done_when": "A file with empty start and end G-code prints on the pretend printer with the app's start and end, files sliced with today's settings still print the same, and the file check still refuses unsafe files. A file that homes but never sets the bed height is refused, for real and for practice. A file with only one of the two boxes empty is refused. A file with our own start and an old height still prints with the current height.",
+  "note": "In the owner's app since c59f1e9 (2026-12-29), after their yes (\"Yes, add them\"). Shemp: 1726 tests, all passed; 420 pairs of files, 0 different. Larry said yes. Slicers other than PrusaSlicer are not tried: B59."
+ },
+ {
+  "id": "B92",
+  "order": 102,
+  "phase": "A2",
+  "size": "S",
+  "status": "Done",
+  "depends": [],
+  "read": [
+   "vector3/safety.py",
+   "printer/NOTES.md",
+   "B90-handover-zeppo.md in the shared notes folder",
+   "../vector-3/team/reports/B90.md"
+  ],
+  "title": "Notice a temperature sensor that is stuck or sinks slowly",
+  "description": "If the sensor sticks at one reading within about 4 C of the setting, the watchdog sees nothing wrong, while the nozzle keeps getting hotter. This is so for PLA today, and for ABS. Zeppo found it on the pretend printer on 2026-12-29. Shemp then found that it is wider: once the nozzle has reached its heat, a sensor that sinks by up to about 15 C and then sticks is never noticed. With one that sinks slowly at 230, the pretend nozzle reached 268 to 333 before the alarm; the real one is weaker up there. Find out from the real logs how much a healthy reading moves at a steady heat, and whether a reading that never moves can be told apart from a good one without false alarms. The sensor of this printer shows rough steps up there (220, 225, 230, 234).",
+  "done_when": "After the owner's yes, for PLA: with the part fan off, a nozzle that has reached its heat and then reads 6 or more below for 60 s is a fault. No false alarm when the 19 real hours of logs are played back. Every other rule and number is as before, and none is weaker. The tester replays every real log, the 10 hour print too. A new setting in the middle of a print does not count as \"too low\" while the nozzle is still on its way there. When a rule stops a print, the words are: \"The nozzle read 179 °C, 11 below its setting, for 20 seconds. The heat is off. The sensor may be loose or the heater weak. Look at them once everything is cold. If it happens again, do not print until you know why.\" No words in the app or the guide promise that the app notices a stuck sensor.",
+  "note": "In the owner's app since 2026-12-30 (f74eb08), full run by Shemp on exactly that commit, Larry and the owner said yes. Only rule B: part fan off, 6 or more below for 60 s, with 120 s of waiting after turning down. DO NOT BUILD RULE A LATER AS A \"FIX\": the owner chose to leave it out, because it would stop good prints while the fan is on. With the fan on, a sensor stuck up to 14 below is not noticed."
+ },
+ {
   "id": "B56",
   "order": 103,
   "phase": "A5",
@@ -879,6 +917,60 @@ window.BACKLOG_ARCHIVE = [
   "note": "Built by Groucho (6555035); Shemp passed it, Moe passed it joined (1301 tests, all passed) and Larry called it done on 2026-12-29. In the owner's app since acdb999."
  },
  {
+  "id": "B71",
+  "order": 103,
+  "phase": "A9",
+  "size": "M",
+  "status": "Done",
+  "depends": [],
+  "read": [
+   "vector3/filecheck.py",
+   "tests/test_filecheck.py",
+   "../vector-3/ux/plan.md"
+  ],
+  "title": "Preview, picture half: draw the part from the print file",
+  "description": "The part of B65 behind the pages. filecheck.py keeps the printing lines as it reads the file, and a new preview.py turns them into a picture on a thread of its own, never the window's or the printer's. It takes a checked file and gives back a picture, whole or filled up to a given point with the rest faint, in light or dark colours, or a plain \"no picture\". One fixed angle, real size and place on the bed; the part yellow, and brim, supports and other extra lines grey. Fine detail is dropped for very big files. No turning, zooming or layer slider.",
+  "done_when": "The cube and the Game Gear door match PrusaSlicer's view in shape, size and place, and a file without line types still draws. Every file check result is the same as before. A failed or slow drawing gives \"no picture\" and never blocks or changes the file check or the print. Stop on the pretend printer is as quick while a very big file is drawn. Moe has tested it joined with B65.",
+  "note": "In the owner's app since d2514a1. The owner's practice print on the pretend printer, 2026-12-29: \"It all worked\"."
+ },
+ {
+  "id": "B72",
+  "order": 103,
+  "phase": "A5",
+  "size": "S",
+  "status": "Done",
+  "depends": [],
+  "read": [
+   "vector3/chosen.py",
+   "vector3/bed_height.py",
+   "tests/test_own_settings.py",
+   "../vector-3/ux/plan.md"
+  ],
+  "title": "Past prints, storage half: keep the list of prints safely",
+  "description": "The part of B52 behind the pages: a new module that keeps one entry for each print in the settings folder on this Mac: file, printer, start, time taken, bed height used, temperatures, how it ended, how it turned out (Good, Not right or no answer) and a note. It can add, list, answer, note and delete. It takes plain values, so no other file needs to change yet: printjob.py, filecheck.py and panels/ are left alone. It also keeps the filament used, as an estimate or \"not known\". An entry can be opened when a print starts and closed when it ends; if nothing closes it, its ending reads \"not known\", never \"finished\".",
+  "done_when": "Entries, answers and notes survive a restart, and an entry can be deleted. A damaged, missing, full-disk or read-only history never raises into the caller or loses the readable entries, and a damaged file is put aside, not overwritten. Adding the same print twice keeps one entry. Tests use a temporary settings folder only. A print that was started but never closed is still listed after a restart, with its ending not known.",
+  "note": "In the owner's app since fd48742 (2026-12-29). Moe: 1625 tests, all passed; STOP and closing as fast as before. Larry said yes."
+ },
+ {
+  "id": "B90",
+  "order": 103,
+  "phase": "A7",
+  "size": "S",
+  "status": "Done",
+  "depends": [],
+  "read": [
+   "vector3/limits.toml",
+   "vector3/gate.py",
+   "vector3/safety.py",
+   "vector3/panels/filament.py",
+   "vector3/filecheck.py"
+  ],
+  "title": "Unlock ABS",
+  "description": "The owner has decided to unlock ABS, knowing that it is not known whether the print head has a PTFE lining. Numbers proposed by Zeppo, for ABS only: nozzle at most 230 (a lined head is likely, and PTFE slowly breaks down above about 250), bed at most 80 (the manual says that the plate is acrylic, which goes soft at 90 to 100), heat off at 10 over the nozzle setting, after a Stop never past 250, and above 200 C the nozzle must gain 3 C a minute and is stopped at a drop of 15 while heating. Filament can be loaded and unloaded at a heat that suits the chosen material. A file for the other material is refused, with words that say which to change. The notices that ABS is locked or not tested go; one plain line about airing the room and staying with the printer stays.",
+  "done_when": "ABS can be chosen, loaded, printed, stopped and unloaded on the pretend printer, with no false alarm while heating slowly or after a Stop, from any temperature up to 230. A heater that is really stuck on, a dead heater and a loose sensor are caught, with the numbers in the report. (Not caught, for PLA today either: a sensor that sinks by up to about 15 C and then sticks, once the nozzle has reached its heat: B92.) Everything for PLA, its limits, rules and the commands sent, is exactly as before. No text says that ABS is locked. The owner has said yes to the numbers. The rule after Stop goes by the heat that was really set, also when PLA is chosen while the nozzle is still hot. If the nozzle cannot reach its heat, the words say how hot it got and that the heat is off. The Filament page says how to go back from ABS to PLA without a jam. Past prints shows no grams for ABS.",
+  "note": "In the owner's app since 2026-12-30 (f74eb08), full run by Shemp on exactly that commit (2184 passed, 3 skipped by name, 0 failed, 0 shaky), Larry and the owner said yes. ABS up to 230 and 80, off at 10 over, 250 after a Stop; PLA stays at 210 for printing, 225 only to push out ABS. The owner has no ABS filament. Not tried on the real printer: the owner's heat try to 225 without filament follows (B20, B90-try-225-steps.md). No real ABS before B96 is in. The plate is a dark board, probably glass fibre: bed 60 or lower until a close-up of its bare edge."
+ },
+ {
   "id": "B76",
   "order": 104,
   "phase": "A2",
@@ -893,6 +985,85 @@ window.BACKLOG_ARCHIVE = [
   "description": "Tests now and then time out because the Mac sometimes fails to make a pretend port when many are made at once (OSError 34 from os.ttyname, or \"out of pty devices\"). Let plug_in() in fake_printer.py try again a few times, then fail with a clear message. The pretend printer only: nothing that talks to a real printer changes.",
   "done_when": "A test that makes the first tries fail shows that plug_in() tries again and then works, and that it gives a clear error if every try fails. No port is left open after a failed try. Three full runs have no test that times out for this reason.",
   "note": "Built by Zeppo (372647c); Shemp passed it (three clean full runs) and Larry called it done on 2026-12-29. In main since acdb999."
+ },
+ {
+  "id": "B65",
+  "order": 104,
+  "phase": "A9",
+  "size": "M",
+  "status": "Done",
+  "depends": [
+   "B64",
+   "B71"
+  ],
+  "read": [
+   "vector3/preview.py",
+   "vector3/panels/printing.py",
+   "../vector-3/ux/plan.md"
+  ],
+  "title": "Show a preview of the part on the bed (page half)",
+  "description": "Put the picture from B71 on \"Checking a file\" and \"Printing\". The page shows at once and the picture arrives when it is ready. While printing, the picture fills in and the rest is faint; the page says this is an estimate, from the lines sent. If there is no picture, it says \"No preview for this file\" and everything else works as usual.",
+  "done_when": "The picture shows on both pages, light and dark, wide and at the smallest window, and fills in during a practice print. The page never waits for the picture, and a slow, failed or missing one never blocks or changes the file check or the print. Moe has tested both halves joined. The owner has then done a whole practice print, and what they found is dealt with or has a ticket. The size beside the file name says \"58 x 77 x 4.4 mm, with brim and start line\", or gives the part's own size.",
+  "note": "In the owner's app since d2514a1. The owner's practice print on the pretend printer, 2026-12-29: \"It all worked\"."
+ },
+ {
+  "id": "B80",
+  "order": 104,
+  "phase": "A5",
+  "size": "XS",
+  "status": "Done",
+  "depends": [],
+  "read": [
+   "vector3/past_prints.py",
+   "tests/test_past_prints.py",
+   "B52-plan-curly.md in the shared notes folder"
+  ],
+  "title": "Past prints: tell the page how many entries were put aside",
+  "description": "Add put_aside() to past_prints.py: how many damaged entries this run of the app has put aside, whenever they were found, also while saving or answering. B52 needs it to tell the person.",
+  "done_when": "The number is right when a damaged entry is found at the start, while saving and while answering, and one entry is never counted twice. Nothing else in the storage changes.",
+  "note": "In the owner's app since fd48742 (2026-12-29). Moe: 1625 tests, all passed; STOP and closing as fast as before. Larry said yes."
+ },
+ {
+  "id": "B97",
+  "order": 104,
+  "phase": "A7",
+  "size": "XS",
+  "status": "Done",
+  "depends": [],
+  "read": [
+   "tools/test.py",
+   "tests/test_pause.py",
+   "../vector-3/team/reports/joined-d737385.md"
+  ],
+  "title": "A skipped test never goes unseen",
+  "description": "tools/test.py prints only how many tests were skipped. It should name each one and say why. And test_pause.py skips any file the app refuses, except the cubes: if the app one day refused a good file by mistake, the test would skip it without a word. Skip only box_other_start.gcode, by name.",
+  "done_when": "The end of a run lists every skipped test with its reason. test_pause.py fails when the app refuses any file but box_other_start.gcode. No test is weaker than before, and nothing in the app changes.",
+  "note": "On team/build as c740442 (tests and tools only; reaches the owner's copy with the next version). Passed by Moe: full run 1888 passed, 3 skipped by name, 0 failed. Larry said done on 2026-12-29."
+ },
+ {
+  "id": "B66",
+  "order": 104,
+  "phase": "A9",
+  "size": "M",
+  "status": "Done",
+  "depends": [
+   "B63",
+   "B64"
+  ],
+  "read": [
+   "vector3/window.py",
+   "vector3/panels/printing.py",
+   "vector3/style.py",
+   "vector3/printjob.py",
+   "tests/test_start_and_end.py",
+   "vector3/panels/temperatures.py",
+   "../vector-3/ux/plan.md",
+   "../vector-3/team/reports/joined-d2514a1.md"
+  ],
+  "title": "Clear pages for danger, stopped and \"cannot tell\"",
+  "description": "Danger fills the window under the top bar and hides the list, with what to do first and why second. \"You stopped the print\" and \"The app cannot tell how hot it is\" become calm, full pages. Only danger is red. Say the bed was not lowered only when that is so. If the connection is lost, the top bar keeps the last temperature the printer really gave, in the small line, with its age: \"Was 187 °C, 2 min ago\" (under a minute: \"20 seconds ago\"). The big text shows \"--\". \"No reading yet\" is only for when there has been none since the app opened. The app never guesses how far something has cooled.",
+  "done_when": "Each fault the pretend printer can make shows the right page from every place. Danger stays until the app knows the heat is off, STOP is never covered, and the questions asked when closing the app still work. After a Stop or fault while the bed moves forward at the end of a print, the page does not say the bed was not lowered. If the app is not sure where the bed is, it keeps the warning. The test that a fault moves nothing checks that no G0, G1 or G28 of any kind is sent, not only G28 Z. With the cable out while heating, both small lines show the last real reading and its age, on every page and in the smallest window, and the age keeps counting. Neither line says Live, Heating or Heater off, as the app does not know. An unplugged sensor's 0 is never shown as a last reading. A new reading replaces the line at once. Choosing another printer, or moving between the real and the pretend one, clears it. Nothing uses the old number to decide that something is safe or cool. After a stopped print has cooled, the page leaves out \"The nozzle and bed stay hot for a while\" and \"Let everything cool\", and keeps that the bed was not lowered. Cancelled before any plastic came out, it says \"Nothing was printed. Check that the bed is empty, then print again from the beginning.\" A red or brown strip and the page under it never say the same thing twice, and no message says both \"Still trying to turn the heaters off\" and \"Heaters are off\" (pictures 20 and 21 in reports/B64). Once the target is reached, the top bar says \"Set to 190 °C\", not \"Heating to 190 °C\".",
+  "note": "In the owner's app since 2026-12-29 (4a19b9d). Passed by Moe, full run on exactly that commit (2062 tests, 0 failed, 3 skipped by name, 1 shaky by the test's fault), Larry said yes. Not tried on the real printer."
  },
  {
   "id": "B64",
@@ -915,6 +1086,229 @@ window.BACKLOG_ARCHIVE = [
   "note": "Built by Curly (a075578). Moe passed it on 2026-12-29 and Larry called it done. The full run on everything joined is still to come; a fault there brings it back. Later points are in B65 and B66. Report and pictures: ../vector-3/team/reports. Step 2 of the design plan. \"How did it turn out?\" comes with B52, which keeps the answer. The old \"OK\" was found by Moe on 2026-12-29: it shows briefly, but a changed file is still checked again before anything prints. If the Mac does not let us control where the file chooser opens, Curly tells Larry what is possible before building around it."
  },
  {
+  "id": "B79",
+  "order": 105,
+  "phase": "A5",
+  "size": "XS",
+  "status": "Done",
+  "depends": [],
+  "read": [
+   "vector3/file_height.py",
+   "vector3/filecheck.py",
+   "../vector-3/team/reports/B64.md"
+  ],
+  "title": "File check: no measured height when none was measured",
+  "description": "With no bed height measured, the page says so, but the file check also says \"the latest measurement makes it 134.1 mm\". Both cannot be true. Leave the second one out when there is no measurement. It shows only in practice, as a real printer needs the paper test first.",
+  "done_when": "Without a measured height, no message speaks of a measurement. With one, the messages are as before. What the check allows and refuses does not change.",
+  "note": "Joined on team/build as a573ef2. Built by Groucho; Shemp passed version 2 on 2026-12-29 (full run of 1019 tests on version 1, then the difference and 242 related tests). Larry: done, once the full run on everything joined is clean."
+ },
+ {
+  "id": "B82",
+  "order": 105,
+  "phase": "A5",
+  "size": "S",
+  "status": "Done",
+  "depends": [
+   "B71"
+  ],
+  "read": [
+   "vector3/printjob.py",
+   "tests/test_printjob.py"
+  ],
+  "title": "Time left: do not promise too little early in a print",
+  "description": "Early in a print the time left is too low: with the 37 minute cube it said 29 min at 5%, when about 40 was likely, and 22 at 40%, when about 26 was likely. The likely cause is _seconds_left() in printjob.py: it divides the time since the first plastic by all movement so far, also the moves before the first plastic, so the pace looks faster than it is. Count only the movement since the first plastic.",
+  "done_when": "Checked against the times in the owner's real print logs, read only, and not only on the pretend printer, whose pace may differ. From 10% on, the time shown is within about 15% of what was really left. Before that, or while the app cannot tell well, it says \"at least\", such as \"At least 30 min left\". It never jumps back and forth from one minute to the next. What the printer is sent, and when, stays the same.",
+  "note": "The words \"At least\" (a8b68b3). Full run by Moe on 2a6d79b: 1537 tests, all passed. Larry said yes on 2026-12-29. Goes into main with 2a6d79b, once the owner has closed the app. The check on a real long print is B83."
+ },
+ {
+  "id": "B52",
+  "order": 105,
+  "phase": "A5",
+  "size": "M",
+  "status": "Done",
+  "depends": [
+   "B64",
+   "B72",
+   "B80"
+  ],
+  "read": [
+   "vector3/printjob.py",
+   "vector3/panels/printing.py",
+   "vector3/chosen.py",
+   "../vector-3/team/reports/B72.md",
+   "../vector-3/ux/plan.md"
+  ],
+  "title": "Keep a history of prints (page half)",
+  "description": "Record each print by itself: file, printer, start, time taken, bed height used, temperatures and how it ended. After a print, ask \"How did it turn out?\" (Good, Not right or Skip) and offer a note. Show the list as its own place, Past prints, where entries can be deleted. It is kept only on this Mac, in the settings folder, and a fault in it must never disturb a print. The page opens an entry when a print starts and closes it when it ends.",
+  "done_when": "Finished, failed, stopped and cancelled prints each appear once with the right details, the answers and notes survive a restart, and a damaged history file does not stop the app or a print. A print cut off by the app closing or dying appears once, with its ending not known if nothing recorded it. If a damaged entry is put aside, the page says so, also when it is first found while saving or answering.",
+  "note": "In the owner's app since fd48742 (2026-12-29). Moe: 1625 tests, all passed; STOP and closing as fast as before. Larry said yes."
+ },
+ {
+  "id": "B91",
+  "order": 105,
+  "phase": "A9",
+  "size": "XS",
+  "status": "Done",
+  "depends": [],
+  "read": [
+   "vector3/printjob.py",
+   "../vector-3/team/reports/joined-fd48742.md"
+  ],
+  "title": "A fault keeps its name when STOP is pressed at the same moment",
+  "description": "If a real fault stops the print and somebody presses STOP within about 0.03 s, the Print page can say \"Stopped by you\" and not name the fault, such as a nozzle that is too hot. The heaters go off all the same. Rare, but it hides a safety message. The first stop should give the reason: _their_stop() in printjob.py.",
+  "done_when": "If there was a fault, the page names it every time, and Past prints says \"Failed\" (the cause there: B94), also if STOP was pressed at the same moment or up to 0.5 s after it. STOP is as fast as before, and the commands sent do not change.",
+  "note": "In the owner's app since 2026-12-29 (d737385). Passed by its tester, full run by Moe on exactly that commit (1887 passed, 3 skipped, 0 failed), Larry said yes. Not tried on the real printer."
+ },
+ {
+  "id": "B84",
+  "order": 106,
+  "phase": "A9",
+  "size": "XS",
+  "status": "Done",
+  "depends": [
+   "B65"
+  ],
+  "read": [
+   "vector3/panels/picture.py",
+   "vector3/panels/printing.py",
+   "../vector-3/team/reports/B65.md"
+  ],
+  "title": "Preview: no empty space under the small picture",
+  "description": "After one particular jump in window size, 78 points of empty space stay under the small picture.",
+  "done_when": "No empty space stays under the picture after any change of size, and the test for the jumping layout still passes.",
+  "note": "Built by Curly (b2c0d41). Full run by Moe on 2a6d79b: 1537 tests, all passed. Larry said yes on 2026-12-29. Goes into main with 2a6d79b, once the owner has closed the app."
+ },
+ {
+  "id": "B81",
+  "order": 106,
+  "phase": "A5",
+  "size": "XS",
+  "status": "Done",
+  "depends": [
+   "B57"
+  ],
+  "read": [
+   "vector3/printjob.py",
+   "B52-plan-curly.md in the shared notes folder",
+   "B73-handover.md in the shared notes folder"
+  ],
+  "title": "Know how much filament a stopped print used",
+  "description": "Count the filament sent so far in a print (Step.feed_mm and PrintRun.fed_mm), readable while it runs and after it ends. Past prints (B52) and the filament left (B53) both need it for prints that were cancelled, stopped or failed.",
+  "done_when": "Finished, cancelled, stopped and failed prints on the pretend printer each give the filament really sent, within 1 mm, with relative and absolute counting. The commands sent and their timing stay exactly the same.",
+  "note": "In the owner's app since fd48742 (2026-12-29). Moe: 1625 tests, all passed; STOP and closing as fast as before. Larry said yes. Nothing shows the number yet: B53. If the printer restarts in the middle of a move, that whole move is counted, up to 2.7 mm too much."
+ },
+ {
+  "id": "B95",
+  "order": 106,
+  "phase": "A9",
+  "size": "XS",
+  "status": "Done",
+  "depends": [
+   "B91"
+  ],
+  "read": [
+   "vector3/record.py",
+   "tests/test_record.py",
+   "../vector-3/team/reports/B91_probe_seam.py"
+  ],
+  "title": "Past prints and the Print page agree on how a print ended",
+  "description": "When a fault and STOP come close together, the Print page says \"The print has failed\" and names the fault, while Past prints lists the same print as \"Stopped\": for example when the cable comes out and somebody presses STOP right away. record.py still has its own rule from B89, \"STOP came first, so Stopped\", which B91 now decides better. Take that rule out; Moe tried it, and it is two lines.",
+  "done_when": "Page and list agree in all cases of B91_probe_seam.py, and STOP with closing the app is still \"Stopped\" 20 of 20. The case of test_the_first_stop_says_why_the_print_ended that checks the old rule is changed with it.",
+  "note": "In the owner's app since 2026-12-29 (d737385). Passed by its tester, full run by Moe on exactly that commit (1887 passed, 3 skipped, 0 failed), Larry said yes. Not tried on the real printer."
+ },
+ {
+  "id": "B85",
+  "order": 107,
+  "phase": "A9",
+  "size": "S",
+  "status": "Done",
+  "depends": [],
+  "read": [
+   "vector3/safety.py",
+   "vector3/guard.py",
+   "vector3/worker.py",
+   "vector3/panels/connection.py",
+   "../vector-3/team/reports/joined-d2514a1.md"
+  ],
+  "title": "Say so when the crash guard is gone, and how to get it back",
+  "description": "If the crash guard has ended, the app rightly refuses to heat, but still says \"Connected\" and \"Ready\", and nothing tells the person what to do. Words on the pages only; the check in safety.py stays as it is. Heading: \"The print did not start\", or \"The print was stopped\" if it had begun. Text: \"The app's crash guard is not running. It turns the heaters off if the app stops working, so the app does not heat without it. Go to Printer, press Disconnect, then connect again. If this comes back, close the app and open it again.\" The same for filament and the Stop test, with their own headings.",
+  "done_when": "On the pretend printer, with the guard stopped before and during a print, following these words makes printing possible again. While the guard is gone and the app knows it, the list does not say \"Ready\". The app never heats without a guard, and no check or test for that changes.",
+  "note": "Built by Curly (2a6d79b). Full run by Moe on 2a6d79b: 1537 tests, all passed. Larry said yes on 2026-12-29. Goes into main with 2a6d79b, once the owner has closed the app."
+ },
+ {
+  "id": "B89",
+  "order": 107,
+  "phase": "A5",
+  "size": "XS",
+  "status": "Done",
+  "depends": [
+   "B52"
+  ],
+  "read": [
+   "vector3/record.py",
+   "../vector-3/team/reports/B52.md",
+   "../vector-3/team/reports/B52_probe.py",
+   "../vector-3/team/reports/B52_probe_notes.py"
+  ],
+  "title": "Past prints: two rare slips in what is saved",
+  "description": "Found by Moe while testing B52. 1: when STOP is pressed and the app is closed in the very same moment, the list says \"Failed\" in about half of the tries (6 of 12), and should say \"Stopped\". Only the word is wrong. 2: if the disk refuses a note, and within milliseconds another note for the same print is refused too, the first one is lost (4 of 872 random rounds), likely because the app remembers one refused note for each print.",
+  "done_when": "B52_probe.py stopclose says \"Stopped\" in 20 of 20 tries, and B52_probe_notes.py 35 2 loses no note. STOP and closing the app are as fast as before.",
+  "note": "In the owner's app since fd48742 (2026-12-29). Moe: 1625 tests, all passed; STOP and closing as fast as before. Larry said yes. Moe: \"Stopped\" 20 of 20, and no note lost in 224 random rounds."
+ },
+ {
+  "id": "B93",
+  "order": 107,
+  "phase": "A9",
+  "size": "XS",
+  "status": "Done",
+  "depends": [],
+  "read": [
+   "tools/test.py",
+   "vector3/fake_printer.py",
+   "../vector-3/team/reports/probe_stray_guard.py",
+   "../vector-3/team/reports/B69.md"
+  ],
+  "title": "Tests: a left-over guard must not disturb another test",
+  "description": "When a test is killed, its crash guard lives on, with a link to a pretend port such as /dev/ttys001. The Mac gives those numbers out again, and the old guard then restarts somebody else's pretend printer and turns its heat off (Moe proved it: after 0.8 s). It may explain single failures that nobody can repeat. At its start, tools/test.py (or the pretend port) takes away the links of pretend ports whose test no longer runs. Tests and tools only.",
+  "done_when": "Moe's probe no longer disturbs a second pretend printer once the first test is gone. Links of tests that are still running, in any copy, are never touched, and neither is a real port (/dev/cu.*). guard.py does not change. The test run is not slower.",
+  "note": "In the owner's app since 2026-12-29 (d737385). Passed by its tester, full run by Moe on exactly that commit (1887 passed, 3 skipped, 0 failed), Larry said yes. Not tried on the real printer."
+ },
+ {
+  "id": "B86",
+  "order": 108,
+  "phase": "A2",
+  "size": "XS",
+  "status": "Done",
+  "depends": [],
+  "read": [
+   "tests/test_connection.py",
+   "../vector-3/team/reports/Stop_pressed_often.md"
+  ],
+  "title": "Stop test: do not depend on how fast the Mac is",
+  "description": "test_stop_while_stopping expects exactly two stops for ten quick presses, which only fits on a fast Mac. A late press rightly starts a new stop. Let the test go by the presses, not the clock. Tests only: Shemp found that Stop itself is not affected.",
+  "done_when": "Presses during a stop give one more stop, not one each, never two at once, and the heat is off at the end. The test passes 20 times in a row, also on a busy Mac, and still fails if presses are ignored or pile up.",
+  "note": "Built by Zeppo (bf5faf4). Full run by Moe on 2a6d79b: 1537 tests, all passed. Larry said yes on 2026-12-29. Goes into main with 2a6d79b, once the owner has closed the app."
+ },
+ {
+  "id": "B69",
+  "order": 108,
+  "phase": "A9",
+  "size": "M",
+  "status": "Done",
+  "depends": [
+   "B63"
+  ],
+  "read": [
+   "vector3/panels/filament.py",
+   "vector3/panels/material.py",
+   "../vector-3/ux/plan.md"
+  ],
+  "title": "Filament page: loading and unloading as cards",
+  "description": "Put the plastic choice and loading on one page, then one card for each push: \"Is plastic coming out?\" Not yet, Yes or Badly. The time until the heat goes off by itself is always shown. Keys 1, 2 and 3 answer.",
+  "done_when": "On the pretend printer, loading and unloading work as before, the heat still goes off by itself if nobody answers, and ABS is still locked. A key answers only the card on screen, once, and does nothing while filament moves.",
+  "note": "In the owner's app since 2026-12-29 (d737385). Passed by its tester, full run by Moe on exactly that commit (1887 passed, 3 skipped, 0 failed), Larry said yes. Not tried on the real printer."
+ },
+ {
   "id": "B70",
   "order": 109,
   "phase": "A5",
@@ -930,5 +1324,63 @@ window.BACKLOG_ARCHIVE = [
   "description": "At the end of a print the bed goes to the bottom, then comes forward. If Stop is pressed or something fails during the forward move, the app says \"The bed was not lowered, so the nozzle may be touching the print\", but the bed is already at the bottom. Say so only when the bed really was not lowered, or when the app cannot tell. Change the words only, not what is sent.",
   "done_when": "On the pretend printer, Stop and a fault during the forward move no longer say the bed was not lowered, the same faults before or during the lowering still do, and nothing moves after any of them.",
   "note": "Merged into B66 on 2026-12-29, at Larry's request."
+ },
+ {
+  "id": "B78",
+  "order": 112,
+  "phase": "A2",
+  "size": "XS",
+  "status": "Done",
+  "depends": [
+   "B76"
+  ],
+  "read": [
+   "tests/test_app.py",
+   "tests/app_helpers.py",
+   "../vector-3/team/reports/B56.md"
+  ],
+  "title": "Tests: wait until PLA can be pressed",
+  "description": "A test can press PLA while the button is still grey, because \"Connected\" can show just before the app has finished connecting. The press is then lost and the test times out. Let the tests wait until the button is enabled. Tests only: the app itself took 30 of 30 presses.",
+  "done_when": "No test presses PLA before it is enabled, and the related tests pass 20 times in a row.",
+  "note": "Joined on team/build as 872ce0c. Built by Zeppo; Shemp passed it on 2026-12-29 (1439 tests, all passed; no press on PLA is lost even with connecting 1 s slower). Tests only."
+ },
+ {
+  "id": "B99",
+  "order": 112,
+  "phase": "A9",
+  "size": "S",
+  "status": "Done",
+  "depends": [
+   "B66"
+  ],
+  "read": [
+   "../vector-3/team/reports/keys_on_a_mac.md",
+   "../vector-3/team/reports/B68/mac_keys.py",
+   "vector3/window.py"
+  ],
+  "title": "The Space bar never presses STOP by surprise",
+  "description": "STOP can get the keyboard without anybody going there: when another page is opened, when a button goes grey (the Start button of the Stop test), and just after the app opens. The next Space then presses STOP, and a paper test or Stop test is lost. Not dangerous. One repair in one shared place: STOP gets the keyboard only when the person goes there with Tab, never because something else hid or went grey.",
+  "done_when": "Under the Mac's rules, with keyboard navigation on and off, Space and Return press nothing by surprise in any case of keys_on_a_mac.md, B68's paper test included. STOP can still be reached with Tab and pressed with Space, and always with the mouse. How fast STOP works and what it sends do not change. A test under the Mac's rules stays in the suite.",
+  "note": "In the owner's app since 2026-12-29 (4a19b9d). Passed by Moe, full run on exactly that commit (2062 tests, 0 failed, 3 skipped by name, 1 shaky by the test's fault), Larry said yes. Not tried on the real printer."
+ },
+ {
+  "id": "B68",
+  "order": 113,
+  "phase": "A9",
+  "size": "M",
+  "status": "Done",
+  "depends": [
+   "B63",
+   "B99"
+  ],
+  "read": [
+   "vector3/panels/paper_test.py",
+   "vector3/panels/bed.py",
+   "../vector-3/ux/plan.md"
+  ],
+  "title": "Bed page: paper test and levelling as cards with pictures",
+  "description": "One action on each card, with a drawing of the nozzle, paper and bed or a map of the corners. Keys 1, 2, 3 and space answer. Moving the bed by hand and fine-tuning sit below, less prominent. The steps and moves behind them stay the same. While the pretend printer is connected, Bed in the list says \"Practice only\", before and after a practice paper test.",
+  "done_when": "On the pretend printer, the paper test and levelling give the same results as before. A key answers only the card on screen, once, and does nothing while the bed moves. A practice paper test never makes the real printer look measured, and with the real printer the list says what is true for that printer. While a paper test or levelling is waiting for an answer, other pages show a strip that leads back to it.",
+  "note": "In the owner's app since 2026-12-29 (4a19b9d). Passed by Moe, full run on exactly that commit, Larry said yes. Not tried on the real printer. Still asked of the owner, no hurry: which way tightens a knob (seen from above), and are there three tiny grub screws that lock the levelling bolts (manual p22)? If so, a small new ticket for a line in the guide and on the cards."
  }
 ];
