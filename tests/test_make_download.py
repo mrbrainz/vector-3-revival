@@ -169,15 +169,20 @@ def opens_and_closes_with_nothing_else_on_the_mac(packed, tmp_path):
 
 def its_crash_guard_turns_the_heat_off(packed, port, tmp_path, how):
     """No VECTOR3_SETTINGS here: the settings of an earlier user are where they were."""
-    where = "from vector3 import chosen, safety\nimport sys\nprint(chosen.SETTINGS, sys.executable, safety.GUARD, sep='|', flush=True)\n"
+    where = """from vector3 import chosen, safety
+from vector3.panels import applications
+import sys
+print(chosen.SETTINGS, sys.executable, safety.GUARD, applications.is_of_use(), sep="|", flush=True)
+"""
     program = packed / "MacOS" / "Vector 3"
     app = subprocess.Popen(
         ["/usr/bin/sandbox-exec", "-p", CLOSED, program, "-c", where + APP, port.path, str(tmp_path), "hot"],
         cwd=packed / "Resources" / "app", text=True, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
         env=bare(tmp_path, PYTHONHOME=str(packed / "Resources" / "python"), PYTHONDONTWRITEBYTECODE="1"))
     try:
-        settings, python, guard = app.stdout.readline().strip().split("|")
+        settings, python, guard, offers_an_app = app.stdout.readline().strip().split("|")
         assert settings == str(tmp_path / "Library" / "Application Support" / "Vector 3")
+        assert offers_an_app == "False"         # to put Vector 3.app in Applications: it is there
         assert Path(python).samefile(program) and Path(guard).is_relative_to(packed)
         assert app.stdout.readline() == "READY\n" and port.printer.nozzle.target == 190
         os.kill(app.pid, how)
