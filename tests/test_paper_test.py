@@ -632,3 +632,14 @@ def test_the_review_fits_in_a_narrow_window(person):
         assert window._scroll.horizontalScrollBar().maximum() == 0
         if page == "review":
             person.press("again_1")
+
+
+def test_it_only_says_to_turn_off_what_is_on(connected):
+    panel, fake = connected.paper_test, printer(connected)
+    go(connected, places.BED)
+    with connected.connection.port.lock:
+        fake.bed.temp = 60
+    run_until(lambda: panel.status.text() == "Wait until the nozzle and bed are under 50 °C.")
+    done = connected.worker.ask("M140 S50")
+    run_until(done.done)
+    run_until(lambda: panel.status.text().startswith("Turn the heaters off and wait"))

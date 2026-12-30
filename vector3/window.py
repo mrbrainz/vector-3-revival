@@ -93,6 +93,7 @@ class JobStrip(QFrame):
             label.setTextFormat(Qt.TextFormat.PlainText)
         self.button = QPushButton()
         self.button.setAutoDefault(False)
+        style.role(self.button, "")
         self.button.clicked.connect(lambda: self.back.emit(self._place))
         top = QHBoxLayout()
         top.addWidget(self.doing, 1)
@@ -102,9 +103,14 @@ class JobStrip(QFrame):
         layout.addWidget(self.why)
         self.hide()
 
-    def say(self, doing, why, button, place):
+    def say(self, doing, why, button, place, urgent=False, finished=False):
         """`why`: what cannot be used here meanwhile, or ""."""
         self._place = place
+        for widget, role in ((self.doing, "subheading" if urgent else "strong"),
+                             (self.button, "main" if finished else "")):
+            if widget.property("role") != role:
+                style.role(widget, role)
+                widget.style().polish(widget)
         self.doing.setText(doing)
         self.why.setText(why)
         self.why.setVisible(bool(why))
@@ -188,11 +194,13 @@ class MainWindow(QMainWindow):
         self.places.pressed.connect(self._place_pressed)
         self.place = ""                 # the one that shows
         self._wanted = None             # (place, panel) to open after the question
+        self._test_news = ""            # how a Stop test ended, while that is news
+        self._errand = None             # (step, place): sent there by a step of Set up
         self.leaving = LeaveQuestion()
         self.leaving.stay.clicked.connect(self._stay)
         self.leaving.leave.clicked.connect(self._leave)
         self.strip = JobStrip()
-        self.strip.back.connect(self.open_place)
+        self.strip.back.connect(self._back_to_job)
         self.setAcceptDrops(True)       # print files, on the Print page only
         right = QVBoxLayout()
         right.addWidget(self.not_saved)
@@ -246,11 +254,14 @@ class MainWindow(QMainWindow):
         self.printing.print_ended.connect(self._print_ended)
         self.printing.guide_wanted.connect(self.show_guide)
         self.printing.chooser_opened.connect(self._place_chooser)
-        self.setup.guide_wanted.connect(self.show_guide)
+        self.setup.guide_wanted.connect(lambda: self._go_to_step(self.guide))
         self.setup.carry_on_wanted.connect(self._carry_on)
         self.printing.carry_on_wanted.connect(self._carry_on)
         self.printing.progressed.connect(self._show_halted)
-        self.setup.go_to.connect(lambda name: self.show_panel(getattr(self, name)))
+        self.setup.go_to.connect(lambda name: self._go_to_step(getattr(self, name)))
+        self.setup.turned.connect(self._setup_turned)
+        self.setup.counting.connect(self._show_strip)
+        self.setup.told.connect(self._stop_test_over)
         self.setup.progressed.connect(self._setup_progressed)
         self.paper_test.levelled.connect(self.setup.levelled)
         self.filament.loaded.connect(self.setup.filament_loaded)
@@ -270,6 +281,43 @@ class MainWindow(QMainWindow):
     def _setup_progressed(self):
         self._settle_setup()
         self._show_practice()
+        self._forget_test_news()
+        self._show_strip()
+        self._show_halted()
+
+    def _setup_turned(self):
+        if self.setup.isVisible():
+            self._scroll_to(self.setup)
+
+    def _go_to_step(self, panel):
+        """To where a step of Set up is done. The way back shows until the person goes elsewhere."""
+        step = self.setup.errand
+        if panel is self.guide:
+            self.help_print.show_list()         # as in show_guide()
+        self.show_panel(panel)
+        if step and self.place == self.place_of(panel) != self.place_of(self.setup):
+            self._errand = step, self.place
+            self._show_strip()
+
+    def _back_to_job(self, place):
+        self.open_place(place, self.setup if place == self.place_of(self.setup) else None)
+
+    def _stop_test_over(self, how, why):
+        """Said once: by the page in Set up, or here for somebody in another place."""
+        if self.danger.isVisible() or self._closing:
+            return
+        if self.place != self.place_of(self.setup):
+            self._test_news = how
+            self._tell(how)
+        elif why and self.notice.label.text() == why:
+            self.notice.hide()
+
+    def _forget_test_news(self):
+        """Set up says it too, and in the next test "The heat is off" would not be true."""
+        if self._test_news and (self.setup.test is not None or self.place == self.place_of(self.setup)):
+            if self.notice.label.text() == self._test_news:
+                self.notice.hide()
+            self._test_news = ""
 
     def restyle(self, *_):
         """The Mac changed between light and dark mode."""
@@ -369,6 +417,9 @@ class MainWindow(QMainWindow):
         self._settle_setup()
         # The one place that can go away: its panel has just moved.
         self.place = name if name != places.SET_UP else self.place_of(self.setup)
+        if self._errand and self._errand[1] != self.place:
+            self._errand = None
+        self._forget_test_news()
         self.pages[self.place].show()
         self.places.mark(self.place)
         self._show_strip()
@@ -402,11 +453,19 @@ class MainWindow(QMainWindow):
 
     def _show_strip(self):
         """One strip and one sentence, not a reason in every panel. Only one job goes on at a time."""
+        setup = self.place_of(self.setup)
+        if self.setup.going_on and self.place != setup:
+            self.strip.say(self.setup.going_on, "", "Back to the Stop test", setup, urgent=bool(self.setup.asks))
+            return
         if self.paper_test.going_on and self.place != places.BED:
             self.strip.say(self.paper_test.going_on, "", self.paper_test.way_back, places.BED)
             return
         if not self.printing.running or self.place == places.PRINT:
-            self.strip.hide()
+            if self._errand and not self.worker.in_the_way():       # a job needs the room itself
+                words, done = self.setup.how_far(self._errand[0])
+                self.strip.say(words, "", "Back to the steps", setup, finished=done)
+            else:
+                self.strip.hide()
             return
         here = places.SET_UP if self.place == self.place_of(self.setup) else self.place
         self.strip.say(self.printing.going_on, IN_USE.get(here, ""), "Back to the print", places.PRINT)
@@ -703,7 +762,8 @@ class MainWindow(QMainWindow):
         on_page = bool(self._halted_by and self.printing.tells_stop and not self.printing.running
                        and self.place == places.PRINT)
         self.printing.hold(on_page)
-        if not self._halted_by or on_page or self.danger.isVisible():
+        # The Stop test asked for this one, and carries on by itself.
+        if not self._halted_by or on_page or self.danger.isVisible() or self.setup.own_stop:
             self.halted.hide()
         else:
             twice = self.place == places.PRINT and self.printing.says_heat_is_off

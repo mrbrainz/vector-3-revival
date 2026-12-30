@@ -50,14 +50,29 @@ def practise(window):
 
 
 def ready_to_start(window):
-    window.setup.check.setChecked(True)
-    if window.setup.step() == S.BEFORE:
-        window.setup.main.click()
+    panel = window.setup
+    if panel.step() == S.BEFORE:
+        panel.turn_to(S.BEFORE)
+        panel.check.setChecked(True)
+        panel.main.click()
+
+
+def to_start_button(window):
+    """To the second page about the Stop test, with the tick."""
+    ready_to_start(window)
+    panel = window.setup
+    panel.turn_to(S.STOP)
+    assert panel.main.text() == "Next" and T.MINUTES in panel.text.text()
+    panel.main.click()
+    assert S.BE_READY in panel.text.text() and S.NEVER_YET in panel.text.text()
+    panel.check.setChecked(False)
+    assert not panel.main.isEnabled()
+    panel.check.setChecked(True)
 
 
 def begin(window):
     """To the page that asks to move the bed down."""
-    ready_to_start(window)
+    to_start_button(window)
     run_until(window.setup.main.isEnabled)
     assert window.setup.main.text() == "Start the Stop test"
     window.setup.main.click()
@@ -110,7 +125,8 @@ def stop_test(window):
 def failed(window, words=""):
     panel = window.setup
     run_until(lambda: panel.test is None, 60)
-    assert "did not pass" in panel.note.text() and words in panel.note.text(), panel.note.text()
+    assert "did not pass" in panel.note.text() or "You did not press STOP in time." in panel.note.text()
+    assert words in panel.note.text(), panel.note.text()
     assert not proof.practised() and not list(proof.TESTS.glob("*"))
     assert panel.step() == (S.STOP if window.worker.link.state == L.READY else panel.step())
     run_until(lambda: printer(window).nozzle.target == printer(window).bed.target == 0, 60)
@@ -119,7 +135,9 @@ def failed(window, words=""):
 # ---- the whole way -------------------------------------------------------------
 def test_from_nothing_to_ready_on_the_pretend_printer(fast):
     window, panel = fast, fast.setup
-    assert panel.is_open and panel.step() == S.BEFORE and not panel.main.isEnabled()
+    assert panel.is_open and panel.step() == S.BEFORE and not panel.at
+    panel.main.click()
+    assert panel.at == S.BEFORE and not panel.main.isEnabled()
     assert not window.connection.port                       # nothing starts by itself
     picture(window, "1_before", window.connection)
     ready_to_start(window)
@@ -127,6 +145,7 @@ def test_from_nothing_to_ready_on_the_pretend_printer(fast):
     picture(window, "2_connect")
     practise(window)
     assert panel.step() == S.STOP and "Practice" in panel.about.text()
+    panel.main.click()
     picture(window, "3_stop_test")
     panel.show_commands.click()
     assert "M104 S110" in panel.commands.text() and panel.commands.isVisible()
@@ -180,6 +199,7 @@ def test_from_nothing_to_ready_on_the_pretend_printer(fast):
     person.run()
     person.press("save")
     assert panel.step() == S.PROFILE
+    panel.main.click()
     picture(window, "12_profile")
     panel.main.click()
     run_until(lambda: window.guide.isVisible())
@@ -204,9 +224,10 @@ def test_from_nothing_to_ready_on_the_pretend_printer(fast):
     run_until(lambda: load.step == load.ASK)
     load.good.click()
     run_until(lambda: panel.step() == S.READY)
-    assert not panel.is_open and "set up" not in panel.about.text()         # it was only practice
+    assert not panel.is_open and panel.heading.text() == "Set up is done"
+    assert "Nothing of it counts for a real printer" in panel.text.text()   # it was only practice
     panel.toggle.click()
-    assert panel.heading.text() == "Ready to print"
+    assert panel.is_open
     picture(window, "13_ready")
 
     # Nothing of this counts for a real printer.
@@ -253,12 +274,15 @@ def test_resumes_where_it_was_left(window, monkeypatch):
     monkeypatch.setattr(S.L, "READY", window.worker.link.state)         # as if connected
     assert again().step() == S.LEVEL
     panel = again()
+    panel.turn_to(S.LEVEL)
     panel.other.click()                                                 # it is level already
     assert again().step() == S.PAPER
     bed_height.save(133.56, 134.1)
     assert again().step() == S.PROFILE                  # measured, but not in use before the setup
-    again().other.click()
-    again().other.click()
+    for step in (S.PROFILE, S.FILAMENT):
+        panel = again()
+        panel.turn_to(step)
+        panel.other.click()
     assert again().step() == S.READY and not again().is_open
     ports.remember(SECOND)                              # another printer starts from the top
     assert again().step() == S.BEFORE and again().done() <= {S.CONNECT}
@@ -285,11 +309,13 @@ def test_doing_it_again_locks_the_printer_until_it_passes(fast):
         proof.mark(name, practice=True)
     bed_height.save_practice(133.56, 134.1)
     panel = fast.setup
-    panel.open()
-    assert panel.step() == S.READY and not panel.other.isEnabled()
+    panel.again.click()
+    panel.main.click()
+    assert panel.step() == S.READY and not panel.main.isEnabled()
     panel.check.setChecked(True)
-    run_until(panel.other.isEnabled)
-    panel.other.click()
+    run_until(panel.main.isEnabled)
+    assert proof.practised()
+    panel.main.click()
     assert not proof.practised() and panel.test is not None
     run_until(lambda: panel.page == "lower?", 30)
     panel.leave.click()
@@ -385,9 +411,9 @@ def test_heat_waits_for_a_click_and_a_cool_nozzle(fast):
 
 
 def test_nothing_is_cut_off_and_stop_is_outside(fast):
-    for page in (*S.PAGES, *S.NAMES, S.READY):
-        fast.setup.test = None
-        assert fast.setup._body(page, False) if page not in S.PAGES else S.PAGES[page]
+    for step in ("", *S.NAMES):
+        fast.setup.turn_to(step)
+        assert fast.setup.heading.text() and fast.setup.at == step
     assert fast.minimumSizeHint().width() <= 700
     assert not where(fast, fast.stop).intersects(where(fast, fast._scroll))
     assert T.MINUTES in S.INTRO

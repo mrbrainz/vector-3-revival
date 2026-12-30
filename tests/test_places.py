@@ -129,6 +129,7 @@ def test_each_place_says_how_it_stands(window):
     assert window.places.buttons[places.HELP].status == ""
     ports.remember(PRINTER)
     bed_height.save(133.56, 134.1)
+    window.setup.main.click()
     window.setup.check.setChecked(True)
     window.setup.main.click()
     says(window, places.SET_UP, "Step 2 of 7")
@@ -294,10 +295,11 @@ def test_set_up_stays_put_during_a_stop_test(fast):  # noqa: F811
     fast.setup._refresh()
     go(fast, places.PRINT)
     go(fast, places.PRINTER)
-    fast.setup.open()
+    fast.setup.again.click()
+    fast.setup.main.click()
     fast.setup.check.setChecked(True)
-    run_until(fast.setup.other.isEnabled)
-    fast.setup.other.click()
+    run_until(fast.setup.main.isEnabled)
+    fast.setup.main.click()
     run_until(lambda: fast.setup.page == "lower?", 30)
     go(fast, places.PRINT)
     assert fast.place_of(fast.setup) == places.PRINTER and fast.setup.test is not None

@@ -37,7 +37,8 @@ def do_what_it_says(window, halfway=lambda: None):
     """Go to Printer, press Disconnect, then connect again."""
     go(window, places.PRINTER)
     panel, worker = window.connection, window.worker
-    run_until(lambda: panel.disconnect_button.isVisible() and panel.disconnect_button.isEnabled())
+    run_until(lambda: panel.disconnect_button.isVisible() and panel.disconnect_button.isEnabled()
+              and "Press Disconnect" in panel.detail.text())
     assert panel.heading.isVisible() and panel.heading.text() == "The app's crash guard is not running"
     assert "Press Disconnect" in panel.detail.text() and "Go to Printer" not in panel.detail.text()
     panel.disconnect_button.click()
@@ -47,7 +48,7 @@ def do_what_it_says(window, halfway=lambda: None):
     panel.button.click()
     run_until(lambda: worker.link.state == L.READY and not worker.doing and not worker.guard_gone)
     run_until(lambda: panel.heading.text() == "Connected")
-    assert not panel.disconnect_button.isVisible() and not window.halted.isVisible()
+    assert "Press Disconnect" not in panel.detail.text() and not window.halted.isVisible()
 
 
 def prints(ready):  # noqa: F811

@@ -43,8 +43,8 @@ def test_shows_live_temperatures(connected):
 def test_hood_up_is_explained_and_old_readings_are_marked(connected, monkeypatch):
     monkeypatch.setattr("vector3.panels.temperatures.OLD_AFTER", 0.5)
     printer(connected).hood_up()
-    run_until(lambda: connected.connection.heading.text() == "Not answering")
-    assert "hood" in connected.connection.detail.text()
+    run_until(lambda: connected.connection.heading.text() == "Close the hood fully")
+    assert "does not answer while it is up" in connected.connection.detail.text()
     run_until(lambda: "seconds ago" in connected.temperatures.nozzle.age.text())
     printer(connected).close_hood()
     run_until(lambda: connected.temperatures.nozzle.age.text() == "Live")
@@ -106,7 +106,7 @@ def test_closing_without_connecting_just_closes(window):
 def test_closing_during_start_up_does_not_wait_for_it(window):
     window.connection._make_port = lambda: FakePort(speed=1)
     window.connection.button.click()
-    run_until(lambda: window.connection.heading.text() == "Starting up")
+    run_until(lambda: window.connection.heading.text() == "Starting the printer")
     window.close()
     run_until(lambda: not window.isVisible(), limit=3)
 

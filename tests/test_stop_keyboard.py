@@ -6,7 +6,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QAbstractButton, QApplication, QDialog, QPushButton
 from test_filament import ready_for_an_answer
-from test_setup import (begin, cold_stop, fast, practise, ready_to_start, to_heat,  # noqa: F401
+from test_setup import (begin, cold_stop, fast, practise, to_heat, to_start_button,  # noqa: F401
                         wait_page)
 
 from vector3 import places
@@ -124,7 +124,8 @@ def test_the_stop_test_is_not_lost(fast, mac, page):  # noqa: F811
     """Its button goes grey when it is pressed. Moe, 29 December: Space then ended the test."""
     window, setup = mac(fast), fast.setup
     practise(fast)
-    ready_to_start(fast)
+    if page == "start":
+        to_start_button(fast)
     if page == "heat?":
         to_heat(fast)
     elif page != "start":

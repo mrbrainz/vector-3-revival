@@ -17,7 +17,7 @@ A short guide to the Eaglemoss Vector 3 for someone new to 3D printing. Yours ma
 
 ## Setting up in the app
 
-The app has a First-time setup that takes you through everything in order. You can leave it after any step and come back later. Start with the pretend printer if you want to practise: nothing you do there counts for a real one.
+The app has a First-time setup that takes you through everything in order. It shows the next step on top, and a page for each step. You can leave it after any step and come back later. Start with the pretend printer if you want to practise: nothing you do there counts for a real one.
 
 Its main part is the Stop test, about 10 minutes, once for each printer. You press Stop while the bed moves, and again during a short, low heat. Then the app goes silent as if it had crashed, and its crash guard must turn the heat off. Until all of that has worked on your printer, the app will not heat it or print on it. [Our advice]
 

@@ -6,6 +6,8 @@ from types import SimpleNamespace
 import pytest
 from app_helpers import asked, choose_pla, go, heat, printer, run_until, slow_heat
 
+from PySide6.QtWidgets import QLabel
+
 from vector3 import link as L
 from vector3 import places, ports
 from vector3.fake_printer import FakePort
@@ -41,7 +43,7 @@ def start_slowly(window):
     window.connection._make_port = lambda: FakePort(speed=4)    # starts in about 3 s
     window.worker.link.start_timeout = 10
     window.connection.button.click()
-    run_until(lambda: heading(window) == "Starting up")
+    run_until(lambda: heading(window) == "Starting the printer")
 
 
 # ---- each state has a plain message ------------------------------------------
@@ -49,34 +51,49 @@ def test_disconnected(window):
     assert heading(window) == "Not connected"
     assert "Choose a printer" in detail(window)
     assert window.connection.button.isVisible() and window.connection.button.isEnabled()
-    assert not window.connection.position.isVisible() and stop_is_ready(window)
+    assert not window.connection.disconnect_button.isVisible() and stop_is_ready(window)
 
 
-def test_starting_counts_the_wait(window):
+def test_starting_shows_the_wait(window, monkeypatch):
     start_slowly(window)
-    assert "11 to 15 seconds" in detail(window)
+    assert detail(window) == "This takes about 15 seconds." and window.connection.bar.isVisible()
     assert not window.connection.choices.isVisible()
-    run_until(lambda: "2 so far" in detail(window))
+    run_until(lambda: window.connection.bar.value() > 5)
+    monkeypatch.setattr("vector3.panels.connection.STARTS_IN", .1)      # long past it
+    monkeypatch.setattr("vector3.panels.connection.SLOW_AFTER", 1)
+    run_until(lambda: "longer than usual" in detail(window))
+    assert window.connection.bar.value() < window.connection.bar.maximum()      # it has not answered yet
     assert stop_is_ready(window)
     run_until(lambda: heading(window) == "Connected")
+    assert not window.connection.bar.isVisible()
 
 
-def test_ready_with_temperatures_and_homed_or_not(connected):
+def test_ready_with_temperatures_and_nothing_more(connected):
     panel = connected.connection
-    assert (heading(connected), detail(connected)) == ("Connected", "Ready.")
+    run_until(lambda: not connected.worker.doing)
+    assert (heading(connected), detail(connected)) == ("Connected", "")
+    assert not panel.detail.isVisible() and panel.disconnect_button.isEnabled()
+    assert panel.disconnect_button.width() < panel.width() / 2
     assert "pretend printer" in panel.which.text() and panel.which.isVisible()
     assert connected.temperatures.nozzle.value.text() == "21 °C"
-    assert "Homed: no" in panel.position.text()
+    assert not any("Homed" in each.text() for each in panel.findChildren(QLabel))
+
+
+def test_the_bed_page_says_when_homing_matters(connected):
+    """The Printer page said "Homed: no". Here it is said where somebody must act."""
+    go(connected, places.BED)
+    heat(connected, "M84")
+    run_until(lambda: any("does not know where the bed is" in each.text() for each in
+                          connected.bed.findChildren(QLabel) if each.isVisible()))
     heat(connected, "G28")
-    run_until(lambda: "Homed: yes" in panel.position.text())
-    heat(connected, "M84")                      # motors off: it could be pushed anywhere
-    run_until(lambda: "Homed: no" in panel.position.text())
+    run_until(lambda: not any("does not know where the bed is" in each.text() for each in
+                              connected.bed.findChildren(QLabel) if each.isVisible()))
 
 
 def test_hood_up(connected):
     printer(connected).hood_up()
-    run_until(lambda: heading(connected) == "Not answering")
-    assert detail(connected).startswith("First check the hood is fully down")
+    run_until(lambda: heading(connected) == "Close the hood fully")
+    assert detail(connected).startswith("The printer does not answer while it is up.")
     printer(connected).close_hood()
     run_until(lambda: heading(connected) == "Connected")
 
@@ -115,6 +132,67 @@ def test_error_printer_never_starts(window):
     run_until(lambda: heading(window) == "Connected")
 
 
+def test_the_pretend_printer_cannot_start(window):
+    """The Mac now and then has no port for it. That was not caught, so nothing happened at all."""
+    works = window.connection._make_port
+
+    def none_left():
+        raise OSError("out of pty devices")
+    window.connection._make_port = none_left
+    window.connection.button.click()
+    assert heading(window) == "Could not connect" and "restart the Mac" in detail(window)
+    assert window.connection.port is None and not window.connection.which.isVisible()
+    assert "restart the Mac" in window.connection.connect_again()       # from the danger page
+    assert window.connection.button.isVisible() and window.connection.button.isEnabled()
+    window.connection._make_port = works
+    window.connection.button.click()
+    run_until(lambda: heading(window) == "Connected")
+
+
+# ---- Disconnect -----------------------------------------------------------------
+def test_disconnect_waits_for_a_job(connected):
+    panel = connected.connection
+    run_until(panel.disconnect_button.isEnabled)
+    claim = connected.worker.claim("The paper test")
+    run_until(lambda: not panel.disconnect_button.isEnabled())
+    assert panel.disconnect_button.isVisible() and "The paper test is using" in panel.why_not.text()
+    claim.release()
+    run_until(panel.disconnect_button.isEnabled)
+    assert not panel.why_not.isVisible()
+    done = slow_heat(connected)
+    run_until(lambda: not panel.disconnect_button.isEnabled())
+    assert "Heating the nozzle" in panel.why_not.text()
+    connected.connection.port.speed = 200
+    run_until(done.done)
+    run_until(panel.disconnect_button.isEnabled)
+    panel.disconnect_button.click()
+    run_until(lambda: heading(connected) == "Not connected")
+    assert printer(connected).nozzle.target == printer(connected).bed.target == 0
+
+
+@pytest.mark.parametrize("why", ["guard gone", "unknown"])
+def test_the_way_out_is_never_grey(connected, monkeypatch, why):
+    """Also while something runs. The app then says why it cannot be done yet."""
+    panel, worker = connected.connection, connected.worker
+    claim = worker.claim("The paper test")
+    if why == "unknown":
+        monkeypatch.setattr(worker.link.gate, "unknown", "The printer does not answer like a Vector 3.")
+    else:
+        monkeypatch.setattr(type(worker), "guard_gone", property(lambda _: True))
+    panel._refresh()
+    assert panel.disconnect_button.isVisible() and panel.disconnect_button.isEnabled()
+    assert "The paper test is using" in panel.why_not.text()
+    panel._doing = "Moving the bed"
+    panel._refresh()
+    assert panel.disconnect_button.isEnabled()
+    panel.disconnect_button.click()
+    run_until(lambda: "The paper test is using" in connected.notice.label.text())
+    claim.release()
+    panel._doing = ""
+    panel.disconnect_button.click()
+    run_until(lambda: heading(connected) == "Not connected")
+
+
 # ---- the real printer ---------------------------------------------------------
 def found(window, *args, **kwargs):
     run_until(lambda: not window.connection._looking.is_alive())
@@ -139,7 +217,7 @@ def test_real_printer_can_be_switched_off(window, monkeypatch):
 def test_says_who_has_the_port(window):
     assert "Pronterface is using the printer" in found(window, PORT, used_by="Pronterface")
     assert "could not check" in found(window, PORT, unsure=True)
-    assert "Not found" in found(window)
+    assert "Plug in your printer." in found(window)
 
 
 def test_button_rules(window, monkeypatch):
@@ -223,7 +301,7 @@ def test_another_printer_is_chosen_remembered_and_only_opened_by_a_click(window,
     panel.real_button.click()
     run_until(lambda: heading(window) == "Connected")
     assert fake.connections == 1 and "REAL" in panel.which.text()
-    assert not panel.disconnect_button.isVisible()
+    assert panel.disconnect_button.isVisible()
 
 
 def test_the_remembered_printer_is_absent(window, plugged_in):
@@ -300,7 +378,7 @@ def test_connecting_with_the_hood_up_checks_the_printer_later(window):
         return port
     window.connection._make_port = hood_up
     window.connection.button.click()
-    run_until(lambda: heading(window) == "Not answering")
+    run_until(lambda: heading(window) == "Close the hood fully")
     assert window.worker.link.gate.unknown
     printer(window).close_hood()
     run_until(lambda: heading(window) == "Connected")

@@ -7,11 +7,11 @@ import threading
 import time
 
 from PySide6.QtCore import Qt, QTimer, Signal
-from PySide6.QtWidgets import (QComboBox, QGridLayout, QGroupBox, QHBoxLayout, QLabel,
+from PySide6.QtWidgets import (QComboBox, QGridLayout, QGroupBox, QHBoxLayout, QLabel, QProgressBar,
                                QPushButton, QSizePolicy, QVBoxLayout, QWidget)
 
 from .. import link as L
-from .. import bed_height, ports, style
+from .. import bed_height, places, ports, style
 from ..fake_printer import FakePort
 from ..gate import NOT_CHECKED
 from ..worker import IF_AGAIN, NO_GUARD, WHY_GUARD
@@ -22,6 +22,10 @@ WHICH = ("Which of these is your Vector 3? If you are not sure, and nothing is p
          "the printer's USB cable: the one that goes from this list is the printer. Then put the "
          "cable back.")
 SWITCHED_OFF = "The real printer is switched off in this copy of the app."
+PLUG_IN = "Plug in your printer. Connect the USB cable. Switch the printer on. Press the hood fully down."
+NO_PRETEND = ("The pretend printer could not start. Close other programs and try again. If this comes back, "
+              "restart the Mac.")
+STARTS_IN, SLOW_AFTER = 15, 20      # seconds: what is said, and when it is said to be slow
 NOT_FOUND = "Not found. Check the USB cable, and that the printer is switched on."
 
 
@@ -51,7 +55,8 @@ class ConnectionPanel(QGroupBox):
 
         self.heading = label("heading")
         self.detail = label()
-        self.position = label()
+        self.bar = QProgressBar(textVisible=False)      # full only once the printer has answered
+        self.bar.setAccessibleName("Starting the printer")
         self.which = label("strong")
 
         self.button = style.role(QPushButton("Start the pretend printer"), "main")
@@ -74,19 +79,24 @@ class ConnectionPanel(QGroupBox):
         grid.addWidget(self.change_button, 2, 1, Qt.AlignmentFlag.AlignLeft)
         self.chooser = self._make_chooser()
         grid.addWidget(self.chooser, 3, 0, 1, 2)
+        self.why_not = label()          # Disconnect cannot be pressed, or will not work now
         self.disconnect_button = QPushButton("Disconnect")
         self.disconnect_button.clicked.connect(lambda: worker.disconnect_printer())
 
         layout = QVBoxLayout(self)
-        for widget in (self.heading, self.detail, self.position, self.which, self.choices):
+        for widget in (self.heading, self.detail, self.bar, self.which, self.choices):
             layout.addWidget(widget)
-        layout.addWidget(self.disconnect_button, 0, Qt.AlignmentFlag.AlignLeft)
+        bottom = QHBoxLayout()
+        bottom.addWidget(self.disconnect_button)
+        bottom.addWidget(self.why_not, 1)
+        bottom.addStretch(0)            # so that the button stays small without the words
+        layout.addLayout(bottom)
 
         worker.state_changed.connect(self._show_state)
         worker.busy_changed.connect(self._show_doing)
         worker.reading.connect(self._show_reading)
         worker.problem.connect(self._note_failure)
-        for news in (worker.stopping, worker.stopped, worker.restarted, worker.closed):
+        for news in (worker.stopping, worker.stopped, worker.restarted, worker.closed, worker.claimed):
             news.connect(self._refresh)
         self._looked.connect(self._show_found)
         self._clock = QTimer(self, interval=500)
@@ -121,7 +131,12 @@ class ConnectionPanel(QGroupBox):
     # ---- connecting, only ever from a click ------------------------------
     def start(self):
         if self.port is None:
-            self.port = self._make_port()
+            try:
+                self.port = self._make_port()
+            except OSError:                     # the Mac has no port for it, or no room
+                self._failure = NO_PRETEND
+                self._refresh()
+                return
         self._connect(self.port.path, real=False)
 
     def connect_real(self):
@@ -132,7 +147,7 @@ class ConnectionPanel(QGroupBox):
         """To the one that was connected last. Returns why that cannot be done now, or ""."""
         if not self._real:
             self.start()
-            return ""
+            return "" if self.port is not None else NO_PRETEND
         found = self._found
         if not (ports.REAL_PRINTER_ALLOWED and found and found.port):
             return NOT_FOUND
@@ -228,7 +243,7 @@ class ConnectionPanel(QGroupBox):
                     "switched on. If one of the devices below is the printer you want to use now, "
                     "choose it.")
         if self._found.port is None:
-            return NOT_FOUND
+            return PLUG_IN
         if self._found.used_by:
             return ports.in_use_message(self._found.used_by)
         if self._found.unsure:
@@ -277,13 +292,11 @@ class ConnectionPanel(QGroupBox):
             # The Stop test lets go of the printer for a moment.
             return "Not connected", f"{self._doing}..." if self._doing else "Choose a printer below."
         if self._state == L.STARTING:
-            seconds = int(time.monotonic() - self._started_at)
-            return ("Starting up", "The printer restarts each time the app connects. This usually "
-                    f"takes 11 to 15 seconds: {seconds} so far.")
+            slow = " It is taking longer than usual." if self._waited > SLOW_AFTER else ""
+            return "Starting the printer", f"This takes about {STARTS_IN} seconds.{slow}"
         if self._state == L.NOT_ANSWERING:
-            return ("Not answering", "First check the hood is fully down: the printer ignores "
-                    "everything while it is up. Then check that it is switched on and the USB "
-                    "cable is in.")
+            return ("Close the hood fully", "The printer does not answer while it is up. Still nothing? Check "
+                    "the power and the cable.")
         sensor = unread(self._reading)
         if sensor:
             return ("Something is wrong", f"The printer cannot read the {sensor} temperature. "
@@ -297,7 +310,16 @@ class ConnectionPanel(QGroupBox):
             return NO_GUARD.rstrip("."), f"{WHY_GUARD} Press Disconnect, then connect again. {IF_AGAIN}"
         if self._worker.link.gate.stopped:
             return "Stopped", "Nothing is sent to the printer until you press Carry on."
-        return "Connected", f"{self._doing}..." if self._doing else "Ready."
+        return "Connected", f"{self._doing}..." if self._doing else ""
+
+    @property
+    def _waited(self):
+        return time.monotonic() - self._started_at
+
+    def _why_connected(self):
+        """Why Disconnect has to wait, or "". A print says it itself, above the page."""
+        busy = self._worker.in_the_way()
+        return busy or (f"{self._doing}. Wait until that is done." if self._doing else "")
 
     @property
     def standing(self):
@@ -320,12 +342,11 @@ class ConnectionPanel(QGroupBox):
         heading, detail = self._status()
         self.heading.setText(heading)
         self.detail.setText(detail)
-
-        self.position.setVisible(self._state in (L.READY, L.NOT_ANSWERING))
-        self.position.setText(
-            "Homed: yes. The printer knows where its nozzle and bed are."
-            if self._reading and self._reading.homed else
-            "Homed: no. The printer does not know where its nozzle and bed are yet.")
+        self.detail.setVisible(bool(detail))
+        starting = self._state == L.STARTING and not self._worker.supervisor.danger
+        self.bar.setVisible(starting)
+        if starting:
+            self.bar.setValue(min(90, int(90 * self._waited / STARTS_IN)))
 
         offline = self._state == L.DISCONNECTED
         self.which.setVisible(not offline or self._worker.supervisor.danger)
@@ -341,10 +362,13 @@ class ConnectionPanel(QGroupBox):
         self.chooser.setVisible(picking)
         self.change_button.setVisible(can_choose and not picking)
         self.choose_button.setEnabled(self.devices.currentIndex() >= 0)
-        self.disconnect_button.setVisible(
-            self._state in (L.READY, L.NOT_ANSWERING)
-            and bool(self._worker.link.gate.unknown or self._worker.guard_gone))
-        self.disconnect_button.setEnabled(not self._doing)
+        joined = self._state in (L.READY, L.NOT_ANSWERING)
+        busy = self._why_connected() if joined else ""
+        way_out = bool(self._worker.link.gate.unknown or self._worker.guard_gone)
+        self.disconnect_button.setVisible(joined)
+        self.disconnect_button.setEnabled(way_out or not busy)
+        self.why_not.setText(places.not_said_yet(busy))
+        self.why_not.setVisible(joined and bool(self.why_not.text()))
         words = self._real_words()
         self.real_detail.setText(words if allowed else
                                  f"{SWITCHED_OFF}\n{words.replace(' Connecting restarts the printer.', '')}")

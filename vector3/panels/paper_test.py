@@ -700,7 +700,9 @@ class PaperTestPanel(QGroupBox):
         if self._reading is None:
             return "Waiting for a temperature reading."
         if link.gate.state.heating or max(each or 0 for each in self._reading) >= COOL:
-            return f"Turn the heaters off and wait until the nozzle and bed are under {COOL} °C."
+            off = not (link.gate.state.heating or self._worker.supervisor.danger)
+            first = "Wait" if off else "Turn the heaters off and wait"
+            return f"{first} until the nozzle and bed are under {COOL} °C."
         return ""
 
     def _start_text(self):
