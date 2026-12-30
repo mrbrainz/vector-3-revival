@@ -261,9 +261,9 @@ def test_every_finding_is_always_listed():
 
 
 def test_the_box_names_the_warning_only_if_it_is_the_only_one(tmp_path):
-    # Nothing to warn about but the brim: the right height, and the slow bed move first.
+    # Nothing to warn about but the brim: the right height, the slow bed move first, all on the glass.
     clean = GOOD.replace("Z130", f"Z{Limits().z_bottom:g}").replace(
-        "G1 X2 Y2 F3000\nG1 Z0.3 F150\n", "G1 Z0.3 F150\nG1 X2 Y2 F3000\n")
+        "G1 X2 Y2 F3000\nG1 Z0.3 F150\n", "G1 Z0.3 F150\nG1 X2 Y6 F3000\n")
 
     def words(notes):
         return print_words.anyway(job_from(tmp_path, notes + clean).check.warnings)

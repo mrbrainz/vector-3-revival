@@ -7,7 +7,7 @@ import pytest
 from test_gate import locked
 
 from vector3 import bed_height
-from vector3.filecheck import check_file, check_lines
+from vector3.filecheck import GLASS_FROM, check_file, check_lines
 from vector3.gate import Gate, Limits, clean
 
 # An exact copy of the owner's sliced cube (2026-12-15), not yet printed. Its start code
@@ -329,6 +329,40 @@ def test_no_brim(old, new):
 
 
 # ---- slicer details missing, and other ways of writing the same print ------
+BRIM = "G1 X20 Y20 F3000\nG1 X50 E2 F900"
+
+
+@pytest.mark.parametrize("old, new, line", [
+    (BRIM, "G1 X20 Y4 F3000\nG1 X50 E2 F900", 19),
+    (BRIM, "G1 X20 Y20 F3000\nG1 Y0 E2 F900", 19),                                     # one end of a line
+    ("G1 X30 Y30 F3000\nG1 X50 E3 F900", "G1 X30 Y4.9 F3000\nG1 X50 E3 F900", 22),    # the part
+    (BRIM, "G91\nG1 X-80 Y2 F3000\nG1 X30 E2 F900\nG90", 20),                         # counted from the last place
+])
+def test_in_front_of_the_glass(old, new, line):
+    only_warning(check((old, new)), line, "first 5 mm at the front", "no glass", "further back")
+
+
+@pytest.mark.parametrize("old, new", [
+    (BRIM, "G1 X20 Y5 F3000\nG1 X50 E2 F900"),              # just on it
+    (BRIM, "G1 X20 Y1 F3000\nG1 X20 Y20\nG1 X50 E2 F900"),   # it only passes
+    ("Y40 E4\nG1 Z10.3 F3000\nG1 X30 E5", "Y40 E4\nG1 Z10.3 F3000\nG1 Y3\nG1 X30 E5"),      # leans over, higher up
+])
+def test_not_in_front_of_the_glass(old, new):
+    assert "no glass" not in check((old, new)).text()
+
+
+def test_the_glass_starts_where_the_slicer_profile_has_it():
+    corners = re.search(r"^bed_shape = (.*)$", PROFILE, re.M)[1].split(",")
+    assert min(float(corner.split("x")[1]) for corner in corners) == GLASS_FROM
+
+
+def test_every_good_file_of_the_project_stays_without_that_warning():
+    files = [*(Path(__file__).parent / "fixtures").glob("*.gcode"), NEW_CUBE]
+    assert len(files) >= 5
+    for file in files:
+        assert "no glass" not in check_file(file, "PLA").text(), file
+
+
 def test_no_slicer_details():
     bare = "\n".join(line.partition(";")[0] for line in GOOD.splitlines())
     result = check(text=bare)

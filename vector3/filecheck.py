@@ -22,6 +22,7 @@ SLOW_Z = 150            # mm per minute: fastest start move that gets past the s
 BIG_Z_MOVE = 1.0        # mm: smaller moves are layer steps, not the start move
 SMALL_WIPE = 5.0        # mm of sideways travel a slicer may use to wipe the nozzle
 HEIGHT_MATCH = 0.005    # mm
+GLASS_FROM = 5.0        # mm from the front, as in the bed of the slicer profile. A test compares them
 MOST_SHOWN = 20
 FAR_OUT = 3.0           # mm a wall may stick out over nothing. Prints that went well had 1.9 at
                         # most; in the door that was spoiled without supports it was 5.2
@@ -255,6 +256,8 @@ class _Walk:
         self.end_warning = None     # problem with the moves since the last printing move
         self.cleared = False
         self.wiped = 0.0
+        self.first_layer = None     # its height
+        self.front = None           # the line nearest to the front on it: (Y, line, command)
 
     def read(self, number, line):
         self._note(line)
@@ -292,6 +295,7 @@ class _Walk:
             self._end_problem("The file ends without lowering the bed")
         if self.end_warning:
             self.warnings.append(self.end_warning)
+        self._check_glass()
         self._check_brim()
         self._check_supports()
 
@@ -405,7 +409,15 @@ class _Walk:
         if self.kind != "custom":               # the start line
             self.mid_air.line((before["X"], before["Y"]), (self._true("X"), self._true("Y")),
                               z, self.thick, self.kind)
+            if self.kind is not None:           # else this may be the start line too
+                self._look_at_front(min(before["Y"], self._true("Y")), z)
         self._check_height()
+
+    def _look_at_front(self, y, z):
+        if self.first_layer is None:
+            self.first_layer = z
+        if z <= self.first_layer + HEIGHT_MATCH and (self.front is None or y < self.front[0]):
+            self.front = y, self.number, self.command
 
     def _check_height(self):
         off = self.offset["Z"]
@@ -481,6 +493,13 @@ class _Walk:
         self.end_warning = Finding(f"{what} {CLEAR_OFF:g} mm, so the nozzle could drag across the "
                                    "finished print. Slice it again with the current printer profile.",
                                    self.number, self.command)
+
+    def _check_glass(self):
+        """Only the first layer: higher up a part may well lean over the front."""
+        if self.front and self.front[0] < GLASS_FROM - 0.01:
+            self._warn(f"This file prints on the first {GLASS_FROM:g} mm at the front of the bed, where there is "
+                       "no glass to stick to. In the slicer, move the part and its brim further back, and "
+                       "slice again.", self.front[1:])
 
     def _check_brim(self):
         width, kind = _number(self.notes.get("brim_width")), self.notes.get("brim_type")
