@@ -971,6 +971,27 @@ window.BACKLOG_ARCHIVE = [
   "note": "In the owner's app since 2026-12-30 (f74eb08), full run by Shemp on exactly that commit (2184 passed, 3 skipped by name, 0 failed, 0 shaky), Larry and the owner said yes. ABS up to 230 and 80, off at 10 over, 250 after a Stop; PLA stays at 210 for printing, 225 only to push out ABS. The owner has no ABS filament. Not tried on the real printer: the owner's heat try to 225 without filament follows (B20, B90-try-225-steps.md). No real ABS before B96 is in. The plate is a dark board, probably glass fibre: bed 60 or lower until a close-up of its bare edge."
  },
  {
+  "id": "B67",
+  "order": 103,
+  "phase": "A9",
+  "size": "M",
+  "status": "Done",
+  "depends": [
+   "B63"
+  ],
+  "read": [
+   "vector3/panels/setup.py",
+   "vector3/stop_test.py",
+   "vector3/panels/connection.py",
+   "../vector-3/ux/plan.md",
+   "B67-plan-curly.md in the shared notes folder"
+  ],
+  "title": "Setup and the Stop test, one step at a time",
+  "description": "Show the setup list with the next step on top, then one step on each page, with very large words when it is time to press STOP. Steps lead to the right place and back. What the Stop test does and proves (stop_test.py, proof.py) stays the same. The Printer page gets the new words (words.md 3, 4 and 5), and \"Homed: yes\" is no longer shown: the app speaks up only when the person must act. For the first STOP the person watches the bed, and a press before it moves does not count: the strip above every page says \"Watch the bed. Press STOP as soon as you see it move.\", and Set up in the list says \"Watch the bed\", with no seconds and never \"now\". For the second STOP, with heat, the strip says to press STOP now with the seconds left, and the list says \"Press STOP now\". The strip is not red, and the app does not change the page by itself. \"Hide the steps\" goes, as Set up now has its own page.",
+  "done_when": "All seven steps can be done on the pretend printer, and a person can stop part way and return. A real printer stays locked until the same proofs exist. The Printer page uses the new words (words.md 3, 4 and 5) and does not show \"Homed: yes\". It still says when the person must act. On any page, the person is told to press STOP in time. \"Now\" and the seconds are never shown for the first STOP. Disconnect can always be pressed when the crash guard is gone or the state of the printer is unknown. The strip goes when STOP is pressed or the time is up, and then says what happened. If the pretend printer cannot start, the Printer page says so and what to do, instead of showing nothing.",
+  "note": "In the owner's app since 2026-12-30 (0bfb54e): full run by Moe on exactly that commit (2414 passed, 4 skipped by name, 0 failed, 0 shaky), Larry said yes. A print and the Stop test send the same as before. Not tried on the real printer."
+ },
+ {
   "id": "B76",
   "order": 104,
   "phase": "A2",
@@ -1066,6 +1087,24 @@ window.BACKLOG_ARCHIVE = [
   "note": "In the owner's app since 2026-12-29 (4a19b9d). Passed by Moe, full run on exactly that commit (2062 tests, 0 failed, 3 skipped by name, 1 shaky by the test's fault), Larry said yes. Not tried on the real printer."
  },
  {
+  "id": "B102",
+  "order": 104,
+  "phase": "A7",
+  "size": "XS",
+  "status": "Done",
+  "depends": [],
+  "read": [
+   "../vector-3/team/reports/joined-4a19b9d.md",
+   "tests/test_danger_page.py",
+   "tests/test_one_job.py",
+   "tests/test_printing_panel.py"
+  ],
+  "title": "Three tests that fail now and then",
+  "description": "test_from_every_place_and_back_to_it, test_controls_come_back_however_it_ends and test_cancel_asks_first sometimes fail on a busy Mac. The test is at fault each time, not the app. Moe's report says how to repair each.",
+  "done_when": "Each passes 100 times under load. No test is weaker, and nothing in the app changes.",
+  "note": "Joined as cd94ced on 2026-12-30, built by Groucho, passed by Moe: under heavy load 28 of 85 runs failed before, none after. Tests only; reaches the owner's copy with the next version."
+ },
+ {
   "id": "B64",
   "order": 105,
   "phase": "A9",
@@ -1158,6 +1197,26 @@ window.BACKLOG_ARCHIVE = [
   "description": "If a real fault stops the print and somebody presses STOP within about 0.03 s, the Print page can say \"Stopped by you\" and not name the fault, such as a nozzle that is too hot. The heaters go off all the same. Rare, but it hides a safety message. The first stop should give the reason: _their_stop() in printjob.py.",
   "done_when": "If there was a fault, the page names it every time, and Past prints says \"Failed\" (the cause there: B94), also if STOP was pressed at the same moment or up to 0.5 s after it. STOP is as fast as before, and the commands sent do not change.",
   "note": "In the owner's app since 2026-12-29 (d737385). Passed by its tester, full run by Moe on exactly that commit (1887 passed, 3 skipped, 0 failed), Larry said yes. Not tried on the real printer."
+ },
+ {
+  "id": "B94",
+  "order": 105,
+  "phase": "A9",
+  "size": "XS",
+  "status": "Done",
+  "depends": [
+   "B66",
+   "B91"
+  ],
+  "read": [
+   "vector3/record.py",
+   "vector3/past_prints.py",
+   "vector3/panels/past.py"
+  ],
+  "title": "Past prints says why a print failed or was stopped by the app",
+  "description": "The list says \"Failed\", but has no place for the cause, such as a nozzle that was too hot or a cable that came out. Keep the reason that B66 gives with every ending, and show it when the entry is opened. Older entries have none.",
+  "done_when": "Past prints says why a print failed or was stopped by the app, in the same words as the Print page, on the page of that print, also after closing the app. Older prints without a cause say nothing about it. A cause that cannot be saved never disturbs the print.",
+  "note": "In the owner's app since 2026-12-30 (7906916): passed by Moe, full run by Shemp on exactly that commit (2234 passed, 3 skipped by name, 0 failed, 0 shaky), Larry said yes. A print is sent exactly the same as before. Not tried on the real printer."
  },
  {
   "id": "B84",
@@ -1326,6 +1385,45 @@ window.BACKLOG_ARCHIVE = [
   "note": "Merged into B66 on 2026-12-29, at Larry's request."
  },
  {
+  "id": "B74",
+  "status": "Done",
+  "depends": [],
+  "order": 110,
+  "phase": "A4",
+  "size": "S",
+  "read": [
+   "docs/guide.md",
+   "vector3/limits.toml",
+   "../vector-3/ux/plan.md",
+   "../vector-3/ux/words.md"
+  ],
+  "title": "What went wrong, content half: the problems and what to try",
+  "description": "The part of B54 behind the page: a new module with the list of print problems, such as stringing, not sticking, an unreadable bottom or gaps, and for each the things to try, one at a time and in order. Each tip says what to change in the slicer and why, as the owner wants to learn the fixes, and how well it is known. No page and no photos yet.",
+  "done_when": "Each problem leads to one clear first step and a next one if that did not help. Every tip has a source or says it is only a common tip. A test shows that no tip goes past the heat limits or the bed height range. Larry has read the text before it is tested. The name and place of each PrusaSlicer setting have been checked, without touching the owner's PrusaSlicer settings.",
+  "note": "In the owner's app since 2026-12-30 (7906916): passed by Moe, full run by Shemp on exactly that commit (2234 passed, 3 skipped by name, 0 failed, 0 shaky), Larry said yes. A print is sent exactly the same as before. Not tried on the real printer."
+ },
+ {
+  "id": "B54",
+  "order": 111,
+  "phase": "A4",
+  "size": "M",
+  "status": "Done",
+  "depends": [
+   "B52",
+   "B63",
+   "B74"
+  ],
+  "read": [
+   "docs/guide.md",
+   "vector3/panels/guide.py",
+   "../vector-3/ux/plan.md"
+  ],
+  "title": "Help with a print that went wrong",
+  "description": "Pick what the print looks like from a short list with pictures, such as stringing, not sticking, an unreadable bottom or gaps, and get one thing to try at a time, in order. Only suggest settings inside the app's limits. Say how well each tip is known, as the guide does. \"Not right\" in Past prints and after a print leads here: this ticket builds that link, and B52 only saves the answer. Six problems show first, the rest under \"More problems\", and \"None of these\" is always there. A step that uses the app has a button that goes to that place. \"Close the guide\" goes, as Help now has its own page.",
+  "done_when": "Each listed problem leads to one clear first step and a next one if that did not help, and nothing suggests going past the heat limits or the app's bed height range. Choosing \"Not right\" after a print, or opening such a print in Past prints, leads to this help.",
+  "note": "In the owner's app since 2026-12-30 (7906916): passed by Moe, full run by Shemp on exactly that commit (2234 passed, 3 skipped by name, 0 failed, 0 shaky), Larry said yes. A print is sent exactly the same as before. Not tried on the real printer."
+ },
+ {
   "id": "B78",
   "order": 112,
   "phase": "A2",
@@ -1382,5 +1480,20 @@ window.BACKLOG_ARCHIVE = [
   "description": "One action on each card, with a drawing of the nozzle, paper and bed or a map of the corners. Keys 1, 2, 3 and space answer. Moving the bed by hand and fine-tuning sit below, less prominent. The steps and moves behind them stay the same. While the pretend printer is connected, Bed in the list says \"Practice only\", before and after a practice paper test.",
   "done_when": "On the pretend printer, the paper test and levelling give the same results as before. A key answers only the card on screen, once, and does nothing while the bed moves. A practice paper test never makes the real printer look measured, and with the real printer the list says what is true for that printer. While a paper test or levelling is waiting for an answer, other pages show a strip that leads back to it.",
   "note": "In the owner's app since 2026-12-29 (4a19b9d). Passed by Moe, full run on exactly that commit, Larry said yes. Not tried on the real printer. Still asked of the owner, no hurry: which way tightens a knob (seen from above), and are there three tiny grub screws that lock the levelling bolts (manual p22)? If so, a small new ticket for a line in the guide and on the cards."
+ },
+ {
+  "id": "B103",
+  "order": 118,
+  "phase": "A5",
+  "size": "S",
+  "status": "Done",
+  "depends": [],
+  "read": [
+   "docs/guide.md"
+  ],
+  "title": "Warn when a file prints off the glass at the front",
+  "description": "The glass starts at Y5. The app accepts a file that prints on the first 5 mm at the front of the bed, where there is no glass, and says nothing. The app's own PrusaSlicer profile starts the bed at 5 mm, so this concerns mostly files from other slicers. The file check gives a warning, in the same place and way as its other warnings.",
+  "done_when": "A file whose first layer prints plastic below Y5 gets a warning that says in plain words what is wrong and that the model must be moved back in the slicer. It is a warning: it refuses nothing that is accepted today, and changes nothing that is sent. The app's own start line, and every print file in the project that is fine, give no new warning. No limit changes.",
+  "note": "In the owner's app since 2026-12-30 (0bfb54e): full run by Moe on exactly that commit (2414 passed, 4 skipped by name, 0 failed, 0 shaky), Larry said yes. A print and the Stop test send the same as before. Not tried on the real printer. One wording follows (groucho-B103-words.patch)."
  }
 ];
