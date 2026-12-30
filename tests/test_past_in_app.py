@@ -11,7 +11,7 @@ from test_print_page import in_reach
 from test_printing_panel import at, begin, ended, ready  # noqa: F401  (a fixture)
 from test_printjob import END, LONG, START
 
-from vector3 import past_prints, places
+from vector3 import past_prints, places, unfinished
 from vector3 import printjob as P
 from vector3.panels.past import PastPanel
 
@@ -387,3 +387,16 @@ def test_why_it_ended_in_the_words_of_the_print_page(ready, cause):  # noqa: F81
         assert again.why.text().replace("\u200b", "") == why
     finally:
         again.recorder.finish(5)
+
+
+def test_how_far_it_got_is_kept_while_it_prints(ready):  # noqa: F811
+    window, path = ready
+    path.write_text(START + LONG + END)
+    panel = begin(ready)
+    run_until(lambda: (kept := unfinished.read(True)) and kept.line > 20, 30)
+    assert panel.running and unfinished.read(True).ended == unfinished.NOT_KNOWN
+    window.stop.click()
+    assert ended(panel).kind == P.STOPPED
+    run_until(lambda: panel._kept)
+    kept = unfinished.read(True)
+    assert (kept.ended, kept.bed, kept.line) == (P.STOPPED, P.NOT_LOWERED, panel._ending.line)

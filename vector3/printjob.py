@@ -23,7 +23,8 @@ import copy
 import os
 import threading
 import time
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
+from io import BytesIO, TextIOWrapper
 from itertools import takewhile
 from typing import NamedTuple
 
@@ -106,18 +107,25 @@ class Job:
         """Printing time, as far as anybody can tell beforehand."""
         return self.check.summary.seconds or 0.0
 
+    source: bytes = field(default=b"", repr=False)      # the whole file, as it was read
+
 
 def load(path, material, limits=None):
     """Read the file once, put in what it needs, check it, and prepare exactly what was
     checked."""
-    limits = copy.copy(limits or Limits())      # the bed height in it cannot change half way
     name = os.path.basename(path)
     try:
-        with open(path, encoding="utf-8", errors="replace") as file:
-            lines = list(file)
+        with open(path, "rb") as file:
+            source = file.read()
     except OSError as error:
         return Job(name, material, FileCheck(refusals=(
             Finding(f"The file could not be opened: {error.strerror}."),)))
+    return replace(_prepared(name, source, material, limits), source=source)
+
+
+def _prepared(name, source, material, limits):
+    limits = copy.copy(limits or Limits())      # the bed height in it cannot change half way
+    lines = list(TextIOWrapper(BytesIO(source), encoding="utf-8", errors="replace"))
     if lines and lines[0].startswith("GCDE"):
         return Job(name, material, FileCheck(refusals=(Finding(
             "This is a binary G-code file, which this printer cannot use. In PrusaSlicer, turn "
@@ -295,6 +303,7 @@ class Ending:
     reason: str = ""        # why it ended, in the words of the first stop; "" if as intended
     bed: str = NOT_LOWERED  # LOWERED only once the printer has confirmed it
     plastic: bool = True    # the first plastic was sent, or was about to be
+    line: int = 0           # the last one sent, counted as in the lines checked
     complete: bool = False  # the printer has confirmed that the last plastic is down
     lost: str = ""          # CONNECTION, RESTARTED or "". The motors let go after any stop, so
                             # "" does not mean that the printer knows where the nozzle is
@@ -576,7 +585,8 @@ class PrintRun:
     def _facts(self):
         """What an Ending says about the bed and the part."""
         bed = LOWERED if self._lowered else NOT_LOWERED if self._moved else NOT_MOVED
-        return dict(bed=bed, plastic=self._began is not None, complete=self._complete)
+        return dict(bed=bed, plastic=self._began is not None, line=self._line,
+                    complete=self._complete)
 
     def _broken(self, problem):
         """Anything but a tidy ending. Make sure the heat is off, and say what happened."""

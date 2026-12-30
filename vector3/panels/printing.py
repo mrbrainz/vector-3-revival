@@ -439,7 +439,7 @@ class PrintingPanel(QGroupBox):
 
         def tell(progress):
             if made is not None:
-                made.noticed()
+                made.noticed(progress)
             self._send(self._progressed, progress)
         run = self._run = printjob.PrintRun(self._worker.supervisor, self._job, self.accept.isChecked(),
                                             on_progress=tell, clock=self.clock)

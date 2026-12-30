@@ -1,14 +1,14 @@
-"""Records each print by itself, for Past prints, and what it used of the filament. It never holds
-anything up.
+"""Records each print by itself, for Past prints, what it used of the filament, and how far it got.
+It never holds anything up.
 
     recorder = Recorder()                       # one for the window
     record = Record(recorder, job, port)        # one for each print
     run = PrintRun(..., on_progress=...)        # which calls record.noticed() first
     record.run(run)                             # in place of run.run(), on the printer's thread
 
-past_prints.py and filament_left.py wait for the disk, which can be slow, full or stuck. So everything that has to
-do with it runs on a thread of its own: Stop, the heaters, the print and the window never wait
-for it. Nothing here raises into a print; what went wrong is in the log.
+past_prints.py, filament_left.py and unfinished.py wait for the disk, which can be slow, full or
+stuck. So everything that has to do with it runs on a thread of its own: Stop, the heaters, the
+print and the window never wait for it. Nothing here raises into a print; what went wrong is in the log.
 """
 import datetime as dt
 import logging
@@ -20,7 +20,7 @@ from typing import NamedTuple
 
 from PySide6.QtCore import QObject, Signal
 
-from . import chosen, filament_left, past_prints, ports, printjob
+from . import chosen, filament_left, past_prints, ports, printjob, unfinished
 
 PRACTICE = "Pretend printer"
 UNKNOWN_PRINTER = "Not known"
@@ -66,12 +66,13 @@ class Recorder(QObject):
         self._done.connect(self._deliver)
 
     # ---- from any thread. All of these return at once ---------------------
-    def do(self, work, then=None):
+    def do(self, work, then=None, quiet=False):
         """Run work() on the recorder's thread, then then(its result) on the window's. The
-        result is None if it failed. False if the app is closing."""
+        result is None if it failed. False if the app is closing. `quiet`: it changes nothing
+        that the window shows."""
         if self._finished:
             return False
-        self._queue.put((work, then))
+        self._queue.put((work, then, quiet))
         return True
 
     def start(self):
@@ -132,12 +133,15 @@ class Recorder(QObject):
     # ---- the thread ---------------------------------------------------------
     def _work(self):
         self._safely(filament_left.look_back)       # before the first print of today
+        news = False
         while (job := self._queue.get()) is not None:
-            work, then = job
+            work, then, quiet = job
+            news = news or not quiet
             result = self._safely(work)
             if then is not None:
                 self._tell(self._done, then, result)
-            if self._queue.empty():
+            if news and self._queue.empty():
+                news = False
                 self.spools = filament_left.read_all()
                 self._tell(self.left, self.spools)
                 self._tell(self.listed, self._safely(_read) or Listed([], 1))
@@ -181,6 +185,10 @@ class Record:
         with "" if it could not be. Never if the print did not start."""
         self._recorder, self._job, self._port, self._clock = recorder, job, port, clock
         self._on_kept = on_kept and (lambda key: on_kept(key or ""))
+        self._line = 0              # the last one sent, as in Progress...
+        self._saved_at = 0.0        # ...and when it was last handed to unfinished.py
+        self._saving = False        # only one at a time: a slow disk gets no queue of them
+        self._ending = None
         self._start = None          # when it began, by the calendar...
         self._began = 0.0           # ...and by the clock
         self._printer = None
@@ -197,8 +205,14 @@ class Record:
         if self._first_stop is None:
             self._first_stop = reason, closing
 
-    def noticed(self, _progress=None):
+    def noticed(self, progress=None):
         """The first news of a print comes once it may start, and before anything is sent."""
+        if progress is not None:
+            self._line = progress.line
+        if self._start is not None and not self._saving \
+                and self._clock() - self._saved_at >= unfinished.EVERY:
+            self._saving, self._saved_at = True, self._clock()
+            self._recorder.do(self._how_far, quiet=True)
         if self._start is None:
             self._start, self._began = dt.datetime.now().astimezone(), self._clock()
             self._recorder.going_on(True)
@@ -212,6 +226,7 @@ class Record:
             # Whether it was a fault or somebody's STOP, printjob.py knows best.
             if kind == printjob.FAILED and self._first_stop == (CLOSING, True):
                 kind, reason = past_prints.CLOSED, ""       # which says it all
+            self._ending = ending
             return ending
         finally:
             if self._start is not None:         # not refused before it began
@@ -232,12 +247,23 @@ class Record:
                     bed=max(summary.bed_temps, default=None), plastic=self._job.material)
 
     def _open(self):
+        # First, and it never raises: the print before must be forgotten, whatever fails after it.
+        unfinished.begin(self._name, self._job, printer_key(self._port), not self._real)
         if self._real:
             filament_left.begin(self._name, self._job.material)
         self._recorder.now = past_prints.begin(**self._about())
 
+    def _how_far(self):
+        try:
+            unfinished.sent(self._name, self._line)     # as it is now, not when this was asked
+        finally:
+            self._saving = False
+
     def _close(self, kind, taken, reason, fed):
         self._recorder.now = ""
+        end = self._ending
+        unfinished.ended(self._name, end.line if end else self._line, kind,
+                         end.bed if end else unfinished.NOT_KNOWN)
         return past_prints.add(**self._about(), taken=taken, ended=kind, filament_mm=fed,
                                reason=reason)
 
@@ -249,3 +275,11 @@ def printer_name(port):
         return chosen.remembered().label
     except Exception:           # none chosen, or the file cannot be read
         return UNKNOWN_PRINTER
+
+
+def printer_key(port):
+    """Which real printer it is, or "" if that is not known, or for practice."""
+    try:
+        return chosen.remembered().key if ports.is_real(port) else ""
+    except Exception:           # as above
+        return ""
