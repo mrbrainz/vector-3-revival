@@ -24,6 +24,15 @@ def no_real_port_is_opened():
 
 
 @pytest.fixture(autouse=True)
+def applications(tmp_path, monkeypatch):
+    """Never the person's real one: their own Vector 3.app may be in there. Nor does Finder open."""
+    from vector3.panels import applications
+    monkeypatch.setattr(applications, "show_in_finder", lambda path: None)
+    monkeypatch.setattr(applications, "FOLDER", tmp_path / "Applications")
+    return applications.FOLDER
+
+
+@pytest.fixture(autouse=True)
 def new_settings():
     """Each test starts as a new person would. The settings folder is a temporary one."""
     assert "vector3-test-settings-" in bed_height.SETTINGS.name         # never the real one

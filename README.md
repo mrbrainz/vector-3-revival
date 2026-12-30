@@ -43,7 +43,7 @@ To open the app, double-click `Open Vector 3.command`. It also does the setup ab
 .venv/bin/python -m vector3.app
 ```
 
-To have it as a Mac app, with its own icon and no Terminal window, make one in your own Applications folder, and keep this project folder where it is:
+To have it as a Mac app, with its own icon and no Terminal window, open Settings in the app and press **Put it there**. Keep this project folder where it is. Or type:
 
 ```bash
 .venv/bin/python tools/make_mac_app.py ~/Applications
