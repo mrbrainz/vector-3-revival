@@ -336,7 +336,7 @@ class PaperTestPanel(QGroupBox):
         self._begin(Levelling)
 
     def _begin(self, kind):
-        if self._run is not None:
+        if self._run is not None or self._worker.too_soon_for_hands():
             return
         self._claim = self._worker.claim(kind.name)
         if self._claim is None:
@@ -714,7 +714,7 @@ class PaperTestPanel(QGroupBox):
             first = "Wait" if off else "Turn the heaters off and wait"
             return (f"{first} until the nozzle and bed are under {COOL} °C, and at least "
                     f"{HANDS_MINUTES} minutes.")
-        return ""
+        return self._worker.too_soon_for_hands()
 
     def _start_text(self):
         if self._note:

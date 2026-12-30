@@ -59,7 +59,7 @@ def ago(seconds):
     return f"{minutes} minute{'' if minutes == 1 else 's'} ago"
 
 
-def _minutes(seconds):
+def in_minutes(seconds):
     minutes = max(1, math.ceil(seconds / 60))
     return "a minute" if minutes == 1 else f"{minutes} minutes"
 
@@ -240,13 +240,13 @@ class Cooling:
                    "this printer's bed cannot cool that fast. So wait")
             return Heat(WAITING, "Not yet: the bed needs more time",
                         f"It reads {bed.degrees} °C already, but a sensor can be wrong, and {why} "
-                        f"about {_minutes(left)} more. {HOOD}")
+                        f"about {in_minutes(left)} more. {HOOD}")
         left = nozzle.seconds_left(now)
         if (bed.cool or bed.degrees < BED_COOL) and nozzle.degrees < NOZZLE_COOL and left > 0:
             return Heat(WAITING, "Not yet: the nozzle needs more time",
                         f"It reads {nozzle.degrees} °C already, but a sensor can be wrong, and this "
-                        f"printer's nozzle needs about {_minutes(seconds_to_cool(nozzle.hottest))} "
-                        f"to cool. So wait about {_minutes(left)} more. {HOOD}")
+                        f"printer's nozzle needs about {in_minutes(seconds_to_cool(nozzle.hottest))} "
+                        f"to cool. So wait about {in_minutes(left)} more. {HOOD}")
         if bed.degrees < BED_COOL and nozzle.degrees < NOZZLE_COOL:
             return Heat(WAITING, "Nearly: checking once more",
                         f"The bed reads {bed.degrees} °C and the nozzle {nozzle.degrees} °C. {HOOD}")

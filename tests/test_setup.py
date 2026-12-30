@@ -3,7 +3,7 @@ import os
 import time
 
 import pytest
-from app_helpers import at_real_speed, choose_pla, go, printer, prove, run_until, where
+from app_helpers import at_real_speed, choose_pla, go, printer, prove, run_until, time_to_cool, where
 from PySide6.QtWidgets import QApplication
 from test_bed_height import PRINTER
 from test_connection import choose, look, plugged_in  # noqa: F401
@@ -179,9 +179,13 @@ def test_from_nothing_to_ready_on_the_pretend_printer(fast):
     assert panel.step() == S.LEVEL and not window.halted.isVisible()
     picture(window, "11_level")
 
+    button = window.paper_test.buttons["level"][1]
     with window.connection.port.lock:
         printer(window).nozzle.temp = printer(window).bed.temp = 25
         window.connection.port.speed = 200
+    run_until(lambda: "hot a short while ago" in window.paper_test.status.text())     # by the Stop test
+    assert not button.isEnabled()
+    time_to_cool(window)
     run_until(window.paper_test.buttons["level"][1].isEnabled, 30)
     level = Person(window, (0, 0, 0, 0))
     level.press("level")

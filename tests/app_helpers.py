@@ -58,6 +58,17 @@ def heat(window, *commands):
         done.result()
 
 
+def time_to_cool(window, minutes=15):
+    """As if so long had passed since the heat went off, and the nozzle is cold now."""
+    nozzle = window.worker._nozzle
+    run_until(lambda: nozzle.off_since is not None)
+    with window.connection.port.lock:
+        printer(window).nozzle.temp = 24
+        nozzle.at -= minutes * 60
+        nozzle.off_since -= minutes * 60
+    wait_reading(window, lambda reading: reading.nozzle is not None and reading.nozzle < 50)
+
+
 def wait_reading(window, good):
     """Until the app has read a temperature that is good(), and has judged it: that is done
     when the next one comes. Right after a (re)start the printer says 2 C. And a heater that

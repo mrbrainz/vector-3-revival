@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from PySide6.QtCore import QObject, Signal
 
 from . import link as L
-from . import bed_height, ports
+from . import bed_height, cooling, ports
 from .gate import Refused
 from .last_in import STAYS, LastIn
 from .safety import Stopped, Supervisor
@@ -30,6 +30,7 @@ WHY_GUARD = ("It turns the heaters off if the app stops working, so the app does
 IF_AGAIN = "If this comes back, close the app and open it again."
 GUARD_GONE = (f"{NO_GUARD} {WHY_GUARD} Go to Printer, press Disconnect, then connect again. "
               f"{IF_AGAIN}")
+MEANWHILE = "The heat is off, so you can do something else meanwhile."     # only when that is sure
 # What the same words become once the person has done the first and then the second half of it.
 GUARD_HAD = "The app's crash guard had stopped."
 GUARD_NEXT = f"{GUARD_HAD} {WHY_GUARD} Now go to Printer and connect again."
@@ -138,6 +139,8 @@ class PrinterWorker(QObject):
         self._close_thread = None
         self._lent = self._take_back = False    # see lend_material()
         self.last_in = LastIn(on_trouble=lambda words: self._tell(self.not_saved, words))
+        self._nozzle = cooling.Nozzle()         # since the app was opened, whatever heated it
+        self.clock = cooling.clock
         self._news = threading.Condition()      # guards the six below, and what is lent
         self._jobs = deque()            # (work, doing, future, claim or None)
         self._claim = None              # at most one at a time
@@ -212,6 +215,24 @@ class PrinterWorker(QObject):
                 return self._claim
         self._tell(self.problem, why_not)
         return None
+
+    def too_soon_for_hands(self, hood=""):
+        """Why nobody should reach near the nozzle yet, in plain words, or "". For a page that is
+        about to ask for it, and can wait. Never after a cold start. `hood`: more words about it."""
+        nozzle = self._nozzle
+        if self.link.gate.state.nozzle_target > 0:
+            return "The nozzle is being heated."
+        if left := nozzle.seconds_left(self.clock()):
+            safe = self.link.state == L.READY and not (
+                nozzle.odd or self.link.gate.state.heating or self.supervisor.danger
+                or self.supervisor._maybe_hot)
+            return ("The nozzle was hot a short while ago, and a sensor can be wrong. Wait about "
+                    f"{cooling.in_minutes(left)} more{hood}." + (f" {MEANWHILE}" if safe else ""))
+        if nozzle.odd:
+            return "The nozzle reading does not look right. Treat the nozzle as hot."
+        if nozzle.degrees is not None and nozzle.degrees >= cooling.NOZZLE_COOL:
+            return f"Wait until the nozzle is under {cooling.NOZZLE_COOL} °C{hood}."
+        return ""
 
     def in_the_way(self):
         """Why nothing new can start now, in plain words, or "" if it can."""
@@ -607,6 +628,7 @@ class PrinterWorker(QObject):
     # ---- inside ----------------------------------------------------------
     def _tell_reading(self, nozzle, bed):
         state = self.link.gate.state
+        self._nozzle.read(nozzle, self.clock(), state.nozzle_target)
         if self.link.settling and not state.heating:
             # Not a broken sensor, only one that is not ready yet.
             nozzle, bed = (each if each is None or each >= 5 else None for each in (nozzle, bed))

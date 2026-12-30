@@ -395,6 +395,8 @@ def test_waits_until_a_warm_nozzle_has_cooled(connected, monkeypatch):
     """The real one gave no heat for half a minute from 177 C, and the watchdog stopped it."""
     # A jump to 170 C with the heat off is a fault, which is not what is tested here.
     monkeypatch.setattr("vector3.safety.HeaterWatch.check", lambda *_: None)
+    # Nor is the longer wait before hands go near it: see test_hands.py.
+    monkeypatch.setattr(connected.worker, "too_soon_for_hands", lambda *_: "")
     panel = connected.filament
     run_until(panel.load.isEnabled)
     with connected.connection.port.lock:

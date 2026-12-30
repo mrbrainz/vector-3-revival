@@ -4,7 +4,7 @@ import time
 from types import SimpleNamespace
 
 import pytest
-from app_helpers import asked, carry_on, carry_on_shown, go, heat, printer, run_until
+from app_helpers import asked, carry_on, carry_on_shown, go, heat, printer, run_until, time_to_cool
 from test_bed_height import files  # noqa: F401  (temporary copies of everything saved)
 from test_printjob import BODY, END, START
 
@@ -262,6 +262,7 @@ def cool(window):
     with window.connection.port.lock:
         for heater in (printer(window).nozzle, printer(window).bed):
             heater.heat, heater.temp = 0, 21
+    time_to_cool(window)
 
 
 @pytest.mark.parametrize("job", JOBS)

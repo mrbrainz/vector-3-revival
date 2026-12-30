@@ -7,7 +7,7 @@ import time
 from types import SimpleNamespace
 
 import pytest
-from app_helpers import carry_on, carry_on_shown, choose_pla, go, printer, run_until, where
+from app_helpers import carry_on, carry_on_shown, choose_pla, go, printer, run_until, time_to_cool, where
 from PySide6.QtWidgets import QApplication, QLabel, QScrollArea
 from test_bed_height import PRINTER
 from test_filament_abs import a_moment, choose, hot, sent
@@ -371,9 +371,7 @@ def test_the_owners_try_to_225_counts_as_nothing(app, monkeypatch):
     panel.good.click()
     run_until(lambda: panel.step == panel.ENDED)
     panel.back.click()
-    with window.connection.port.lock:                   # 3
-        printer(window).nozzle.temp = 40
-    run_until(lambda: panel._nozzle is not None and panel._nozzle < 50)
+    time_to_cool(window)                                # 3
     before = len(printer(window).executed)
     choose(window, "ABS")                               # 4
     hot(window, loading=False)                          # 5 to 7
@@ -773,9 +771,7 @@ def test_practice_loading_and_unloading_take_nothing_off(app, monkeypatch):
     run_until(lambda: window.filament.step == window.filament.ENDED)
     window.filament.back.click()
     monkeypatch.setattr(filament, "ports", SimpleNamespace(is_real=lambda _: True))
-    with window.connection.port.lock:
-        printer(window).nozzle.temp = 40
-    run_until(lambda: window.filament._nozzle is not None and window.filament._nozzle < 50)
+    time_to_cool(window)
     panel = hot(window, loading=False)
     panel.feed.click()
     run_until(lambda: panel.step == panel.ASK)
