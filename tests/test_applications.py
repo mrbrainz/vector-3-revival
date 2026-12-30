@@ -113,7 +113,7 @@ def test_only_where_it_is_of_use(request, monkeypatch, tmp_path, how):
     elif how == "a git worktree":
         (A.ROOT / ".git").write_text("gitdir: elsewhere")
     else:
-        monkeypatch.setattr(A.sys, "platform", "linux")
+        monkeypatch.setattr(A.computer, "MAC", False)
         assert not A.is_of_use()                        # no window: the rest of the app is only for a Mac
         return
     window = request.getfixturevalue("window")

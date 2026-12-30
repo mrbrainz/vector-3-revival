@@ -31,7 +31,6 @@ Until then everything is watched as if a heater were on.
 None of this replaces the printer's power switch. If stop() cannot confirm,
 it says so.
 """
-import fcntl
 import os
 import select
 import subprocess
@@ -41,14 +40,13 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import proof
+from . import computer, proof
 from .gate import NOT_CHECKED, Gate, Refused
 from .link import DISCONNECTED, CannotConnect, LinkError, PrinterFault, PrinterLink
 
 GUARD = Path(__file__).with_name("guard.py")
 POWER_SWITCH = "SWITCH THE PRINTER OFF AT ITS POWER SWITCH NOW."
 REHEAT_BELOW = 100      # C, see too_warm()
-LOCKS = Path("/tmp")                    # the same for every copy of the app
 
 
 @dataclass(frozen=True)
@@ -635,11 +633,11 @@ class Supervisor:
         with it, crashes included. None if somebody else has it.
         """
         name = f"vector3-{os.getuid()}{str(port).replace('/', '_')}.lock"
-        held = os.open(LOCKS / name, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+        held = os.open(computer.LOCKS / name, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
         end = time.monotonic() + patience   # a guard told "bye" needs a moment to go
         while True:
             try:
-                fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                computer.lock(held)
             except BlockingIOError:
                 if time.monotonic() > end:
                     os.close(held)
@@ -744,8 +742,8 @@ class Supervisor:
             self._heat_requests += 1
 
     def _keep_mac_awake(self, wanted):
-        if wanted and self._awake is None and sys.platform == "darwin":
-            self._awake = subprocess.Popen(["caffeinate", "-ims", "-w", str(os.getpid())])
+        if wanted and self._awake is None and computer.MAC:
+            self._awake = subprocess.Popen([*computer.STAY_AWAKE, str(os.getpid())])
         elif not wanted and self._awake is not None:
             self._awake.terminate()
             self._awake.wait()

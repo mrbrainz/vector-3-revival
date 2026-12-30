@@ -48,6 +48,7 @@ import tempfile
 from pathlib import Path
 from typing import NamedTuple
 
+from . import computer
 from .bed_height import G92, MEASURE_FIRST, UNFILLED, HeightProblem, check
 from .gate import LIMITS_FILE, Limits
 
@@ -260,7 +261,7 @@ def put_back(folder, backup):
 def is_open():
     """Whether PrusaSlicer is running."""
     try:
-        said = subprocess.run(["/bin/ps", "-axo", "comm="], capture_output=True, text=True,
+        said = subprocess.run([computer.PROCESSES, "-axo", "comm="], capture_output=True, text=True,
                               errors="replace", timeout=10, check=True).stdout
     except (OSError, subprocess.SubprocessError) as problem:
         raise SlicerProblem(CANNOT_TELL) from problem

@@ -5,9 +5,10 @@ can be moved once it is open, by asking the Mac itself: see move_native().
 """
 import ctypes
 import ctypes.util
-import sys
 
 from PySide6.QtCore import QPoint, QRect
+
+from . import computer
 
 GAP = 8
 
@@ -42,7 +43,7 @@ class _Rect(ctypes.Structure):
 def move_native(where, screen_height):
     """Move the Mac's own file chooser. `where(width, height)` gives the place of its top left
     corner, from the top left of the main screen. False if there is none to be seen (yet)."""
-    if sys.platform != "darwin":
+    if not computer.MAC:
         return False
     objc = ctypes.cdll.LoadLibrary(ctypes.util.find_library("objc"))
     objc.objc_getClass.restype = objc.sel_registerName.restype = ctypes.c_void_p

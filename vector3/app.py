@@ -1,5 +1,4 @@
 """Starts the app:  .venv/bin/python -m vector3.app"""
-import fcntl
 import os
 import signal
 import sys
@@ -8,7 +7,7 @@ from pathlib import Path
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QApplication, QMessageBox
 
-from . import bed_height, preferences, style
+from . import bed_height, computer, preferences, style
 from .bed_height import HeightProblem
 from .window import MainWindow
 from .worker import PrinterWorker
@@ -21,7 +20,7 @@ LOGS = Path(os.environ.get("VECTOR3_LOGS") or Path(__file__).resolve().parents[1
 
 def lock_file():
     # One per person, not per copy of the code: two copies must not use one printer.
-    return Path.home() / "Library" / "Application Support" / "Vector 3" / "app.lock"
+    return computer.own_files() / "Vector 3" / "app.lock"
 
 
 def only_copy(path):
@@ -32,7 +31,7 @@ def only_copy(path):
     path.parent.mkdir(parents=True, exist_ok=True)
     held = open(path, "w")
     try:
-        fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        computer.lock(held)
     except BlockingIOError:
         held.close()
         return None

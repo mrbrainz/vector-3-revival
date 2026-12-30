@@ -13,7 +13,7 @@ import os
 import subprocess
 from dataclasses import dataclass, replace
 
-from . import bed_height, chosen, pretend
+from . import bed_height, chosen, computer, pretend
 from .chosen import Device, remembered
 from .link import CannotConnect
 
@@ -37,6 +37,11 @@ def is_real(port):
     """Every port is, unless it is the pretend printer that this app itself has started. No
     port at all ("", before anything was connected) is not."""
     return port != "" and not pretend.is_ours(port)
+
+
+def real_allowed():
+    """Whether the app may use a real printer: in this copy of it, and on this kind of computer."""
+    return REAL_PRINTER_ALLOWED and computer.MAC
 
 
 def _tidy(text):
@@ -92,9 +97,7 @@ def used_by(port, run=subprocess.run):
 
     Sees only programs run by this Mac user, which is all that is needed here.
     """
-    # The Mac gives every port two names. Either may be the one in use.
-    other = port.replace("/dev/cu.", "/dev/tty.")
-    said = run(["/usr/sbin/lsof", "-w", "-n", "-P", "-F", "pc", "--", port, other],
+    said = run([computer.WHO_USES, "-w", "-n", "-P", "-F", "pc", "--", *computer.both_names(port)],
                capture_output=True, text=True, timeout=10)
     if said.returncode not in (0, 1) or (said.stderr.strip() and not said.stdout.strip()):
         raise OSError(said.stderr.strip() or "lsof failed")
@@ -109,7 +112,7 @@ def used_by(port, run=subprocess.run):
 
 def _plain_name(pid, name, run):
     """Python programs all show up as "Python", so look at what was started."""
-    started = run(["/bin/ps", "-o", "command=", "-p", str(pid)],
+    started = run([computer.PROCESSES, "-o", "command=", "-p", str(pid)],
                   capture_output=True, text=True, timeout=10).stdout.lower()
     if "pronterface" in started:
         return "Pronterface"
@@ -129,7 +132,9 @@ def check_may_connect(port, find=look):
     """Raise CannotConnect unless it is fine to open this real port now.
 
     Looks afresh: the port must still be the chosen printer's, and free."""
-    if not REAL_PRINTER_ALLOWED:
+    if not computer.MAC:
+        raise CannotConnect(computer.PRACTICE_ONLY)
+    if not real_allowed():
         raise CannotConnect("The real printer is switched off in this copy of the app.")
     found = find()
     if found.port is None and not found.chosen:

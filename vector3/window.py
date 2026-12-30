@@ -9,7 +9,7 @@ from PySide6.QtWidgets import (QFileDialog, QFrame, QHBoxLayout, QLabel, QMainWi
                                QMessageBox, QPushButton, QScrollArea, QVBoxLayout, QWidget)
 
 from . import link as L
-from . import chooser, places, ports, print_words, style
+from . import chooser, computer, places, ports, print_words, style
 from .fake_printer import FakePort
 from .moves import NO_ANSWER
 from .panels import find_panels
@@ -242,7 +242,8 @@ class MainWindow(QMainWindow):
         self.help_print.alone.connect(self.guide.setHidden)
         for asked in (self.printing.turned_out, self.past.turned_out):
             asked.help_wanted.connect(self._what_went_wrong)
-        self._make_menu()
+        if computer.MAC:
+            self._make_menu()
         self.resize(760, 780)
         style.apply(self)
         self._settle_setup()
@@ -275,6 +276,7 @@ class MainWindow(QMainWindow):
         self.printing.carry_on_wanted.connect(self._carry_on)
         self.printing.progressed.connect(self._show_halted)
         self.setup.go_to.connect(self._go_to)
+        self.setup.practise.connect(self.connection.start)
         self.setup.turned.connect(self._setup_turned)
         self.setup.counting.connect(self._show_strip)
         self.setup.told.connect(self._stop_test_over)
@@ -474,7 +476,8 @@ class MainWindow(QMainWindow):
                 self._put(self.setup, wanted)
                 self.setup.show()
         for name, page in self.pages.items():
-            self.places.buttons[name].setVisible(page.layout().count() > 0)
+            self.places.buttons[name].setVisible(
+                page.layout().count() > 0 and (computer.MAC or name != places.SETTINGS))
 
     def _statuses_changed(self, *_):
         if not self._status_soon.isActive():

@@ -6,7 +6,7 @@ the window, not a box of its own, so it never covers Stop or a message.
 from PySide6.QtCore import QProcess, Qt
 from PySide6.QtWidgets import QGroupBox, QLabel, QVBoxLayout, QWidget
 
-from .. import bed_height, places, style
+from .. import bed_height, computer, places, style
 
 TITLE = "From model to print"
 STEPS = (
@@ -87,7 +87,7 @@ def words(text, role=""):
 
 def show_in_finder(path):
     """Points at the file in Finder. Never opens it."""
-    QProcess.startDetached("/usr/bin/open", ["-R", str(path)])
+    QProcess.startDetached(computer.SHOW_FILE[0], [*computer.SHOW_FILE[1:], str(path)])
 
 
 class GuidePanel(QGroupBox):
@@ -95,7 +95,8 @@ class GuidePanel(QGroupBox):
         super().__init__(TITLE)
         limits = worker.limits
         self.about = words("How to get from a model to a finished print, and what to do again "
-                           "after a change.")
+                           "after a change." if computer.MAC else
+                           f"{computer.PRACTICE_ONLY} What follows is for a real printer on a Mac.")
 
         self.inside = QWidget()
         column = QVBoxLayout(self.inside)

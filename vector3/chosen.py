@@ -12,6 +12,7 @@ import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
+from . import computer
 
 
 def _settings():
@@ -21,7 +22,7 @@ def _settings():
         return Path(os.environ["VECTOR3_SETTINGS"])
     if (Path(__file__).resolve().parents[1] / ".git").is_file():
         return Path(tempfile.gettempdir()) / "vector3-trial-settings"
-    return Path.home() / "Library" / "Application Support" / "Vector 3"
+    return computer.own_files() / "Vector 3"
 
 
 SETTINGS = _settings()

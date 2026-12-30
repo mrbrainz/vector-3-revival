@@ -43,7 +43,7 @@ def test_the_box_is_kept_at_once(window):
     panel.at_start.click()
     assert preferences.connect_at_start() and panel.at_start.isChecked()
     assert window.worker.link.state == L.DISCONNECTED and not window.worker.doing     # not now
-    ports.remember(chosen.Device(PORT, "A94RR9HL", 0x0403, 0x6001, "FT232R USB UART"))
+    ports.remember(chosen.Device(PORT, "TEST1", 0x0403, 0x6001, "FT232R USB UART"))
     go(window, places.HELP)
     go(window, places.SETTINGS)
     assert panel.at_start.isChecked() and not panel.no_printer.isVisible()

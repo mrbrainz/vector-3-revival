@@ -12,7 +12,7 @@ from pathlib import Path
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QGroupBox, QHBoxLayout, QPushButton, QVBoxLayout
 
-from .. import places
+from .. import computer, places
 from .connection import label
 from .guide import show_in_finder
 
@@ -40,7 +40,7 @@ def is_of_use():
     """Not if the app was opened by its icon. Nor in the download that has everything inside it:
     that one has no tools folder. Nor in a second copy of the project, made with "git worktree":
     it would take the real one's place."""
-    return (sys.platform == "darwin" and not os.environ.get("VECTOR3_APP") and MAKER.is_file()
+    return (computer.MAC and not os.environ.get("VECTOR3_APP") and MAKER.is_file()
             and not (ROOT / ".git").is_file())
 
 

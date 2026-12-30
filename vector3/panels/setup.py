@@ -13,7 +13,7 @@ from PySide6.QtGui import QAccessible, QAccessibleAnnouncementEvent
 from PySide6.QtWidgets import (QCheckBox, QGridLayout, QGroupBox, QHBoxLayout, QLabel,
                                QPushButton, QVBoxLayout, QWidget)
 
-from .. import bed_height, places, ports, proof, style
+from .. import bed_height, computer, places, ports, proof, style
 from .. import link as L
 from .. import stop_test as T
 from ..worker import GUARD_GONE, in_plain_words
@@ -28,6 +28,7 @@ NEEDS = {CONNECT: "the USB cable", STOP: "uses heat", LEVEL: "tape, a pencil, pa
          PAPER: "a pencil, 5 sheets of paper", PROFILE: "PrusaSlicer", FILAMENT: "PLA, uses heat"}
 TAKES = {STOP: "about 10 minutes"}
 READY = "ready"
+PRACTISE = "practise"
 HOT = ("heat", "guard")             # the parts of the Stop test that heat
 TOO_LATE = "STOP was not pressed in time"           # how stop_test.py begins to say it
 NOTHING_STARTS = "Nothing starts until you press a button."
@@ -126,6 +127,7 @@ def words(role=""):
 
 class SetupPanel(QGroupBox):
     go_to = Signal(str)             # the name of another panel
+    practise = Signal()             # start the pretend printer
     progressed = Signal()           # look at `finished` again
     carry_on_wanted = Signal()
     turned = Signal()               # another page: begin at its top
@@ -342,6 +344,9 @@ class SetupPanel(QGroupBox):
             if step == self.step():
                 self._mark(what[5:])
                 self._turn()
+        elif what == PRACTISE:
+            self._turn()
+            self.practise.emit()
         else:
             self._turn()                    # coming back is to the list
             self.go_to.emit(what[3:])
@@ -617,7 +622,7 @@ class SetupPanel(QGroupBox):
         self.finished = ready and not testing
         heading, text, buttons, status = self._body(done)
         self.about.setText("Practice on the pretend printer. Nothing here counts for a real one."
-                           if self.practice else
+                           if self.practice or not computer.MAC else
                            "Seven steps to your first print. You can stop after any of them and go on another day.")
         self.about.setVisible(self.practice or listed and not ready)
         for name, (state, title) in self.rows.items():
@@ -721,7 +726,9 @@ class SetupPanel(QGroupBox):
             return (heading, f"{BE_READY}\n\n{NEVER_YET}",
                     [("Start the Stop test", sure and not why, self.start_test)], why)
         text, buttons = ELSEWHERE[at]
-        if at == PROFILE and self.practice:
+        if at == CONNECT and not computer.MAC:
+            text, buttons = computer.PRACTICE_ONLY, (("Start the pretend printer", PRACTISE),)
+        if at == PROFILE and (self.practice or not computer.MAC):
             text, buttons = PRACTICE_PROFILE, (("Done", buttons[1][1]),)
         return heading, text, [(name, True, lambda what=what: self._go_on(at, what)) for name, what in buttons
                                if not later and (at == step or not what.startswith("mark:"))], later

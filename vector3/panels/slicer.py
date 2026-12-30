@@ -14,7 +14,7 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (QCheckBox, QGroupBox, QHBoxLayout, QLabel, QPushButton, QVBoxLayout,
                                QWidget)
 
-from .. import bed_height, chosen, places, style
+from .. import bed_height, chosen, computer, places, style
 from .. import slicer_presets as presets
 from .guide import show_in_finder
 
@@ -76,9 +76,9 @@ NOT_MOVED = "The old copies could not be moved{why}. They are still in PrusaSlic
 def slicer_folder():
     """PrusaSlicer's own, but only for the app that has the person's own settings. Tests, trials
     and second copies of the project get an empty place among theirs: see chosen.py."""
-    mac = Path.home() / "Library" / "Application Support"
-    own = chosen.SETTINGS == mac / "Vector 3"
-    return (mac if own else chosen.SETTINGS) / "PrusaSlicer"
+    all_of_them = computer.own_files()
+    own = chosen.SETTINGS == all_of_them / "Vector 3"
+    return (all_of_them if own else chosen.SETTINGS) / "PrusaSlicer"
 
 
 def last_written():

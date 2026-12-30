@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (QComboBox, QGridLayout, QGroupBox, QHBoxLayout, Q
                                QPushButton, QSizePolicy, QVBoxLayout, QWidget)
 
 from .. import link as L
-from .. import bed_height, places, ports, style
+from .. import bed_height, computer, places, ports, style
 from ..fake_printer import FakePort
 from ..gate import NOT_CHECKED
 from ..worker import IF_AGAIN, NO_GUARD, WHY_GUARD
@@ -161,7 +161,7 @@ class ConnectionPanel(QGroupBox):
         self._connect(self.port.path, real=False)
 
     def connect_real(self):
-        if ports.REAL_PRINTER_ALLOWED and self._found and self._found.port:
+        if ports.real_allowed() and self._found and self._found.port:
             self._connect(self._found.port, real=True)
 
     def connect_again(self):
@@ -170,7 +170,7 @@ class ConnectionPanel(QGroupBox):
             self.start()
             return "" if self.port is not None else NO_PRETEND
         found = self._found
-        if not (ports.REAL_PRINTER_ALLOWED and found and found.port):
+        if not (ports.real_allowed() and found and found.port):
             return NOT_FOUND
         if found.used_by or found.unsure:
             return self._real_words()
@@ -229,7 +229,7 @@ class ConnectionPanel(QGroupBox):
 
     # ---- looking for the real printer (never opens it) --------------------
     def look_for_printer(self, at_once=False):
-        if self._state != L.DISCONNECTED:
+        if self._state != L.DISCONNECTED or not computer.MAC:
             return
         if self._looking and self._looking.is_alive() and not at_once:
             return
@@ -381,7 +381,7 @@ class ConnectionPanel(QGroupBox):
                            "This is a pretend printer. Nothing real will heat or move.")
         self.choices.setVisible(offline and not self._worker.retrying)
         self.choices.setEnabled(not self._doing)
-        allowed, found = ports.REAL_PRINTER_ALLOWED, self._found
+        allowed, found = ports.real_allowed(), self._found
         self.real_button.setEnabled(bool(
             allowed and found and found.port and not found.used_by and not found.unsure))
         can_choose = bool(allowed and found and found.devices)
@@ -397,5 +397,5 @@ class ConnectionPanel(QGroupBox):
         self.why_not.setText(places.not_said_yet(busy))
         self.why_not.setVisible(joined and bool(self.why_not.text()))
         words = self._real_words()
-        self.real_detail.setText(words if allowed else
+        self.real_detail.setText(computer.PRACTICE_ONLY if not computer.MAC else words if allowed else
                                  f"{SWITCHED_OFF}\n{words.replace(' Connecting restarts the printer.', '')}")
