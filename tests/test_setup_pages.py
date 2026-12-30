@@ -437,3 +437,36 @@ def test_the_guide_opens_from_its_step(connected, problem):
     panel.main.click()
     assert window.place == places.HELP and window.guide.isVisible()
     assert window.strip.doing.text().startswith("Step 6 of 7") and window.strip.button.isVisible()
+
+
+@pytest.mark.parametrize("page", ["check_bed?", "guard?"])
+def test_after_the_stop_of_the_test_no_page_names_a_button_that_is_not_there(fast, page):  # noqa: F811
+    """Moe: Filament said "Press Carry on", but the Stop test goes on by itself."""
+    practise(fast)
+    if page == "guard?":
+        to_heat(fast)
+        hot_stop(fast)
+    else:
+        begin(fast)
+        cold_stop(fast)
+    for place in ELSEWHERE:
+        go(fast, place)
+        words = shown(fast)
+        assert "Carry on" not in words, (place, [each for each in words.splitlines() if "Carry on" in each])
+        assert fast.strip.button.isVisible() and fast.strip.button.text() == "Back to the Stop test"
+        if place in (places.PRINT, places.FILAMENT):
+            assert 'Press "Back to the Stop test" first.' in words
+
+
+def test_when_the_test_is_left_after_its_stop_the_pages_name_carry_on(fast):  # noqa: F811
+    practise(fast)
+    to_heat(fast)
+    hot_stop(fast)
+    go(fast, places.SET_UP)
+    fast.setup.leave.click()
+    run_until(lambda: fast.setup.test is None and fast.halted.button.isVisible(), 60)
+    for place in (places.PRINT, places.FILAMENT, places.PRINTER):
+        go(fast, place)
+        if place != places.PRINT:                       # which has the Stop test to name first
+            run_until(lambda: "Carry on" in shown(fast).replace(fast.halted.label.text(), ""), 5)
+        assert "Stop test is not over" not in shown(fast) and fast.halted.button.isVisible()

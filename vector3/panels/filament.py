@@ -220,6 +220,7 @@ class FilamentPanel(QGroupBox):
         worker.busy_changed.connect(self._show_busy)
         worker.material_changed.connect(self._show_material)
         worker.claimed.connect(self._refresh)
+        worker.press_first_changed.connect(self._refresh)
         worker.stopping.connect(self._stopping)
         worker.stopped.connect(self._stopped)
         worker.restarted.connect(self._stopping)
@@ -469,7 +470,7 @@ class FilamentPanel(QGroupBox):
         if self._worker.guard_gone:
             return GUARD_GONE
         if link.gate.stopped:
-            return "Press Carry on at the top of the window first."
+            return self._worker.press_first
         if self._worker.in_the_way():
             return self._worker.in_the_way()
         locked = proof.why_not_heat(self._worker.supervisor.port, self._worker.limits)

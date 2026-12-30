@@ -181,6 +181,7 @@ class PaperTestPanel(QGroupBox):
         worker.busy_changed.connect(self._show_busy)
         worker.reading.connect(self._show_reading)
         worker.claimed.connect(self._show)
+        worker.press_first_changed.connect(self._show)
         worker.state_changed.connect(self._state_changed)
         worker.stopping.connect(lambda _: self._cut_off(f"{self._name} was stopped.{self._unsaved}"))
         worker.restarted.connect(lambda _: self._cut_off("The printer restarted. "
@@ -477,7 +478,7 @@ class PaperTestPanel(QGroupBox):
         if self._worker.in_the_way():
             return self._worker.in_the_way()
         if self._worker.link.gate.stopped:
-            return "The printer is stopped. Press Carry on first."
+            return self._worker.press_first
         if self._worker.link.gate.state.heating:
             return "Turn the heaters off first."
         return ""

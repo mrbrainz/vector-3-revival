@@ -152,7 +152,6 @@ class SetupPanel(QGroupBox):
         self.at = ""                    # the step whose page shows, "" for the list
         self._second = False            # the second page about the Stop test
         self.errand = ""                # the step that sent the person to another place
-        self.own_stop = False           # STOP was pressed when the test asked for it
         self._announced = ""            # what VoiceOver was given last
         self._press_by = 0.0            # until when it can be, by the supervisor's clock
 
@@ -453,6 +452,15 @@ class SetupPanel(QGroupBox):
         if not self._running:               # else the step ends itself, with the heat off
             self._over("You ended the test.")
         self._refresh()
+
+    @property
+    def own_stop(self):
+        """STOP was pressed when the test asked for it. The worker has it, so that every page can know."""
+        return self._worker.stopped_for_test
+
+    @own_stop.setter
+    def own_stop(self, yes):
+        self._worker.stop_is_for_test(yes)
 
     @property
     def asks(self):

@@ -611,6 +611,8 @@ def test_between_the_hot_parts_nothing_heats_for_pla(fast, last):  # noqa: F811
     nothing_chosen(fast)
     go(fast, places.FILAMENT)
     a_moment(0.2)
+    assert fast.filament.words.text() == 'The Stop test is not over yet. Press "Back to the Stop test" first.'
+    assert fast.strip.button.text() == "Back to the Stop test" and fast.strip.button.isVisible()
     if carry_on_shown(fast):                            # else it stays stopped until they are back
         carry_on(fast)
         run_until(lambda: fast.filament.words.text() == "Choose the plastic first.")

@@ -96,7 +96,8 @@ class ConnectionPanel(QGroupBox):
         worker.busy_changed.connect(self._show_doing)
         worker.reading.connect(self._show_reading)
         worker.problem.connect(self._note_failure)
-        for news in (worker.stopping, worker.stopped, worker.restarted, worker.closed, worker.claimed):
+        for news in (worker.stopping, worker.stopped, worker.restarted, worker.closed, worker.claimed,
+                     worker.press_first_changed):
             news.connect(self._refresh)
         self._looked.connect(self._show_found)
         self._clock = QTimer(self, interval=500)
@@ -309,7 +310,9 @@ class ConnectionPanel(QGroupBox):
         if self._worker.guard_gone:
             return NO_GUARD.rstrip("."), f"{WHY_GUARD} Press Disconnect, then connect again. {IF_AGAIN}"
         if self._worker.link.gate.stopped:
-            return "Stopped", "Nothing is sent to the printer until you press Carry on."
+            return "Stopped", ("Nothing is sent to the printer until you go on with the Stop test."
+                               if self._worker.stopped_for_test else
+                               "Nothing is sent to the printer until you press Carry on.")
         return "Connected", f"{self._doing}..." if self._doing else ""
 
     @property

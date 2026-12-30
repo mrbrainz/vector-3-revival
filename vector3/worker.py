@@ -119,6 +119,7 @@ class PrinterWorker(QObject):
     restarted = Signal(str)             # the printer restarted by itself
     bed_lowered = Signal()              # the printer has confirmed that the bed is at the bottom
     claimed = Signal(str)               # the job that has the printer to itself, "" for none
+    press_first_changed = Signal()      # other words in press_first
     closed = Signal(str)                # "" if the heaters are off, else a warning
 
     def __init__(self, parent=None, poll=1.0, guard_args=(), **link_options):
@@ -131,6 +132,7 @@ class PrinterWorker(QObject):
         self._abandon = False           # give up on connecting
         self._stop_thread = None
         self._stop_wanted = None        # the reason, while one is still to be done
+        self.stopped_for_test = False   # by a STOP that the Stop test asked for: panels/setup.py says so
         self._bed_trusted = False
         self._no_guard = False          # as the window last heard it
         self._close_thread = None
@@ -301,6 +303,19 @@ class PrinterWorker(QObject):
             if self._stop_thread is None:
                 self._stop_thread = threading.Thread(target=self._stop, name="stop", daemon=True)
                 self._stop_thread.start()
+
+    def stop_is_for_test(self, yes):
+        """The Stop test tells whether it asked for this STOP itself."""
+        if self.stopped_for_test != yes:
+            self.stopped_for_test = yes
+            self.press_first_changed.emit()
+
+    @property
+    def press_first(self):
+        """What to press after a stop, for a page that has to wait for it. The Stop test asks for a STOP
+        itself and then goes on by itself, so Carry on is not on the screen."""
+        return ('The Stop test is not over yet. Press "Back to the Stop test" first.' if self.stopped_for_test else
+                "The printer is stopped. Press Carry on first.")
 
     def carry_on(self):
         """After a stop: the person has seen why and wants to continue."""
@@ -551,7 +566,7 @@ class PrinterWorker(QObject):
         if self._stop_thread is not None:
             return "The app is stopping the printer. Wait until that is done."
         if self.link.gate.stopped:
-            return "The printer is stopped. Press Carry on first."
+            return self.press_first
         if self.link.state in (L.DISCONNECTED, L.STARTING):
             return "Connect to the printer first."
         return self.link.gate.unknown

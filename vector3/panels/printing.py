@@ -234,7 +234,7 @@ class PrintingPanel(QGroupBox):
         # At once, on the thread that stops, so that a print knows it before it ends.
         worker.stopping.connect(self._note_stop, Qt.ConnectionType.DirectConnection)
         worker.claimed.connect(self._claim_changed)
-        for news in (worker.state_changed, worker.restarted):
+        for news in (worker.state_changed, worker.restarted, worker.press_first_changed):
             news.connect(self._refresh)
         self._clock = QTimer(self, interval=1000)       # notices when readings stop coming
         self._clock.timeout.connect(self._show_cooling)
@@ -744,7 +744,7 @@ class PrintingPanel(QGroupBox):
         if worker.guard_gone:
             return GUARD_GONE
         if worker.link.gate.stopped:
-            return "The printer is stopped. Press Carry on first."
+            return worker.press_first
         if self._unread:
             return f"The printer cannot read the {self._unread} temperature. See Printer in the list."
         if self._doing:
