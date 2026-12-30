@@ -1,5 +1,6 @@
 """Set up one page at a time, and "press STOP" as it is said in every place."""
 import re
+import time
 
 import pytest
 from app_helpers import at_real_speed, go, printer, run_until, where
@@ -11,8 +12,10 @@ from test_paper_test import Person
 from test_setup import (SPEED, begin, cold_stop, failed, fast, hot_stop, practise, press,  # noqa: F401
                         to_heat, wait_page)
 
-from vector3 import bed_height, places, ports, proof
+from vector3 import bed_height, moves, places, ports, proof
+from vector3 import link as L
 from vector3 import slicer_presets as presets
+from vector3.gate import Refused
 from vector3.panels import setup as S
 
 ELSEWHERE = [place for place in places.PLACES if place != places.SET_UP]
@@ -522,3 +525,32 @@ def test_when_the_test_is_left_after_its_stop_the_pages_name_carry_on(fast):  # 
         if place != places.PRINT:                       # which has the Stop test to name first
             run_until(lambda: "Carry on" in shown(fast).replace(fast.halted.label.text(), ""), 5)
         assert "Stop test is not over" not in shown(fast) and fast.halted.button.isVisible()
+
+
+def test_the_hood_goes_up_just_before_the_bed_moves(fast, monkeypatch):  # noqa: F811
+    """B109: the app asked for STOP for 90 s, while nothing moved."""
+    window, panel, link = fast, fast.setup, fast.worker.link
+    practise(window)
+    begin(window)
+    ask, up_at = link.ask, []
+
+    def hood_first(command, *rest, **more):
+        if command.startswith("G28"):
+            printer(window).hood_up()
+            up_at.append(time.monotonic())
+        return ask(command, *rest, **more)
+
+    monkeypatch.setattr(link, "ask", hood_first)
+    before = printer(window).actual["Z"]
+    press(window)
+    run_until(lambda: panel.test is None, 60)
+    assert 26 < time.monotonic() - up_at[0] < 45        # a good way down may take 26 s, so not sooner
+    assert "Is the hood fully down?" in shown(window) and moves.STILL_MOVES in shown(window)
+    assert not panel.asks and not proof.practised() and printer(window).actual["Z"] == before
+    assert not link.gate.state.homed            # it is not at the bottom, and may go there any moment
+    printer(window).close_hood()
+    run_until(lambda: printer(window).actual["Z"] > before + 40)        # so it had to be said
+    run_until(lambda: link.state == L.READY)
+    assert not link.gate.state.homed
+    with pytest.raises(Refused, match="does not know where the bed is"):
+        moves.gap(window.worker.supervisor)

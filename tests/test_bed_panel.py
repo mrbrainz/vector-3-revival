@@ -191,3 +191,18 @@ def test_jobs_never_run_in_the_window_thread(connected):
     connected.worker.supervisor.expect_busy = lambda s: (seen.append(threading.current_thread()), real(s))
     press(connected, connected.bed.bottom)
     assert seen and threading.main_thread() not in seen
+
+
+@pytest.mark.parametrize("really", [30, 0])
+def test_a_bed_higher_than_the_app_believes_is_not_given_up_on(connected, really):
+    """B109: a bed that got stuck counts as at the bottom, for the app and for the printer."""
+    bed, fake, port = connected.bed, printer(connected), connected.connection.port
+    press(connected, bed.find)
+    port.speed = 1                      # as long as it really takes
+    with port.lock:
+        fake.actual["Z"] = really
+    before = fake.executed.count("G28 Z")
+    bed.find.click()
+    run_until(lambda: fake.executed.count("G28 Z") > before)
+    run_until(lambda: not bed._doing and not connected.worker.doing, 60)
+    assert fake.actual["Z"] == BED_BOTTOM and "Z" in connected.worker.link.gate.state.homed
