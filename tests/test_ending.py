@@ -17,6 +17,13 @@ TO_THE_BOTTOM = "G28 Z", "G28 Y", "G1 Y135 F3000"
 LAST = "M107", "M84"
 
 
+@pytest.fixture(autouse=True)
+def paper_is_pretend(monkeypatch):
+    """Paper's port is only a name. Without this it counts as real: see ports.is_real()."""
+    from vector3 import pretend
+    monkeypatch.setitem(pretend._made, "paper", {"paper"})
+
+
 class Paper:
     """A supervisor and a link in one that only write down what is sent. `at` is the number
     of the command that goes wrong, or that Cancel is pressed after."""
