@@ -92,6 +92,7 @@ window.BACKLOG = {
   "B55",
   "B56",
   "B57",
+  "B58",
   "B63",
   "B64",
   "B65",
@@ -103,6 +104,7 @@ window.BACKLOG = {
   "B72",
   "B74",
   "B76",
+  "B77",
   "B78",
   "B79",
   "B80",
@@ -118,6 +120,7 @@ window.BACKLOG = {
   "B93",
   "B94",
   "B95",
+  "B96",
   "B97",
   "B99"
  ],
@@ -141,125 +144,68 @@ window.BACKLOG = {
    "note": "WAITS FOR ONE REAL PRINT by the owner. In their app since c59f1e9 (2026-12-29), after their yes (\"Yes, put it in\"). Shemp: only the nozzle's first M104 moves; 8 to 10 s from full heat to the start line on the pretend printer. To look at, in small PLA, beside the printer: is the first line whole from its beginning, and does it start within about 10 s of full heat? Before any ABS."
   },
   {
-   "id": "B96",
+   "id": "B104",
    "order": 102,
-   "phase": "A5",
-   "size": "S",
-   "depends": [
-    "B69",
-    "B73",
-    "B90"
-   ],
-   "read": [
-    "groucho-B53-plan.md in the shared notes folder",
-    "B73-handover.md in the shared notes folder",
-    "vector3/record.py",
-    "vector3/past_prints.py"
-   ],
-   "title": "Filament left, behind the pages: count every print, loading and plastic",
-   "description": "First half of B53 (B53a in Groucho's plan). A finished, cancelled, stopped or failed print takes off once what was really pushed out (PrintRun.fed_mm). If the app died, nothing comes off and the estimate says \"may be too high\" until the person corrects it. Loading counts 5 mm for each push, unloading nothing. One estimate for each plastic, each with its own weight. Past prints keeps which plastic it was; older entries are PLA. Also, from Zeppo's B20 plan: the app remembers which plastic was last in the printer, also after closing, and the Stop test leaves no plastic chosen.",
-   "done_when": "Each kind of ending takes off the right amount exactly once, also after closing the app. Changing to ABS and back keeps the PLA amount. The owner's heat try to 225 without filament counts nothing, tested with its exact steps. What the printer is sent does not change. After closing and opening, the app still knows which plastic was last in. After the Stop test no plastic is chosen. Larry: \"If the heat test chose the plastic by itself, nothing is chosen again once the test is over, however it ended. The person then gets the question.\"",
-   "note": "First part, remembering the plastic after closing: in the owner's app since 2026-12-30 (0bfb54e). The counting part is in it too, but nothing shows it. Open: the full-disk repair (groucho-B96-full-disk.patch, 2e693dac) with Shemp; it must be in before B53 shows a number.",
-   "status": "In progress"
-  },
-  {
-   "id": "B77",
-   "order": 104,
    "phase": "A5",
    "size": "S",
    "status": "In progress",
    "depends": [],
    "read": [
-    "vector3/bed_height.py",
-    "printer/vector3_template_do_not_import.ini",
-    "docs/guide.md"
-   ],
-   "title": "Set up PrusaSlicer, files half: write our presets safely",
-   "description": "The part of B58 behind the page: a new module that turns our template into printer, print and PLA filament presets, writes them into a given PrusaSlicer settings folder, says whether they are missing, up to date or out of date, and moves old Vector copies to a backup folder when told to. It uses whatever the template says, so B57 can change that later. It says plainly if PrusaSlicer is not found or is open, as an open PrusaSlicer may overwrite the files.",
-   "done_when": "All on temporary folders, never the owner's: the real PrusaSlicer, run with such a folder, slices a cube with the presets and the app accepts the file. A changed template is seen as out of date and updated. The person's other presets and settings stay byte for byte the same. Nothing is deleted: old copies are moved to a backup that can be put back. A full disk, a read-only folder or being killed while writing never leaves a half-written preset. The presets carry the person's own measured bed height. If it has not been measured, no preset is written, and it says to do the paper test first. A new paper test makes them out of date.",
-   "note": "Joined on team/build as f572fcf. Built by Zeppo; Shemp passed round 2 on 2026-12-29 (1439 tests, all passed). Leaves the person's own preset alone if it has our name, and says so. Only ever run on temporary folders. Larry judges B58 and B77 together."
-  },
-  {
-   "id": "B58",
-   "order": 105,
-   "phase": "A5",
-   "size": "M",
-   "status": "In progress",
-   "depends": [
-    "B57",
-    "B77"
-   ],
-   "read": [
-    "vector3/bed_height.py",
-    "docs/guide.md"
-   ],
-   "title": "One-click \"Set up PrusaSlicer\" (page half)",
-   "description": "A button that writes Vector 3 printer, print and PLA filament presets straight into PrusaSlicer's settings folder, with no importing, and updates them when the app's settings improve (telling the person to restart PrusaSlicer). With the person's OK, it moves old Vector copies (Vector Three, vector3_prusaslicer, the draft) to a backup folder. The guide's import and re-import steps go away.",
-   "done_when": "On a Mac with PrusaSlicer, one click then a PrusaSlicer restart shows a Vector 3 printer that slices a cube the app accepts, and a changed template updates it without importing. The page shows what will be written and moved, and asks before it does either. Taken along, from Larry: coming from step 4 of Set up, \"Level the corners\" is the yellow button on Bed, not \"Start the paper test\"; neither is yellow once the strip says \"Step 4 of 7 is done\".",
-   "note": "Page by Curly, files half by Zeppo (B77). B58-curly-4 (7fecbaad) PASSED by Moe on 2026-12-30, and Larry agrees, but wants two things in before it reaches the owner's app: own changes in PrusaSlicer are not a fault, and the card must not push the owner to put the app's back; and a locked file gets a button that shows it in Finder. Curly builds them as a patch on top, then Moe. B58 and B77 are done after that and a full run on the joined commit. The owner's part: one click in the real app, then save \"Vector 3 mine\" in PrusaSlicer's own window. Temporary folders only until then."
-  },
-  {
-   "id": "B100",
-   "order": 106,
-   "phase": "A4",
-   "size": "S",
-   "status": "In progress",
-   "depends": [
-    "B90",
-    "B92"
-   ],
-   "read": [
-    "B62-plan-zeppo.md in the shared notes folder",
-    "vector3/limits.toml",
-    "vector3/gate.py",
-    "vector3/safety.py"
-   ],
-   "title": "Clear a jam: the permission to heat to 225, for this job only",
-   "description": "Ticket B62a of the plan. A [jam] part in limits.toml; gate.py lets the nozzle go up to 225 only while the job runs, refuses bed heat, and allows only filament moves; safety.py starts and ends the job, its 12 minutes and its two stricter rules (5 C more every 30 s below 200; more than 10 below for 20 s). No page.",
-   "done_when": "A file with more than 210 for PLA is still refused, also while the job is open. No Stop test, no heat. Stop, closing, a lost cable, the time limit and a crash each turn the heat off and end the permission. No existing number or rule gets weaker. Nothing above 225 can be set.",
-   "note": "THE OWNER SAID YES on 2026-12-29 (\"Yes, for jams\"): 225 to clear a jam, PLA too, at most 12 minutes at a time; heat off after 2 minutes without a press; two tries. Built by Zeppo (93462b9b), PASSED by Shemp on 2026-12-30, fits on f74eb08. Joined together with B101, after the owner has seen the commands of the job."
-  },
-  {
-   "id": "B101",
-   "order": 107,
-   "phase": "A4",
-   "size": "S",
-   "status": "In progress",
-   "depends": [
-    "B100"
-   ],
-   "read": [
-    "B62-plan-zeppo.md in the shared notes folder",
-    "vector3/fake_printer.py"
-   ],
-   "title": "Clear a jam: the job itself, without a page",
-   "description": "Ticket B62b of the plan. jam.py with the steps and pushes, and a pretend jam in fake_printer.py: nothing comes out until it is hot enough and pushed.",
-   "done_when": "A pretend jam is cleared and flushed, and every fault, and 2 minutes without a press, turns the heat off. After two tries the job stops.",
-   "note": "Built by Zeppo (4a320037). PASSED by Shemp as a patch on 2026-12-30: at most 225, 12 minutes for every heating in the job, 2 minutes without a press. The command list (B101-commands.md, 6318c369) is checked row by row and ready for the owner in the morning. Not joined before the owner's yes. For the owner: may closing the app set the count of tries back to 0?"
-  },
-  {
-   "id": "B62",
-   "order": 108,
-   "phase": "A4",
-   "size": "L",
-   "status": "In progress",
-   "depends": [
-    "B69",
-    "B101"
-   ],
-   "read": [
-    "B62-plan-zeppo.md in the shared notes folder",
-    "vector3/panels/filament.py",
+    "vector3/printjob.py",
     "vector3/safety.py",
     "vector3/gate.py",
-    "vector3/limits.toml",
-    "docs/guide.md",
-    "printer/NOTES.md"
+    "vector3/panels/printing.py",
+    "vector3/panels/filament.py",
+    "B60-plan-zeppo.md in the shared notes folder"
    ],
-   "title": "Clear a filament jam, as a guided job: the page and the ways in",
-   "description": "A \"Clear a jam\" job for when filament will not load, unload or come out. It checks the feeder's spring screw, heats the nozzle hotter than for printing, pushes the stuck piece down and out with good filament behind it, then flushes until the colour runs clean and tests the flow at 190 C. Say early on not to yank the filament, as it can snap inside the head. It needs its own heat limit, for this job only, with its own time limit and cut-offs: the owner decides these.",
-   "done_when": "On the pretend printer, a jam is cleared and flushed, and every fault or walking away turns the heat off. The higher limit cannot be used for printing. On the real printer, the owner runs it from start to finish. \"What went wrong?\" sends people with a jam to this job, instead of saying the app cannot clear one. The page says beforehand that the heat goes off by itself after 12 minutes at the latest, and nothing goes above 225. Taken along, from Larry: the message about the crash guard reads \"The app's crash guard had stopped, so the app stopped the print. The guard turns the heaters off if the app stops working, so the app does not heat without it.\" For the tester, from Larry: \"I don't know\", then every kind of end, then close the app and open it again: ABS is never chosen by itself, and PLA always asks first. Once B96's counting part is joined, the pushes of the jam job count as used filament too (recorder.used(), at most about 116 mm a try), once and never twice.",
-   "note": "Page built by Curly (B62-curly-1, on top of B58, B100 and B101). To change first: for \"I don't know\" which plastic is stuck, the app must not leave ABS chosen (230 and 80), as the owner's yes was for 225 and for the jam only. The plastic is held for the job, then nothing is chosen and the person is asked; that it may have been ABS stays remembered. The step to 240 is NOT allowed (the lining is unknown). The owner sees the commands (B101-commands.md) before B100, B101 and B62 go into their app. Not known: whether 225 clears a real jam."
+   "title": "Never say \"The part can come off now\" on the word of one sensor",
+   "description": "After a print with a bed of 35 C or less, or an unheated one, only the nozzle's sensor decides about \"The part can come off now\". If that sensor sticks at 40 when the cooling begins, the page says it with the nozzle at about 134 C. With a bed of 40 or warmer the bed cools slowly enough to be safe.",
+   "done_when": "The page never says it before a shortest cooling time has passed since the heat was last on, taken from this printer's real cooling with room to spare, whatever the sensor says. A stuck, jumping, slipped-out or slowly drifting nozzle sensor never brings the words early, with every bed setting the app accepts. A normal print says it no later than today, or only a little. The same check is used by B60's \"lift the hood\". No limit and nothing that is sent changes.",
+   "note": "Found by Shemp on 2026-12-30 while testing B60, in the owner's app too. Groucho tried it on the page: it is real, about a minute after a print on a cold bed it said so with the nozzle at 138 C. Repair built by Groucho (groucho-B104-1.patch, 3a6eaad1), with Shemp; new words with Larry. The shortest time is from the owner's own logs, about 11 minutes from 190 C. Zeppo uses the same check in B60. The owner was told: until it is in their app, wait 30 minutes after a print with a bed of 35 or less."
+  },
+  {
+   "id": "B105",
+   "order": 103,
+   "phase": "A5",
+   "size": "S",
+   "status": "In progress",
+   "depends": [
+    "B104"
+   ],
+   "read": [
+    "vector3/printjob.py",
+    "vector3/safety.py",
+    "vector3/gate.py",
+    "vector3/panels/printing.py",
+    "vector3/panels/filament.py",
+    "B60-plan-zeppo.md in the shared notes folder"
+   ],
+   "title": "The bed's own sensor is still believed alone when a part may come off",
+   "description": "B104 stops the page from believing the nozzle's sensor alone. The bed's sensor is still believed alone. With PLA there is little danger; with ABS the bed may be at 80 C.",
+   "done_when": "A bed sensor that sticks or slips out as the cooling begins never brings \"The part can come off now\" while the bed may still be hot, also with a bed of 80 C. The shortest time comes from real cooling of this bed with room to spare, or is clearly too long until there is one. A normal PLA print is not held up. No limit and nothing that is sent changes.",
+   "note": "From Groucho, 2026-12-30. Built by Groucho (07ee56f1), with Shemp; words with Larry. Without it a bed sensor stuck at 25 brought the words about 12 minutes after an 80 C print, with the bed at about 60. Now at least 68 minutes from 80, too long on purpose: one timed ABS cooling can shorten it. The owner's real PLA prints, replayed, give the same minutes as before. Wanted before the first real ABS print. Larry said yes; for a bed that was over 70 C he wants other words: \"It reads 25 °C already, but a sensor can be wrong, and nobody has timed this printer's bed from this hot yet. To be safe, wait about 49 minutes more. Keep the hood down until then: ...\""
+  },
+  {
+   "id": "B106",
+   "order": 104,
+   "phase": "A5",
+   "size": "XS",
+   "status": "In progress",
+   "depends": [
+    "B104"
+   ],
+   "read": [
+    "vector3/printjob.py",
+    "vector3/safety.py",
+    "vector3/gate.py",
+    "vector3/panels/printing.py",
+    "vector3/panels/filament.py",
+    "B60-plan-zeppo.md in the shared notes folder"
+   ],
+   "title": "Say a shortest time too, wherever the app says to wait before lifting the hood",
+   "description": "After loading, unloading and the paper test, and later the jam job (B62), the app says \"Wait until it reads under 50 °C before you lift the hood\". That trusts one sensor, and people then reach in with tweezers. Words only: \"Wait until it reads under 50 °C, and at least 12 minutes, before you lift the hood.\"",
+   "done_when": "Every place that sends hands to the nozzle after heat, the guide included, names both the reading and a shortest time. The time fits the real cooling from the hottest setting used there, with room to spare; the number is written in one place. Words only: nothing that is sent and no limit changes.",
+   "note": "From Larry, 2026-12-30. Built by Groucho (bd39fb9c), with Shemp; words with Larry. 12 minutes is right also from 230 C: the room to spare is in it. Asked of Larry: should the paper test's Start button wait too (a ticket of its own)? Larry said yes to all places and words. The Start button is B107."
   },
   {
    "id": "B73",
@@ -267,7 +213,7 @@ window.BACKLOG = {
    "depends": [
     "B72"
    ],
-   "order": 109,
+   "order": 108,
    "phase": "A5",
    "size": "S",
    "read": [
@@ -281,7 +227,7 @@ window.BACKLOG = {
   },
   {
    "id": "B53",
-   "order": 110,
+   "order": 109,
    "phase": "A5",
    "size": "M",
    "depends": [
@@ -305,8 +251,95 @@ window.BACKLOG = {
    "status": "Backlog"
   },
   {
-   "id": "B20",
+   "id": "B107",
+   "order": 110,
+   "phase": "A5",
+   "size": "S",
+   "status": "Backlog",
+   "depends": [
+    "B104",
+    "B106",
+    "B53"
+   ],
+   "read": [
+    "vector3/printjob.py",
+    "vector3/safety.py",
+    "vector3/gate.py",
+    "vector3/panels/printing.py",
+    "vector3/panels/filament.py",
+    "B60-plan-zeppo.md in the shared notes folder"
+   ],
+   "title": "Start buttons that bring hands near the nozzle wait until it has had time to cool",
+   "description": "The Start button of the paper test, and \"Level the corners\", go by the nozzle's reading alone. After heat they also wait for the shortest cooling time of B104 (seconds_left). The Filament page shows \"Lift the hood\" for loading as soon as the nozzle reads under 100 °C: it waits in the same way.",
+   "done_when": "It counts only if the nozzle was heated, or read 50 °C or more, since the app was opened: a cold start is not held up. Beside the button it says \"The nozzle was hot a short while ago, and a sensor can be wrong. Wait about 7 minutes more.\"; the minutes count down and the button comes alive by itself. If the app can tell that the last session ended while the nozzle was hot, it counts from then; if not, the words from B106 do. No limit and nothing that is sent changes.",
+   "note": "From Groucho's question and Larry's answer, 2026-12-30. After B53."
+  },
+  {
+   "id": "B100",
    "order": 111,
+   "phase": "A4",
+   "size": "S",
+   "status": "In progress",
+   "depends": [
+    "B90",
+    "B92"
+   ],
+   "read": [
+    "B62-plan-zeppo.md in the shared notes folder",
+    "vector3/limits.toml",
+    "vector3/gate.py",
+    "vector3/safety.py"
+   ],
+   "title": "Clear a jam: the permission to heat to 225, for this job only",
+   "description": "Ticket B62a of the plan. A [jam] part in limits.toml; gate.py lets the nozzle go up to 225 only while the job runs, refuses bed heat, and allows only filament moves; safety.py starts and ends the job, its 12 minutes and its two stricter rules (5 C more every 30 s below 200; more than 10 below for 20 s). No page.",
+   "done_when": "A file with more than 210 for PLA is still refused, also while the job is open. No Stop test, no heat. Stop, closing, a lost cable, the time limit and a crash each turn the heat off and end the permission. No existing number or rule gets weaker. Nothing above 225 can be set.",
+   "note": "THE OWNER SAID YES on 2026-12-29 (\"Yes, for jams\"): 225 to clear a jam, PLA too, at most 12 minutes at a time; heat off after 2 minutes without a press; two tries. Built by Zeppo (93462b9b), PASSED by Shemp on 2026-12-30, fits on f74eb08. Joined together with B101, after the owner has seen the commands of the job."
+  },
+  {
+   "id": "B101",
+   "order": 112,
+   "phase": "A4",
+   "size": "S",
+   "status": "In progress",
+   "depends": [
+    "B100"
+   ],
+   "read": [
+    "B62-plan-zeppo.md in the shared notes folder",
+    "vector3/fake_printer.py"
+   ],
+   "title": "Clear a jam: the job itself, without a page",
+   "description": "Ticket B62b of the plan. jam.py with the steps and pushes, and a pretend jam in fake_printer.py: nothing comes out until it is hot enough and pushed.",
+   "done_when": "A pretend jam is cleared and flushed, and every fault, and 2 minutes without a press, turns the heat off. After two tries the job stops.",
+   "note": "Built by Zeppo (4a320037). PASSED by Shemp as a patch on 2026-12-30: at most 225, 12 minutes for every heating in the job, 2 minutes without a press. The command list (B101-commands.md, 6318c369) is checked row by row and ready for the owner in the morning. Not joined before the owner's yes. For the owner: may closing the app set the count of tries back to 0?"
+  },
+  {
+   "id": "B62",
+   "order": 113,
+   "phase": "A4",
+   "size": "L",
+   "status": "In progress",
+   "depends": [
+    "B69",
+    "B101"
+   ],
+   "read": [
+    "B62-plan-zeppo.md in the shared notes folder",
+    "vector3/panels/filament.py",
+    "vector3/safety.py",
+    "vector3/gate.py",
+    "vector3/limits.toml",
+    "docs/guide.md",
+    "printer/NOTES.md"
+   ],
+   "title": "Clear a filament jam, as a guided job: the page and the ways in",
+   "description": "A \"Clear a jam\" job for when filament will not load, unload or come out. It checks the feeder's spring screw, heats the nozzle hotter than for printing, pushes the stuck piece down and out with good filament behind it, then flushes until the colour runs clean and tests the flow at 190 C. Say early on not to yank the filament, as it can snap inside the head. It needs its own heat limit, for this job only, with its own time limit and cut-offs: the owner decides these.",
+   "done_when": "On the pretend printer, a jam is cleared and flushed, and every fault or walking away turns the heat off. The higher limit cannot be used for printing. On the real printer, the owner runs it from start to finish. \"What went wrong?\" sends people with a jam to this job, instead of saying the app cannot clear one. The page says beforehand that the heat goes off by itself after 12 minutes at the latest, and nothing goes above 225. Taken along, from Larry: the message about the crash guard reads \"The app's crash guard had stopped, so the app stopped the print. The guard turns the heaters off if the app stops working, so the app does not heat without it.\" For the tester, from Larry: \"I don't know\", then every kind of end, then close the app and open it again: ABS is never chosen by itself, and PLA always asks first. Once B96's counting part is joined, the pushes of the jam job count as used filament too (recorder.used(), at most about 116 mm a try), once and never twice. The card \"Look at the feeder while it is cold\" waits as in B107.",
+   "note": "Page built by Curly (B62-curly-1, on top of B58, B100 and B101). To change first: for \"I don't know\" which plastic is stuck, the app must not leave ABS chosen (230 and 80), as the owner's yes was for 225 and for the jam only. The plastic is held for the job, then nothing is chosen and the person is asked; that it may have been ABS stays remembered. The step to 240 is NOT allowed (the lining is unknown). The owner sees the commands (B101-commands.md) before B100, B101 and B62 go into their app. Not known: whether 225 clears a real jam."
+  },
+  {
+   "id": "B20",
+   "order": 114,
    "phase": "A7",
    "size": "S",
    "status": "In progress",
@@ -330,7 +363,7 @@ window.BACKLOG = {
    "id": "B75",
    "status": "In progress",
    "depends": [],
-   "order": 112,
+   "order": 115,
    "phase": "A8",
    "size": "S",
    "read": [
@@ -345,7 +378,7 @@ window.BACKLOG = {
   },
   {
    "id": "B51",
-   "order": 113,
+   "order": 116,
    "phase": "A8",
    "size": "M",
    "status": "In progress",
@@ -373,7 +406,7 @@ window.BACKLOG = {
   },
   {
    "id": "B88",
-   "order": 114,
+   "order": 117,
    "phase": "A5",
    "size": "S",
    "status": "In progress",
@@ -390,7 +423,7 @@ window.BACKLOG = {
   },
   {
    "id": "B60",
-   "order": 115,
+   "order": 118,
    "phase": "A5",
    "size": "L",
    "status": "In progress",
@@ -398,7 +431,8 @@ window.BACKLOG = {
     "B69",
     "B57",
     "B81",
-    "B88"
+    "B88",
+    "B104"
    ],
    "read": [
     "vector3/printjob.py",
@@ -411,11 +445,11 @@ window.BACKLOG = {
    "title": "Pause a print to change the filament, then carry on",
    "description": "A Pause button stops at a safe point, draws the filament back, lowers the bed clear of the nozzle, and guides the person through taking the old filament out and feeding the new one in until it flows. Carry on returns to the same place and height. The safety checks keep running, and the nozzle turns off if nobody comes back in time, with the bed kept warm so the part stays stuck. The printer ignores everything while the hood is up, so first find out whether filament can be changed with it closed.",
    "done_when": "On the pretend printer, a paused print carries on with no line missed or printed twice, a forgotten pause turns the nozzle off, and Stop works throughout. On the real printer, the owner changes filament partway through a small cube and it finishes. A pause, or a wait for heat in the middle of a print, does not make the time left jump up and then drop back.",
-   "note": "The Parts Tray Holder was lost at 38.1 of 59.9 mm on 2026-12-23, after nearly 10 hours: the spool ran low, and the feeder gripped new filament pushed in behind the old but nothing came out. So take the old piece out first, and check that plastic flows before carrying on. Plan by Zeppo, 2026-12-29. First part: B88. The rest: printjob.py with one read-only line in safety.py (tell the owner first), then the page (Curly). BEFORE that part, the owner tries two cold things with the printer switched off: does filament go into the feeder with the hood closed, and can plastic fall beside the glass at a front corner? They also decide: all heat off after about 15 minutes if nobody comes back (advised), and yes to the exact commands. Night of 2026-12-30: Zeppo builds the next part, as a patch only. Not joined before the owner's yes to the exact commands. The owner was told about the read-only line in safety.py that night. Groucho read the patch (groucho-B60-review.md): NOT ready. (1) One wrong reading was enough for \"lift the hood\" at 187 C; (2) the motors may let go after about 6 minutes and the place is lost. Zeppo repairs both; then Shemp, and Groucho reads again. Changing filament with ABS is left out for now. The command list goes to the owner only after Shemp has checked it."
+   "note": "The Parts Tray Holder was lost at 38.1 of 59.9 mm on 2026-12-23, after nearly 10 hours: the spool ran low, and the feeder gripped new filament pushed in behind the old but nothing came out. So take the old piece out first, and check that plastic flows before carrying on. Plan by Zeppo, 2026-12-29. First part: B88. The rest: printjob.py with one read-only line in safety.py (tell the owner first), then the page (Curly). BEFORE that part, the owner tries two cold things with the printer switched off: does filament go into the feeder with the hood closed, and can plastic fall beside the glass at a front corner? They also decide: all heat off after about 15 minutes if nobody comes back (advised), and yes to the exact commands. Night of 2026-12-30: Zeppo builds the next part, as a patch only. Not joined before the owner's yes to the exact commands. The owner was told about the read-only line in safety.py that night. Groucho read the patch (groucho-B60-review.md): NOT ready. (1) One wrong reading was enough for \"lift the hood\" at 187 C; (2) the motors may let go after about 6 minutes and the place is lost. Zeppo repairs both; then Shemp, and Groucho reads again. Changing filament with ABS is left out for now. The command list goes to the owner only after Shemp has checked it. v6 (004f5521): a stuck sensor now ends the print as a fault, but 6 minutes of cooling is too short (the real nozzle was still 58 to 71 C then). It uses B104's check, about 11 minutes, in the next version. Not measured: how the nozzle cools while the bed stays warm, as in a pause: measure once on the real printer, hood down, before the first real change of filament."
   },
   {
    "id": "B61",
-   "order": 116,
+   "order": 119,
    "phase": "A5",
    "size": "L",
    "status": "Backlog",
@@ -436,7 +470,7 @@ window.BACKLOG = {
   },
   {
    "id": "B59",
-   "order": 117,
+   "order": 120,
    "phase": "A5",
    "size": "S",
    "status": "In progress",
@@ -453,7 +487,7 @@ window.BACKLOG = {
   },
   {
    "id": "B98",
-   "order": 119,
+   "order": 121,
    "phase": "A2",
    "size": "S",
    "status": "Blocked",
@@ -471,7 +505,7 @@ window.BACKLOG = {
   },
   {
    "id": "B87",
-   "order": 120,
+   "order": 122,
    "phase": "A2",
    "size": "S",
    "status": "Blocked",
@@ -487,7 +521,7 @@ window.BACKLOG = {
   },
   {
    "id": "B83",
-   "order": 121,
+   "order": 123,
    "phase": "A5",
    "size": "XS",
    "status": "Blocked",
@@ -504,7 +538,7 @@ window.BACKLOG = {
   },
   {
    "id": "B31",
-   "order": 122,
+   "order": 124,
    "phase": "A6",
    "size": "S",
    "status": "Blocked",
@@ -520,7 +554,7 @@ window.BACKLOG = {
   },
   {
    "id": "B18",
-   "order": 123,
+   "order": 125,
    "phase": "A6",
    "size": "S",
    "status": "Blocked",
@@ -536,7 +570,7 @@ window.BACKLOG = {
   },
   {
    "id": "B43",
-   "order": 124,
+   "order": 126,
    "phase": "A8",
    "size": "S",
    "status": "Blocked",
@@ -560,7 +594,7 @@ window.BACKLOG = {
   },
   {
    "id": "B45",
-   "order": 125,
+   "order": 127,
    "phase": "A4",
    "size": "M",
    "status": "Blocked",

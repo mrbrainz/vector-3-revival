@@ -1219,6 +1219,23 @@ window.BACKLOG_ARCHIVE = [
   "note": "In the owner's app since 2026-12-30 (7906916): passed by Moe, full run by Shemp on exactly that commit (2234 passed, 3 skipped by name, 0 failed, 0 shaky), Larry said yes. A print is sent exactly the same as before. Not tried on the real printer."
  },
  {
+  "id": "B77",
+  "order": 105,
+  "phase": "A5",
+  "size": "S",
+  "status": "Done",
+  "depends": [],
+  "read": [
+   "vector3/bed_height.py",
+   "printer/vector3_template_do_not_import.ini",
+   "docs/guide.md"
+  ],
+  "title": "Set up PrusaSlicer, files half: write our presets safely",
+  "description": "The part of B58 behind the page: a new module that turns our template into printer, print and PLA filament presets, writes them into a given PrusaSlicer settings folder, says whether they are missing, up to date or out of date, and moves old Vector copies to a backup folder when told to. It uses whatever the template says, so B57 can change that later. It says plainly if PrusaSlicer is not found or is open, as an open PrusaSlicer may overwrite the files.",
+  "done_when": "All on temporary folders, never the owner's: the real PrusaSlicer, run with such a folder, slices a cube with the presets and the app accepts the file. A changed template is seen as out of date and updated. The person's other presets and settings stay byte for byte the same. Nothing is deleted: old copies are moved to a backup that can be put back. A full disk, a read-only folder or being killed while writing never leaves a half-written preset. The presets carry the person's own measured bed height. If it has not been measured, no preset is written, and it says to do the paper test first. A new paper test makes them out of date.",
+  "note": "In the owner's app since 2026-12-30 (e00103b): full run by Moe on exactly that commit (2556 passed, 3 skipped by name, 0 failed, 0 shaky), Larry said yes. No program of the run touched the owner's PrusaSlicer folder. A print and the Stop test send the same as before. Not tried in the real PrusaSlicer: the owner's look follows (morning.md)."
+ },
+ {
   "id": "B84",
   "order": 106,
   "phase": "A9",
@@ -1276,6 +1293,25 @@ window.BACKLOG_ARCHIVE = [
   "note": "In the owner's app since 2026-12-29 (d737385). Passed by its tester, full run by Moe on exactly that commit (1887 passed, 3 skipped, 0 failed), Larry said yes. Not tried on the real printer."
  },
  {
+  "id": "B58",
+  "order": 106,
+  "phase": "A5",
+  "size": "M",
+  "status": "Done",
+  "depends": [
+   "B57",
+   "B77"
+  ],
+  "read": [
+   "vector3/bed_height.py",
+   "docs/guide.md"
+  ],
+  "title": "One-click \"Set up PrusaSlicer\" (page half)",
+  "description": "A button that writes Vector 3 printer, print and PLA filament presets straight into PrusaSlicer's settings folder, with no importing, and updates them when the app's settings improve (telling the person to restart PrusaSlicer). With the person's OK, it moves old Vector copies (Vector Three, vector3_prusaslicer, the draft) to a backup folder. The guide's import and re-import steps go away.",
+  "done_when": "On a Mac with PrusaSlicer, one click then a PrusaSlicer restart shows a Vector 3 printer that slices a cube the app accepts, and a changed template updates it without importing. The page shows what will be written and moved, and asks before it does either. Taken along, from Larry: coming from step 4 of Set up, \"Level the corners\" is the yellow button on Bed, not \"Start the paper test\"; neither is yellow once the strip says \"Step 4 of 7 is done\".",
+  "note": "In the owner's app since 2026-12-30 (e00103b): full run by Moe on exactly that commit (2556 passed, 3 skipped by name, 0 failed, 0 shaky), Larry said yes. No program of the run touched the owner's PrusaSlicer folder. A print and the Stop test send the same as before. Not tried in the real PrusaSlicer: the owner's look follows (morning.md)."
+ },
+ {
   "id": "B85",
   "order": 107,
   "phase": "A9",
@@ -1331,6 +1367,28 @@ window.BACKLOG_ARCHIVE = [
   "description": "When a test is killed, its crash guard lives on, with a link to a pretend port such as /dev/ttys001. The Mac gives those numbers out again, and the old guard then restarts somebody else's pretend printer and turns its heat off (Moe proved it: after 0.8 s). It may explain single failures that nobody can repeat. At its start, tools/test.py (or the pretend port) takes away the links of pretend ports whose test no longer runs. Tests and tools only.",
   "done_when": "Moe's probe no longer disturbs a second pretend printer once the first test is gone. Links of tests that are still running, in any copy, are never touched, and neither is a real port (/dev/cu.*). guard.py does not change. The test run is not slower.",
   "note": "In the owner's app since 2026-12-29 (d737385). Passed by its tester, full run by Moe on exactly that commit (1887 passed, 3 skipped, 0 failed), Larry said yes. Not tried on the real printer."
+ },
+ {
+  "id": "B96",
+  "order": 107,
+  "phase": "A5",
+  "size": "S",
+  "depends": [
+   "B69",
+   "B73",
+   "B90"
+  ],
+  "read": [
+   "groucho-B53-plan.md in the shared notes folder",
+   "B73-handover.md in the shared notes folder",
+   "vector3/record.py",
+   "vector3/past_prints.py"
+  ],
+  "title": "Filament left, behind the pages: count every print, loading and plastic",
+  "description": "First half of B53 (B53a in Groucho's plan). A finished, cancelled, stopped or failed print takes off once what was really pushed out (PrintRun.fed_mm). If the app died, nothing comes off and the estimate says \"may be too high\" until the person corrects it. Loading counts 5 mm for each push, unloading nothing. One estimate for each plastic, each with its own weight. Past prints keeps which plastic it was; older entries are PLA. Also, from Zeppo's B20 plan: the app remembers which plastic was last in the printer, also after closing, and the Stop test leaves no plastic chosen.",
+  "done_when": "Each kind of ending takes off the right amount exactly once, also after closing the app. Changing to ABS and back keeps the PLA amount. The owner's heat try to 225 without filament counts nothing, tested with its exact steps. What the printer is sent does not change. After closing and opening, the app still knows which plastic was last in. After the Stop test no plastic is chosen. Larry: \"If the heat test chose the plastic by itself, nothing is chosen again once the test is over, however it ended. The person then gets the question.\"",
+  "note": "First part (0bfb54e), counting part and full-disk repair (e00103b) are in the owner's app since 2026-12-30, passed by Shemp and Moe with full runs. No page shows the count before B53.",
+  "status": "Done"
  },
  {
   "id": "B86",
