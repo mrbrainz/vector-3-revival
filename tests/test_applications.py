@@ -14,14 +14,6 @@ from vector3.panels import applications as A
 pytestmark = pytest.mark.skipif(sys.platform != "darwin", reason="only for a Mac")
 
 
-@pytest.fixture(autouse=True)
-def opened_from_the_project(monkeypatch, tmp_path, request):
-    """As with "Open Vector 3.command", also where the tests themselves run in a git worktree."""
-    monkeypatch.delenv("VECTOR3_APP", raising=False)
-    (tmp_path / "project").mkdir()
-    monkeypatch.setattr(A, "ROOT", tmp_path / "project")
-
-
 @pytest.fixture
 def card(window):
     go(window, places.SETTINGS)

@@ -25,10 +25,13 @@ def no_real_port_is_opened():
 
 @pytest.fixture(autouse=True)
 def applications(tmp_path, monkeypatch):
-    """Never the person's real one: their own Vector 3.app may be in there. Nor does Finder open."""
+    """Never the person's real one: their own Vector 3.app may be in there. Nor does Finder open.
+    Its card shows in every test, also where they run in a git worktree or from Vector 3.app."""
     from vector3.panels import applications
     monkeypatch.setattr(applications, "show_in_finder", lambda path: None)
     monkeypatch.setattr(applications, "FOLDER", tmp_path / "Applications")
+    monkeypatch.setattr(applications, "ROOT", tmp_path)
+    monkeypatch.delenv("VECTOR3_APP", raising=False)
     return applications.FOLDER
 
 
