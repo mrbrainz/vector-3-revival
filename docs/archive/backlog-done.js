@@ -897,6 +897,24 @@ window.BACKLOG_ARCHIVE = [
   "note": "Built by Curly; Moe passed it on 2026-12-29 (963 tests, none failed; report and pictures in ../vector-3/team/reports) and Larry called it done. Leaving a hot filament job asks first; change place only through open_place(). Smaller findings went to B64, B67 and B68."
  },
  {
+  "id": "B46",
+  "order": 101,
+  "phase": "A5",
+  "size": "S",
+  "status": "Done",
+  "depends": [],
+  "read": [
+   "printer/vector3_template_do_not_import.ini",
+   "vector3/printjob.py",
+   "vector3/filecheck.py",
+   "vector3/panels/printing.py"
+  ],
+  "title": "Raise the bed while the nozzle heats",
+  "description": "The nozzle reaches full heat with the bed at the bottom, then waits about 54 seconds while the bed climbs, and can ooze. Home first, raise the bed at F150 to about 15 mm from the nozzle while both heat, then make only the short final approach at F150 once hot. The printer lets its motors go after about 6 minutes without a move: if heating takes that long, home again before going on. While the bed climbs, say \"Raising the bed\" and about how long it takes, not \"Getting ready\".",
+  "done_when": "On the pretend printer, the long climb happens while heating, a slow heat-up homes again, and the file check passes the new start. After the owner has seen the commands, a real print starts with a whole prime line and at most about 10 seconds between full heat and priming.",
+  "note": "Real print by the owner on 2026-12-30 (small_test.gcode, log link_20261230_131751_796944.log): the start line began 7 to 9 s after full heat. The line was not whole (nozzle probably dripped empty; it was broken on 17 December too, with the old start). The owner was offered a fuller start line and decided: \"Leave it\". Nothing more to build."
+ },
+ {
   "id": "B47",
   "order": 102,
   "phase": "A5",
@@ -991,6 +1009,23 @@ window.BACKLOG_ARCHIVE = [
   "description": "If PLA is clicked in the same moment as Connect, PLA stays chosen after connecting and \"Load filament\" can be pressed, but the app never asks \"Could there be ABS in the nozzle?\", though it does not know. PLA's limits hold; the nozzle could block.",
   "done_when": "PLA chosen before connecting counts after it only if PLA is known to have been last in that printer, however busy the Mac is; otherwise nothing is chosen, and the next click on PLA asks. ABS that the person chose stays chosen, as before. test_filament.py::test_space_after_choosing_the_plastic_presses_nothing no longer fails when 24 run at once, without being made weaker. No safety file and nothing that is sent changes.",
   "note": "In the owner's app since 2026-12-30 (f53a378): passed by Moe, full run on exactly that commit (2784 passed, 3 skipped by name, 0 failed, 0 shaky), Larry said yes. What is sent is the same as before. Not tried on the real printer."
+ },
+ {
+  "id": "B75",
+  "status": "Done",
+  "depends": [],
+  "order": 102,
+  "phase": "A8",
+  "size": "S",
+  "read": [
+   "Open Vector 3.command",
+   "vector3/app.py",
+   "vector3/notify.py"
+  ],
+  "title": "Mac app, wrapper half: an icon and no Terminal window",
+  "description": "The part of B51 that does not touch the pages: a wrapper that opens the app with its own icon and no Terminal window, and shows notifications as \"Vector 3\". The crash guard, the log folder and the one-app-at-a-time lock keep working. If Python is missing, it says so plainly.",
+  "done_when": "Built and opened from a test folder with the pretend printer and a temporary settings folder: no Terminal window, notifications show the app's name, and the crash guard still turns the heat off if the app is killed. The owner's working app, and how it opens, are unchanged.",
+  "note": "In the owner's ~/Applications since 2026-12-30 and opened by them with a double-click. The notification is checked in B51."
  },
  {
   "id": "B56",

@@ -92,6 +92,7 @@ window.BACKLOG = {
   "B41",
   "B42",
   "B44",
+  "B46",
   "B47",
   "B48",
   "B49",
@@ -114,6 +115,7 @@ window.BACKLOG = {
   "B72",
   "B73",
   "B74",
+  "B75",
   "B76",
   "B77",
   "B78",
@@ -156,46 +158,121 @@ window.BACKLOG = {
    "note": "Owner in chat, 2026-12-30: \"Take it out\". Told that a stuck sensor could then fool the app. Curly builds, Moe tests in proportion: the related tests and one full run, no search for new faults."
   },
   {
-   "id": "B46",
-   "order": 101,
+   "id": "B121",
+   "order": 100.95,
    "phase": "A5",
-   "size": "S",
-   "status": "Blocked",
-   "depends": [],
-   "read": [
-    "printer/vector3_template_do_not_import.ini",
-    "vector3/printjob.py",
-    "vector3/filecheck.py",
-    "vector3/panels/printing.py"
-   ],
-   "title": "Raise the bed while the nozzle heats",
-   "description": "The nozzle reaches full heat with the bed at the bottom, then waits about 54 seconds while the bed climbs, and can ooze. Home first, raise the bed at F150 to about 15 mm from the nozzle while both heat, then make only the short final approach at F150 once hot. The printer lets its motors go after about 6 minutes without a move: if heating takes that long, home again before going on. While the bed climbs, say \"Raising the bed\" and about how long it takes, not \"Getting ready\".",
-   "done_when": "On the pretend printer, the long climb happens while heating, a slow heat-up homes again, and the file check passes the new start. After the owner has seen the commands, a real print starts with a whole prime line and at most about 10 seconds between full heat and priming.",
-   "note": "WAITS FOR ONE REAL PRINT by the owner. In their app since c59f1e9 (2026-12-29), after their yes (\"Yes, put it in\"). Shemp: only the nozzle's first M104 moves; 8 to 10 s from full heat to the start line on the pretend printer. To look at, in small PLA, beside the printer: is the first line whole from its beginning, and does it start within about 10 s of full heat? Before any ABS."
-  },
-  {
-   "id": "B75",
+   "size": "M",
    "status": "In progress",
    "depends": [],
-   "order": 102,
+   "read": [
+    "vector3/window.py",
+    "vector3/places.py",
+    "vector3/panels/connection.py",
+    "vector3/chosen.py",
+    "vector3/app.py"
+   ],
+   "title": "Settings, with \"Automatically connect to the printer on startup if detected\"",
+   "description": "The owner asked on 2026-12-30: \"Can you add a settings menu, please. Settings that don't often change can go in here. I want an option in here for 'automatically connect to the printer on startup if detected'\".",
+   "done_when": "Settings opens from the Mac menu (Vector 3, Settings..., Command-comma) and from a place that is easy to find in the window. It has the option \"Automatically connect to the printer on startup if detected\", off until the person turns it on, and remembered. When on, and the printer they chose before is plugged in as the app opens, the app connects just as if they had pressed \"Connect to the real printer\": the same checks and commands, no heat, no move, no print. Another or an unknown printer, or none: the app opens as today, without an error. Things that seldom change and are elsewhere now move here if Larry says so; nothing needed for daily work or safety is hidden here. No heat limit can be changed here.",
+   "note": "Larry: look, words, and which existing settings move here. Groucho builds, Shemp tests in proportion."
+  },
+  {
+   "id": "B122",
+   "order": 100.96000000000001,
+   "phase": "A8",
+   "size": "M",
+   "status": "In progress",
+   "depends": [
+    "B121"
+   ],
+   "read": [
+    "tools/make_mac_app.py",
+    "vector3/safety.py",
+    "vector3/guard.py"
+   ],
+   "title": "A Mac download that simply works",
+   "description": "A disk image, Vector 3.dmg: open it, drag Vector 3 to Applications, done. Python and all it needs are inside; no Terminal, no project folder.",
+   "done_when": "Works on a Mac account without Python, Homebrew or the project, with the pretend printer. Logs go to the person's own folder. The crash guard starts from inside it and turns the heat off when the app is killed. Settings, Stop test and bed height of an earlier user are still there; the name local.vector3 stays. Licences included. One command makes it. The README shows the first opening (Open Anyway) with pictures.",
+   "note": "THE OWNER SAID YES to the downloads on 2026-12-30 (\"Yes to both\"): Python 3.12.16 from github.com/astral-sh/python-build-standalone (Apple and Intel, about 23 MB each); PySide6 Essentials 116 MB, Printrun, pyobjc-core and pyserial from pypi.org, for both kinds of Mac. Nothing else without asking. Zeppo: first the proof that the crash guard starts and turns the heat off from inside; if safety.py must change, back to Harpo with the exact lines. Plan: B122-plan-zeppo.md. Later for the owner: a second user account, macOS 26 or later only? Not given to anybody before B43. Done when: install-and-platforms-larry.md."
+  },
+  {
+   "id": "B123",
+   "order": 100.97,
    "phase": "A8",
    "size": "S",
-   "read": [
-    "Open Vector 3.command",
-    "vector3/app.py",
-    "vector3/notify.py"
+   "status": "Backlog",
+   "depends": [
+    "B121"
    ],
-   "title": "Mac app, wrapper half: an icon and no Terminal window",
-   "description": "The part of B51 that does not touch the pages: a wrapper that opens the app with its own icon and no Terminal window, and shows notifications as \"Vector 3\". The crash guard, the log folder and the one-app-at-a-time lock keep working. If Python is missing, it says so plainly.",
-   "done_when": "Built and opened from a test folder with the pretend printer and a temporary settings folder: no Terminal window, notifications show the app's name, and the crash guard still turns the heat off if the app is killed. The owner's working app, and how it opens, are unchanged.",
-   "note": "Built by Zeppo (ca3a15b on team/zeppo); Shemp passed it on 2026-12-29 (1197 tests, all passed), all but what needs the owner: a real notification with the app's name, and opening it by double-click. Those are checked in B51. Never installed over or beside the owner's working app. Larry judges B51 and B75 together."
+   "read": [
+    "tools/make_mac_app.py"
+   ],
+   "title": "A button in Settings that puts the app in Applications",
+   "description": "For who has the project folder: a card in Settings, only if the app was not opened by its icon, that makes Vector 3.app in ~/Applications.",
+   "done_when": "It uses make_mac_app.make(). Another Vector 3.app is left alone and the page says so. Not during a print or with heat on. The packed app of B122 never shows it.",
+   "note": "After B121. No safety file. Asked by the owner in Larry's chat on 2026-12-30: \"Can you ensure there's ways for users to do this Application install for users that download the release from Github. Also - can we make it cross-platform?\" Full text and done when: install-and-platforms-larry.md in the shared notes folder."
+  },
+  {
+   "id": "B124",
+   "order": 100.98,
+   "phase": "A8",
+   "size": "M",
+   "status": "In progress",
+   "depends": [
+    "B121"
+   ],
+   "read": [
+    "vector3/ports.py",
+    "vector3/safety.py",
+    "vector3/guard.py"
+   ],
+   "title": "Ready for other computers",
+   "description": "ports.is_real() only knows Mac port names, so on Linux a real printer would count as a pretend one, without the Stop test. Harmless on the owner's Mac. All that differs between computers goes into one place.",
+   "done_when": "Every port is real unless it is the pretend printer that this app itself started, with tests for /dev/ttyUSB0, /dev/ttyACM0 and COM3. On anything but a Mac the app offers practice only. On the Mac nothing changes and what is sent stays the same.",
+   "note": "THE OWNER SAID YES on 2026-12-30 (\"Yes to both\") to changing ports.py, safety.py and guard.py for this: every port is real, unless it is the pretend printer that this app itself started. On the Mac what is sent stays the same. Groucho builds, Shemp tests. Full text: install-and-platforms-larry.md."
+  },
+  {
+   "id": "B125",
+   "order": 100.99000000000001,
+   "phase": "A8",
+   "size": "L",
+   "status": "Blocked",
+   "depends": [
+    "B124"
+   ],
+   "read": [
+    "vector3/safety.py",
+    "vector3/guard.py"
+   ],
+   "title": "Windows",
+   "description": "Needs its own way for the crash guard, the locks and the pretend printer, and an installer.",
+   "done_when": "All tests pass on Windows. In a VM: installing, opening, the pages, practice and the crash guard with the pretend printer; with the USB cable passed on and no heat, whether the printer is found and restarts when the port is closed and opened. The real printer stays locked on Windows until somebody has passed the whole Stop test on a real computer with it, not in a VM: a VM that stops takes the app and its crash guard down together. Until then practice only, and the README says so. The plan says which kinds of processor the installer is for (ARM, or the usual kind), and how the other is tested.",
+   "note": "The owner can try it in a VM (\"I can in VMs\", Larry's chat, 2026-12-30), without heat. Starts after B124. Asked by the owner in Larry's chat on 2026-12-30: \"Can you ensure there's ways for users to do this Application install for users that download the release from Github. Also - can we make it cross-platform?\" Full text and done when: install-and-platforms-larry.md in the shared notes folder."
+  },
+  {
+   "id": "B126",
+   "order": 101,
+   "phase": "A8",
+   "size": "M",
+   "status": "Blocked",
+   "depends": [
+    "B124"
+   ],
+   "read": [
+    "vector3/ports.py",
+    "vector3/safety.py"
+   ],
+   "title": "Linux",
+   "description": "Most of the Mac code works. To do: port names, who may use the port, notifications, keeping awake, a package.",
+   "done_when": "All tests pass on Linux. In a VM: installing, opening, the pages, practice and the crash guard with the pretend printer; with the USB cable passed on and no heat, whether the printer is found and restarts when the port is closed and opened. The real printer stays locked on Linux until somebody has passed the whole Stop test on a real computer with it, not in a VM: a VM that stops takes the app and its crash guard down together. Until then practice only, and the README says so.",
+   "note": "The owner can try it in a VM (\"I can in VMs\", Larry's chat, 2026-12-30), without heat. Starts after B125. Asked by the owner in Larry's chat on 2026-12-30: \"Can you ensure there's ways for users to do this Application install for users that download the release from Github. Also - can we make it cross-platform?\" Full text and done when: install-and-platforms-larry.md in the shared notes folder."
   },
   {
    "id": "B51",
    "order": 103,
    "phase": "A8",
    "size": "M",
-   "status": "In progress",
+   "status": "Blocked",
    "depends": [
     "B63",
     "B64",
@@ -216,7 +293,7 @@ window.BACKLOG = {
    "title": "Make it a proper Mac app",
    "description": "Open Vector 3 from the Dock or Applications with its own icon and no Terminal window, and show notifications as \"Vector 3\". Keep the crash guard, the log folder and the one-app-at-a-time lock working. Python may still need installing in the first version; say so plainly if it is missing.",
    "done_when": "The app opens by double-clicking its icon with no Terminal window, a real notification shows the app's name, and the crash guard still turns the heat off if the app is killed (pretend printer). If the app cannot start for any reason, for example because its logs folder cannot be made, the person sees a message saying so.",
-   "note": "In the owner's copy since 2026-12-30 (0bfb54e), with B75. Open until the owner has double-clicked the icon and seen one notification: ask them first if we may put the icon in Applications. The real alert (when the app cannot start) has never been on a screen."
+   "note": "In ~/Applications since 2026-12-30; the owner opened it by double-click, with its own icon and no Terminal (\"Yes, it opened\"). Only missing: one notification seen, at the end of their next print or loading."
   },
   {
    "id": "B100",
