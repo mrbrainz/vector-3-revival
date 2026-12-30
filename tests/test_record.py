@@ -1,4 +1,5 @@
 """Each print is kept by itself, and keeping it never holds up the print or Stop."""
+import json
 import subprocess
 import sys
 import threading
@@ -308,7 +309,10 @@ made.run(Run())
 """
     done = subprocess.run([sys.executable, "-c", program, str(tmp_path / "part.gcode")],
                           cwd=Path(__file__).parents[1], timeout=60)
-    assert done.returncode == -9 and filament_left.read("PLA").too_high == ""
+    def in_the_file():
+        kept = json.loads(filament_left.FILE.read_text())
+        return bool(kept["going"]), kept["spools"]["PLA"]["too_high"]
+    assert done.returncode == -9 and in_the_file() == (True, "")
     QApplication.instance() or QApplication([])
     opened, heard = record.Recorder(), []
     opened.left.connect(heard.append)
@@ -317,3 +321,4 @@ made.run(Run())
     run_until(lambda: heard)
     opened.finish(5)
     assert heard[0]["PLA"].too_high == filament_left.DIED and heard[0]["PLA"].grams == 100
+    assert in_the_file() == (False, filament_left.DIED)     # and it stays

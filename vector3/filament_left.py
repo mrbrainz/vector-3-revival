@@ -29,7 +29,9 @@
   Its `spools` has what read() last gave, for the window.
 
 It is in filament.json in the settings folder. A damaged one is renamed to end in .damaged,
-and left there.
+and left there. If something was used and a full disk refuses to keep that, the file is renamed to
+say so, as in filament.json.PLA.uncounted: a new name needs no room. It is read as before, with
+`too_high` for that plastic, and gets its old name back at the next change that is kept.
 """
 import json
 import math
@@ -46,10 +48,12 @@ LEAST, MOST = 1, 5000           # grams that a person can enter
 MARGIN = 5                      # grams. A guess: for a feeder that slips and what went in by hand
 DIED, NOT_COUNTED = "died", "not counted"
 ENOUGH, CLOSE, NOT_ENOUGH, CANNOT_TELL = "enough", "close", "not enough", "cannot tell"
+UNCOUNTED = ".uncounted"
 REMEMBERED = 20                 # names of what was counted last
 
 _one_at_a_time = threading.RLock()
 _now = set()                    # the name of the print that is going on
+_unmarked = None                # (name, plastic) of the print going on, if the disk refused its mark
 _missed = {}                    # by plastic: why it may be too high, while the disk will not keep it
 
 
@@ -72,7 +76,8 @@ def read(plastic):
     """What should be left, or a Left where nothing is known."""
     try:
         with _one_at_a_time:
-            left = _load().spools.get(plastic)
+            kept = _load()
+            left = (kept if _now else _uncounted(kept)).spools.get(plastic)     # look_back() may be refused
             if left and plastic in _missed:
                 left = left._replace(too_high=left.too_high or _missed[plastic])
     except Exception:           # whatever it is, it must not disturb what the app is doing
@@ -114,7 +119,7 @@ def _say(plastic, amount, size):
     def change(kept):
         if not _is_amount(amount) or not LEAST <= amount <= MOST or _now:
             return None
-        kept = kept._replace(going=None)    # it is over, and what it used no longer matters
+        kept = _uncounted(kept)             # it is over, and may be about the other plastic
         return _with(kept, _left(amount, size(kept.spools.get(plastic)), plastic))
     return _keep(change, plastic)
 
@@ -124,7 +129,8 @@ def forget(plastic):
     def change(kept):
         if _now:
             return None
-        return kept._replace(going=None, spools={each: left for each, left in kept.spools.items() if each != plastic})
+        kept = _uncounted(kept)
+        return kept._replace(spools={each: left for each, left in kept.spools.items() if each != plastic})
     return _keep(change, plastic)
 
 
@@ -133,9 +139,16 @@ def begin(name, plastic):
     """Leaves a mark, so that the next start of the app knows if this print was never counted."""
     def change(kept):
         return _uncounted(kept)._replace(going=(name, plastic))
+    global _unmarked
     _now.clear()
     _now.add(name)
-    return _keep(change)
+    with _one_at_a_time:
+        _unmarked = None
+        if _keep(change):
+            return True
+        if _set_aside(plastic):             # not if it was so before: that is not about this print
+            _unmarked = name, plastic
+        return False
 
 
 def count(name, plastic, mm):
@@ -153,8 +166,12 @@ def count(name, plastic, mm):
         if old is None:
             return kept
         return _with(kept, _left(max(0, old.grams - grams(mm, plastic)), old.size, plastic, old.too_high))
+    global _unmarked
     _now.discard(name)
-    return _keep(change) or _miss(plastic)
+    with _one_at_a_time:
+        kept = _keep(change)
+        _unmarked = None
+        return kept or _miss(plastic)
 
 
 def look_back():
@@ -174,7 +191,46 @@ def _uncounted(kept):
 
 def _miss(plastic):
     _missed.setdefault(plastic, NOT_COUNTED)
+    _set_aside(plastic)
     return False
+
+
+def _set_aside(plastic):
+    """For the next start of the app, if the disk is too full to write anything. True if this is news."""
+    try:
+        source = _where()
+        already = _named(source)
+        if plastic in already or not source.exists():
+            return False
+        source.read_bytes()                 # one that may not be read is left as it is
+        others = [each for each in _asides() if each != source]
+        os.rename(source, FILE.with_name(f"{FILE.name}.{'+'.join(sorted((*already, plastic)))}{UNCOUNTED}"))
+        _remove(others)
+        return True
+    except OSError:
+        return False
+
+
+def _asides():
+    return sorted(FILE.parent.glob(f"{FILE.name}.*{UNCOUNTED}"))
+
+
+def _where():
+    """The file as it is called now."""
+    return FILE if FILE.exists() else next(iter(_asides()), FILE)
+
+
+def _named(path):
+    """The plastics that its name says something is missing for."""
+    return () if path == FILE else tuple(path.name[len(FILE.name) + 1:-len(UNCOUNTED)].split("+"))
+
+
+def _remove(paths):
+    for path in paths:
+        try:
+            path.unlink()
+        except OSError:
+            pass                            # FILE goes before it
 
 
 # ---- the file ------------------------------------------------------------------
@@ -200,6 +256,7 @@ def _keep(change, said=None):
                     "spools": {plastic: {"grams": left.grams, "size": left.size, "too_high": left.too_high}
                                for plastic, left in new.spools.items()},
                     "going": new.going, "counted": new.counted}, indent=1) + "\n")
+                _remove(_asides())
                 _missed.clear()
             _missed.pop(said, None)
         return True
@@ -209,8 +266,9 @@ def _keep(change, said=None):
 
 def _load():
     """Raises OSError if it cannot be read just now, or is damaged and cannot be put aside."""
+    source = _where()
     try:
-        data = FILE.read_bytes()
+        data = source.read_bytes()
     except FileNotFoundError:
         return _Kept({})
     try:
@@ -221,15 +279,22 @@ def _load():
             going = name, plastic
         if not all(isinstance(each, str) for each in (*counted, *(going or ()))):
             raise ValueError("not names")
-        return _Kept({plastic: _left(each["grams"], each["size"], plastic, each["too_high"])
+        kept = _Kept({plastic: _left(each["grams"], each["size"], plastic, each["too_high"])
                       for plastic, each in kept["spools"].items()}, going, tuple(counted))
     except (ValueError, TypeError, KeyError, AttributeError, ArithmeticError, RecursionError):
         aside, number = FILE.with_name(f"{FILE.name}.damaged"), 1
         while aside.exists():
             number += 1
             aside = FILE.with_name(f"{FILE.name}.{number}.damaged")
-        os.rename(FILE, aside)
+        os.rename(source, aside)
         return _Kept({})
+    for plastic in _named(source):
+        kept = _uncounted(kept)
+        if _unmarked and _unmarked[1] == plastic:
+            kept = kept._replace(going=_unmarked)
+        elif plastic in kept.spools and not kept.spools[plastic].too_high:
+            kept = _with(kept, kept.spools[plastic]._replace(too_high=NOT_COUNTED))
+    return kept
 
 
 def _left(amount, size, plastic, too_high=""):

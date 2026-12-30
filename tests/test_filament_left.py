@@ -3,6 +3,7 @@ import errno
 import itertools
 import json
 import os
+import random
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -31,10 +32,16 @@ def correct(grams):
     return F.correct("PLA", grams)
 
 
-@pytest.fixture(autouse=True)
-def app_just_opened():
+def forget_all():
+    """What the app knows only while it is open."""
     F._missed.clear()
     F._now.clear()
+    F._unmarked = None
+
+
+@pytest.fixture(autouse=True)
+def app_just_opened():
+    forget_all()
 
 
 def names():
@@ -194,7 +201,8 @@ def test_a_full_disk_keeps_the_last_amount(monkeypatch, failing):
         raise OSError(errno.ENOSPC, "No space left on device")
     monkeypatch.setattr(os, failing, full)
     assert not used(1000) and not F.correct("PLA", 5)
-    assert F.read("PLA").grams == 100 and names() == ["filament.json"]
+    assert F.read("PLA").grams == 100 and F.read("PLA").too_high == F.NOT_COUNTED
+    assert len(names()) == 1                            # nothing half written is left there
 
 
 def test_a_file_where_the_settings_folder_should_be():
@@ -318,3 +326,109 @@ def test_not_known_is_no_warning_and_too_high_is_never_enough():
     F.begin("cube", "PLA")
     F.look_back()
     assert F.enough(F.read("PLA"), 10) == F.CLOSE and F.enough(F.read("PLA"), 1e6) == F.NOT_ENOUGH
+
+
+# ---- a disk that is full for longer --------------------------------------------------------------
+@pytest.fixture
+def disk(monkeypatch):
+    """disk["full"] = True: nothing can be written, but a file can get another name."""
+    state, real = {"full": False}, os.fsync
+
+    def fsync(handle):
+        if state["full"]:
+            raise OSError(errno.ENOSPC, "No space left on device")
+        real(handle)
+    monkeypatch.setattr(os, "fsync", fsync)
+    return state
+
+
+def open_again():
+    forget_all()
+    F.look_back()
+
+
+@pytest.mark.parametrize("ending", ["count", "died"])
+@pytest.mark.parametrize("still_full", [False, True])
+def test_a_disk_full_during_the_whole_print_and_then_a_new_start(disk, ending, still_full):
+    """Shemp: the whole amount stood there again as if it were right."""
+    F.new_spool("PLA", 100)
+    F.new_spool("ABS", 100)
+    disk["full"] = True
+    F.begin("cube", "PLA")
+    if ending == "count":
+        assert not F.count("cube", "PLA", 20_000)
+    disk["full"] = still_full
+    for _ in range(2):
+        open_again()
+        assert F.read("PLA").grams == 100 and F.read("PLA").too_high == F.NOT_COUNTED
+        assert F.enough(F.read("PLA"), 30_000) == F.CLOSE
+        assert F.read("ABS").grams == 100 and not F.read("ABS").too_high
+    disk["full"] = False
+    assert F.correct("PLA", 40) and names() == ["filament.json"]
+    open_again()
+    assert F.read("PLA").grams == 40 and not F.read("PLA").too_high
+
+
+def test_a_loading_that_the_disk_refused_is_known_after_a_new_start(disk):
+    F.new_spool("PLA", 100)
+    disk["full"] = True
+    assert not used(1000)
+    open_again()
+    assert F.read("PLA").too_high == F.NOT_COUNTED
+
+
+def test_room_again_before_the_print_ends_counts_it_as_always(disk):
+    F.new_spool("PLA", 100)
+    disk["full"] = True
+    F.begin("cube", "PLA")
+    disk["full"] = False
+    assert F.count("cube", "PLA", 1000)
+    assert F.read("PLA").grams == pytest.approx(100 - METRE, abs=0.001) and not F.read("PLA").too_high
+    assert names() == ["filament.json"]
+
+
+def test_an_older_file_that_is_still_there_does_not_count():
+    F.new_spool("PLA", 100)
+    F.correct("PLA", 40)
+    F.FILE.with_name("filament.json.ABS+PLA.uncounted").write_text("{}")
+    assert F.read("PLA").grams == 40 and not F.read("PLA").too_high
+
+
+@pytest.mark.parametrize("seed", range(20))
+def test_what_it_calls_right_is_right_whatever_the_disk_does(disk, seed):
+    """Prints, loadings, corrections, deaths and new starts by chance, while the disk is full or not."""
+    chance, true, going = random.Random(seed), {}, None
+
+    def use(plastic, mm):
+        true[plastic] = max(0, true.get(plastic, 0) - F.grams(mm, plastic))
+    for step in range(400):
+        plastic, mm = chance.choice(["PLA", "ABS"]), chance.uniform(0, 3000)
+        do = chance.choice(["full", "room", "begin", "end", "end", "load", "say", "open", "forget"])
+        if do in ("full", "room"):
+            disk["full"] = do == "full"
+        elif do == "begin" and not going:
+            going = f"print {step}", plastic, mm
+            F.begin(*going[:2])
+        elif do == "end" and going:
+            F.count(*going)
+            use(*going[1:])
+            going = None
+        elif do == "load" and not going:
+            used(mm, plastic)
+            use(plastic, mm)
+        elif do == "say":
+            amount = chance.randint(50, 1000)
+            if chance.choice([F.new_spool, F.correct])(plastic, amount):
+                true[plastic] = amount
+        elif do == "forget" and chance.random() < 0.2:
+            F.forget(plastic)
+        elif do == "open":                              # also in the middle of a print, as if it died
+            if going:
+                use(*going[1:])
+            going = None
+            open_again()
+        for each in ("PLA", "ABS") if not going else ():
+            left = F.read(each)
+            if left.grams is not None:
+                assert left.too_high or left.grams == pytest.approx(true[each], abs=1e-6), (step, do, each)
+                assert left.grams >= true[each] - 1e-6, (step, do, each)
