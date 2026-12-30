@@ -24,6 +24,12 @@ To open the app, double-click `Open Vector 3.command`. It also does the setup ab
 .venv/bin/python -m vector3.app
 ```
 
+To have it as a Mac app, with its own icon and no Terminal window, make one in your own Applications folder, and keep this project folder where it is:
+
+```bash
+.venv/bin/python tools/make_mac_app.py ~/Applications
+```
+
 To try the pretend printer by hand, ten times faster than real life:
 
 ```bash

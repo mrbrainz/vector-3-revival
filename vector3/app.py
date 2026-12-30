@@ -1,5 +1,6 @@
 """Starts the app:  .venv/bin/python -m vector3.app"""
 import fcntl
+import os
 import signal
 import sys
 from pathlib import Path
@@ -38,6 +39,16 @@ def only_copy(path):
     return held
 
 
+def opened():
+    """Vector 3.app hears that a window is there, or was: see tools/make_mac_app.py."""
+    waiting = os.environ.pop("VECTOR3_OPENING", "")
+    if waiting:
+        try:
+            os.unlink(waiting)
+        except OSError:
+            pass
+
+
 def say_already_running():
     QMessageBox.warning(None, "Vector 3", "Vector 3 is already open. Use the window that is "
                         "already there: two copies must not control one printer.")
@@ -67,12 +78,14 @@ def main():
     _held = only_copy(lock_file())
     if _held is None:
         say_already_running()
+        opened()
         return 1
     try:
         bed_height.adopt_old()
         worker = PrinterWorker(log_dir=LOGS)
     except (HeightProblem, OSError) as problem:
         say_bad_height(problem)
+        opened()
         return 1
     window = MainWindow(worker)
     refresh_profile(window)
@@ -85,6 +98,7 @@ def main():
     wake.start()
     try:
         window.show()
+        QTimer.singleShot(0, opened)
         return app.exec()
     finally:
         worker.finish()                 # heaters off first, if closing did not do it

@@ -14,6 +14,7 @@ Vector 3.app takes a new copy by itself after Python has been updated.
 import argparse
 import os
 import plistlib
+import re
 import shlex
 import shutil
 import subprocess
@@ -31,11 +32,14 @@ START = r"""#!/bin/zsh
 # Made by tools/make_mac_app.py in the project folder. Opens the app from there.
 project=@PROJECT@
 python=@PYTHON@
+only=$1
 here=${0:A:h}
 bundle=${here:h:h}
 
 say() {
-  osascript -e 'on run argv' -e 'display alert "Vector 3 cannot open" message (item 1 of argv)' \
+  # While it is being made nobody opens it, so no alert.
+  [[ $only == --prepare ]] && { print -r -- "$1" >&2; exit 1 }
+  osascript -e 'on run argv' -e 'display alert "Vector 3 could not open" message (item 1 of argv)' \
     -e 'end run' -- "$1"
   exit 1
 }
@@ -62,10 +66,31 @@ if [[ -f $original ]] && ! cmp -s "$original" "$copied"; then
     mv -f "$here/new" "$here/Vector 3" && cp "$original" "$copied" &&
     codesign -f -s - "$bundle" || rm -f "$here/new" "$copied"
 fi 2>/dev/null
-[[ $1 == --prepare ]] && { [[ -f $copied ]]; exit }
+[[ $only == --prepare ]] && { [[ -f $copied ]]; exit }
 
-cd "$project" || exit 1
-mkdir -p logs
+cannot="It has no place to write down what it does, and it needs that to look after the printer:
+$project/logs
+
+The disk may be full, or that folder may be locked."
+cd "$project" 2>/dev/null || say "The Mac does not let it into its folder: $project"
+mkdir -p logs 2>/dev/null || say "$cannot"
+{ : >> logs/app.log } 2>/dev/null || say "$cannot"
+
+# vector3/app.py takes this file away once its window is there, or once it has said itself why it
+# cannot open. If it ends before that, for any reason, this says so.
+opening=$(mktemp -t vector3-opening) && export VECTOR3_OPENING=$opening
+watch() {
+  while [[ -e $opening ]] && kill -0 $1; do sleep 0.3; done
+  [[ -e $opening ]] || exit
+  rm -f "$opening"
+  pressed=$(osascript -e 'on run argv' -e 'set answers to {"Show the file in Finder", "OK"}' \
+    -e 'display alert "Vector 3 could not open" message (item 1 of argv) buttons answers default button "OK"' \
+    -e 'return button returned of result' -e 'end run' -- \
+    "Try once more. If it happens again, the reason is at the end of the file app.log.")
+  [[ $pressed == Show* ]] && open -R "$project/logs/app.log"
+}
+[[ -n $opening ]] && watch $$ > /dev/null 2>&1 < /dev/null &
+
 if [[ -f $copied ]]; then
   export __PYVENV_LAUNCHER__=$python VECTOR3_APP="$here/Vector 3"
   # The Mac asks once whether Vector 3 may send notifications. See vector3/mac_notify.py.
@@ -90,10 +115,9 @@ def make(folder, project=ROOT, python=sys.executable, pythons=PYTHONS):
         inside = new / "Contents"
         (inside / "MacOS").mkdir(parents=True)
         (inside / "Resources").mkdir()
-        start = START
-        for name, value in (("@PROJECT@", shlex.quote(str(project))),
-                            ("@PYTHONS@", shlex.join(pythons)), ("@PYTHON@", shlex.quote(python))):
-            start = start.replace(name, value)
+        values = {"PROJECT": shlex.quote(str(project)), "PYTHONS": shlex.join(pythons),
+                  "PYTHON": shlex.quote(python)}
+        start = re.sub("@([A-Z]+)@", lambda name: values[name[1]], START)   # in one go
         (inside / "MacOS" / "start").write_text(start, encoding="utf-8")
         (inside / "MacOS" / "start").chmod(0o755)
         (inside / "Info.plist").write_bytes(plistlib.dumps(_about(project)))
