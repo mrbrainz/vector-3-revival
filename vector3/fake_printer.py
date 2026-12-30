@@ -30,6 +30,8 @@ import time
 import tty
 from collections import deque
 
+from . import pretend
+
 TICK = 0.05                     # seconds of simulated time per step
 AMBIENT = 21.0
 SD_SECONDS = 2.1                # [seen] looking for an SD card, deaf meanwhile
@@ -561,6 +563,7 @@ class FakePort:
             forget_dead_ports()     # now, as one of them may have had this very number
             if os.path.islink(self.path):
                 os.unlink(self.path)
+            pretend.add(self.path, name)        # first, so that it is never taken for a real one
             os.symlink(name, self.path)
         except BaseException:
             os.close(master)

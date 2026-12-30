@@ -33,12 +33,15 @@ print(json.dumps([os.getpid(), NSBundle.mainBundle().bundleIdentifier(), sys.exe
 HEATS = """
 import os, time
 os.unlink(os.environ["VECTOR3_OPENING"])
+from vector3 import pretend
+port = os.environ["TEST_PORT"]
+pretend.add(port, os.readlink(port))        # as if this app had started it: see ports.is_real()
 from vector3.gate import Gate
 from vector3.link import PrinterLink
 from vector3.safety import Supervisor
 link = PrinterLink(log_dir="logs", start_timeout=5, quiet=0.1, gate=Gate())
 link.gate.choose_material("PLA")
-s = Supervisor(os.environ["TEST_PORT"], link, poll=0.1,
+s = Supervisor(port, link, poll=0.1,
                guard_args=("--quiet", "--patience", "1.5"))
 s.connect()
 link.ask("M104 S190"); link.ask("M140 S50")

@@ -324,9 +324,9 @@ def test_a_real_print_is_kept_with_its_printer(recorder, real, boss, tmp_path): 
     assert U.read(practice=False).ended == P.FINISHED and U.read(practice=True) is None
 
 
-def test_which_printer(monkeypatch):
+def test_which_printer(monkeypatch, pretended):
     chosen.write_choice(PRINTER)
-    assert record.printer_key("/dev/ttys001") == ""
+    assert record.printer_key(pretended) == ""
     monkeypatch.setattr(record.ports, "is_real", lambda _: True)
     assert record.printer_key("/dev/cu.x") == PRINTER.key
     chosen.PRINTER_FILE.unlink()

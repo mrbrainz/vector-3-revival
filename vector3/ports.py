@@ -13,7 +13,7 @@ import os
 import subprocess
 from dataclasses import dataclass, replace
 
-from . import bed_height, chosen
+from . import bed_height, chosen, pretend
 from .chosen import Device, remembered
 from .link import CannotConnect
 
@@ -34,7 +34,9 @@ class Found:
 
 
 def is_real(port):
-    return os.path.realpath(port).startswith(("/dev/cu.", "/dev/tty."))
+    """Every port is, unless it is the pretend printer that this app itself has started. No
+    port at all ("", before anything was connected) is not."""
+    return port != "" and not pretend.is_ours(port)
 
 
 def _tidy(text):

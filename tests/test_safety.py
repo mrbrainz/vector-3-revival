@@ -456,6 +456,9 @@ def test_the_real_logged_heat_up_passes():
 # ---- the app dying ---------------------------------------------------------
 APP = """
 import sys, time
+import os
+from vector3 import pretend
+pretend.add(sys.argv[1], os.readlink(sys.argv[1]))          # as if this app had started it: see ports.is_real()
 from vector3.gate import Gate
 from vector3.link import PrinterLink
 from vector3.safety import Supervisor

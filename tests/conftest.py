@@ -49,6 +49,14 @@ def told(monkeypatch):
 
 
 @pytest.fixture
+def pretended(monkeypatch):
+    """The name of a pretend printer. Only a name: there is nothing to open."""
+    from vector3 import pretend
+    monkeypatch.setitem(pretend._made, "/dev/ttys999", {"/dev/ttys999"})
+    return "/dev/ttys999"
+
+
+@pytest.fixture
 def window(tmp_path):
     from PySide6.QtWidgets import QApplication
 

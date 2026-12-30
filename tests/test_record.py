@@ -127,8 +127,8 @@ def test_a_print_that_did_not_finish(recorder, boss, port, tmp_path, how, kind):
     ([(record.CLOSING, True), ("Something else.", True)], "closed"), ([], P.FAILED),
     ([("Stopped by you.", False), ("The nozzle is too hot.", False)], P.FAILED),
     ([("The nozzle is too hot.", False), ("Stopped by you.", False)], P.FAILED)])
-def test_the_first_stop_says_why_the_print_ended(recorder, tmp_path, stops, kept):
-    made, went = record.Record(recorder, job_from(tmp_path), "/dev/ttys999"), []
+def test_the_first_stop_says_why_the_print_ended(recorder, tmp_path, pretended, stops, kept):
+    made, went = record.Record(recorder, job_from(tmp_path), pretended), []
     made._on_kept = went.append
 
     class Run:
@@ -196,7 +196,8 @@ import os, sys, time
 from types import SimpleNamespace as S
 from PySide6.QtCore import QCoreApplication
 app = QCoreApplication([])
-from vector3 import printjob, record
+from vector3 import pretend, printjob, record
+pretend.add("/tmp/pretend", "")
 recorder = record.Recorder(); recorder.start()
 made = record.Record(recorder, printjob.load(sys.argv[1], "PLA"), "/tmp/pretend")
 class Run:
@@ -241,8 +242,8 @@ def test_a_damaged_print_is_counted_once(monkeypatch, found_by_reading, left, sa
     assert record._read().damaged == said
 
 
-def test_the_name_of_the_printer(monkeypatch):
-    assert record.printer_name("/tmp/pretend") == "Pretend printer"
+def test_the_name_of_the_printer(monkeypatch, pretended):
+    assert record.printer_name(pretended) == "Pretend printer"
     monkeypatch.setattr(record.ports, "is_real", lambda port: True)
     assert record.printer_name("any") == "Not known"
     chosen.write_choice(chosen.Device("/dev/cu.test", "TEST", 1, 2, "Test chip"))

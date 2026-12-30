@@ -581,7 +581,9 @@ def test_closing_the_app(tmp_path, port, boss, place):
 
 
 APP = """
-import sys, time
+import os, sys, time
+from vector3 import pretend
+pretend.add(sys.argv[1], os.readlink(sys.argv[1]))          # as if this app had started it: see ports.is_real()
 from vector3 import printjob
 from vector3.gate import Gate
 from vector3.link import PrinterLink

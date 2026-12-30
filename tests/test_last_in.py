@@ -22,6 +22,7 @@ from vector3.last_in import LastIn
 from vector3.panels import filament
 
 REAL, PRETEND = PRINTER.port, "/dev/ttys999"        # only names here: nothing opens them
+pytestmark = pytest.mark.usefixtures("pretended")
 
 
 # ---- what is kept ------------------------------------------------------------------------------
