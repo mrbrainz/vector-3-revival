@@ -109,9 +109,9 @@ def test_while_it_is_hot_and_when_the_time_is_up_but_it_reads_hot(connected):
     heat(connected, "M104 S0")
     wait_reading(connected, lambda reading: reading.nozzle_target == 0)
     with connected.connection.port.lock:
-        printer(connected).nozzle.stuck_at = 60
-    wait_reading(connected, lambda reading: reading.nozzle == 60)
-    worker._nozzle.off_since -= 3600                # but 60 so soon after 24 is no real reading
+        printer(connected).nozzle.stuck_at = 200
+    wait_reading(connected, lambda reading: reading.nozzle == 200)
+    worker._nozzle.off_since -= 3600                # but 200 so soon after 24 is no real reading
     assert "does not look right" in worker.too_soon_for_hands()
     worker._nozzle.at -= 3600
     run_until(lambda: worker.too_soon_for_hands() == "Wait until the nozzle is under 50 °C.")
