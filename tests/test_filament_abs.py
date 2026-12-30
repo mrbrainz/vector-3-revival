@@ -273,12 +273,13 @@ def test_a_nozzle_that_stays_too_cool_for_abs(both, monkeypatch):
     monkeypatch.setitem(both.worker.limits.hot, "nozzle_rise", [3, 1])
     choose(both, "ABS")
     panel = both.filament
+    # It levels off at 214. Set before the heat: a busy Mac would be too late to do it on the way up.
+    nozzle = printer(both).nozzle
+    shown = nozzle._shown
+    monkeypatch.setattr(nozzle, "_shown", lambda: min(shown(), 214))
     panel.load.click()
     panel.checked.click()
     panel.heat.click()
-    run_until(lambda: panel._nozzle > 205, limit=40)
-    with both.connection.port.lock:
-        printer(both).nozzle.stuck_at = 214     # as if it levelled off
     run_until(lambda: panel.step == panel.ENDED and "off" in panel.words.text(), limit=60)
     run_until(lambda: "Try once more" in panel.words.text())
     said = panel.words.text()
