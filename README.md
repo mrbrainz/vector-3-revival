@@ -10,6 +10,25 @@ New to the printer? Read [the owner's guide](docs/guide.md): how it behaves, get
 - Models are still sliced in PrusaSlicer.
 - The printer's power switch is the real emergency stop. No button in the app replaces it.
 
+## Installing the download (Mac)
+
+For people who only want to use the app. It needs a Mac with macOS 26 or later, and nothing else.
+
+1. Get the disk image for your Mac: "Apple chip", or "Intel". Which one you have is in the Apple menu, under About This Mac.
+2. Open it, and drag Vector 3 to Applications.
+3. Open Vector 3 from your Applications folder. The Mac refuses the first time, as it does not know who made the app. Choose Done, not Move to Trash.
+4. Open System Settings, then Privacy & Security, and scroll down to Security. Press Open Anyway beside the name Vector 3. Do that within an hour, and give your password. You do this only once for each version.
+
+Did you use an older Vector 3 app, made from this project folder? Put that one in the Trash, and keep only the new one. Your settings, bed height and Stop test stay.
+
+If the app does not open, the reason is at the end of `app.log`, in the folder Library/Logs/Vector 3 of your home folder.
+
+To make the disk images (this fetches about 165 MB the first time):
+
+```bash
+.venv/bin/python tools/make_download.py FOLDER --release
+```
+
 ## Setting up Python
 
 ```bash

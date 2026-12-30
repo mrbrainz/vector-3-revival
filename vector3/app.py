@@ -15,7 +15,8 @@ from .worker import PrinterWorker
 
 IMPROVED = ("The app has better settings for PrusaSlicer. Your bed height in them is the same. To use them, "
             "open Set up PrusaSlicer, under Settings.")
-LOGS = Path(__file__).resolve().parents[1] / "logs"
+# The packed app has no folder of its own to write in: see tools/make_download.py.
+LOGS = Path(os.environ.get("VECTOR3_LOGS") or Path(__file__).resolve().parents[1] / "logs")
 
 
 def lock_file():
