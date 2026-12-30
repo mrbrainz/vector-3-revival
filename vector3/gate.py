@@ -44,6 +44,10 @@ WHY_NOT = {
 # what it is.
 AFTER_STOP = {"M104 S0", "M140 S0", "M84", "M105", "M107", "M110 N-1", "M115"}
 
+# All that may be sent while a jam is being cleared: see _only_for_a_jam(). No M109: the printer
+# listens to nothing while it waits for that.
+FOR_A_JAM = {"G1", "G4", "G92", "M84", "M104", "M105", "M107", "M110", "M114", "M115", "M119", "M140"}
+
 # What the Vector 3 answers to M115: every reply logged from one printer, and the
 # V1_00 and V1_00a entries in the published guide. The limits and the moves are only
 # known to be right for this. The newer V1_01 firmware was never tried.
@@ -92,6 +96,10 @@ class Limits:
         self.watchdog = data["watchdog"]
         self.after_off = data["after_off"]
         self.hot = data.get("hot")      # rules for a nozzle set hotter than PLA ever is, or None
+        self.jam = data.get("jam")      # rules for clearing a jam, or None: then it cannot be done
+        if self.jam and not 0 < self.jam["nozzle"] <= MOST_NOZZLE:
+            raise ValueError(f"The jam limit in {path or LIMITS_FILE} is beyond what the printer's "
+                             f"manual allows ({MOST_NOZZLE} C).")
         self.min_nozzle_target = data["feeding"]["min_nozzle_target"]
         self.max_feed = data["feeding"]["max_per_command"]
         self.x_max = data["space"]["x_max"]
@@ -138,6 +146,7 @@ class Gate:
         self.state = State()
         self.stopped = False        # set by Stop; survives a restart of the board
         self.trial = None           # lower limits during the Stop test, by "nozzle" and "bed"
+        self.jam = False            # a jam is being cleared: Supervisor.begin_jam()
         # Why the printer may not heat or move, "" once it is known to be a Vector 3.
         # link.py fills it in before it opens a port. A gate that only checks a print
         # file has no printer to know.
@@ -192,6 +201,7 @@ class Gate:
     def reset(self):
         """The board restarted: heaters off, position unknown."""
         self.state = State()
+        self.jam = False
 
     def forget_position(self):
         """Something went wrong mid-move. Homing is needed before moving again."""
@@ -203,7 +213,10 @@ class Gate:
 
     def sending(self, command):
         """Check the command and, as it is about to be sent, keep track of it."""
+        was_hot = self.state.nozzle_target > 0
         self.state = self._next(command)
+        if was_hot and self.state.nozzle_target <= 0:
+            self.jam = False            # good for one heating, however it ends
 
     def check_lines(self, lines, most=20):
         """Check a whole print file from a freshly started printer.
@@ -233,6 +246,8 @@ class Gate:
             raise Refused(self.unknown)
         name, values = self._parse(command)
         s = self.state
+        if self.jam:
+            self._only_for_a_jam(name, values)
         if name in ("G0", "G1"):
             return self._move(values)
         if name in ("M104", "M109", "M140", "M190"):
@@ -258,6 +273,14 @@ class Gate:
         if name == "M110" and values.get("N") != -1:
             raise Refused("Only Printrun's own line-number reset is allowed.")
         return s
+
+    @staticmethod
+    def _only_for_a_jam(name, values):
+        """While a jam is being cleared only the nozzle heats and only the filament moves."""
+        if (name not in FOR_A_JAM or name in ("G1", "G92") and not values.keys() <= {"E", "F"}
+                or name == "M140" and values.get("S") != 0):
+            raise Refused("While a jam is being cleared, the app only heats the nozzle and moves "
+                          "the filament.")
 
     @staticmethod
     def _parse(command):
@@ -290,6 +313,13 @@ class Gate:
             if self.material is None:
                 raise Refused("Choose a material before heating.")
             most = getattr(self.material, part)
+            if self.jam:                # only ever the nozzle: see _only_for_a_jam()
+                most = self.limits.jam["nozzle"]
+                if target > most:
+                    raise Refused(f"{target:g} C is too hot: to clear a jam, the nozzle limit is "
+                                  f"{most:g} C.")
+                if self.state.fan:
+                    raise Refused("Turn the part fan off before heating to clear a jam.")
             if target > most:
                 raise Refused(f"{target:g} C is too hot for {self.material.name}: "
                               f"the {part} limit is {most:g} C.")

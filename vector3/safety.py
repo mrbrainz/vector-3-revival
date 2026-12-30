@@ -98,8 +98,9 @@ class HeaterWatch:
         self.target = None
         self.missing = 0
 
-    def check(self, now, reading, target, fan=True):
-        """A description of the problem, or None. `fan`: the part fan is on, or may be."""
+    def check(self, now, reading, target, fan=True, jam=None):
+        """A description of the problem, or None. `fan`: the part fan is on, or may be.
+        `jam`: the stricter rules of [jam] in limits.toml, while one is being cleared."""
         # First, so that nothing is ever judged by a reading that is not real.
         # After a restart the first one is often 2 C, however hot it is.
         if reading < 5:
@@ -136,7 +137,8 @@ class HeaterWatch:
                 return (f"The {self.name} reading fell from {self.top} C to {reading} C while it was "
                         "heating. The sensor may be loose.")
         slow = hot and self.best >= self.hot["slow_from"]
-        step, window = self.hot["nozzle_rise"] if slow else (self.step, self.window)
+        step, window = (self.hot["nozzle_rise"] if slow else jam["nozzle_rise"] if jam else
+                        (self.step, self.window))
         if not self.reached:
             if reading >= target - 3:
                 self.reached = True
@@ -146,7 +148,7 @@ class HeaterWatch:
                 if hot:
                     return f"The {self.name} only got to {self.top} C, not to {target:g} C."
                 return f"The {self.name} is not heating up properly ({reading} C)."
-        elif reading >= target - self.fall:
+        elif reading >= target - (jam["nozzle_fall"] if jam else self.fall):
             self.low_since = None
         elif self.low_since is None:
             self.low_since = now
@@ -245,6 +247,7 @@ class Supervisor:
         self._thread = None
         self._heard_at = self._busy_until = 0.0
         self._trial_until = None    # the Stop test may heat until then
+        self._jam_until = 0.0       # and clearing a jam until then, while gate.jam is set
 
     # ---- starting and finishing ------------------------------------------
     def connect(self):
@@ -371,6 +374,7 @@ class Supervisor:
             how = "failed"
         result = Stopped(reason, how != "failed", how)
         self.danger = self._maybe_hot = not result.heaters_off
+        self.gate.jam = False
         if closed:
             self._finish()
         self.last_stop = result
@@ -409,14 +413,43 @@ class Supervisor:
         No hotter than this, and the watchdog stops everything after so many seconds.
         Always followed by end_trial(), once the heat is off.
         """
-        if self.gate.stopped or self._maybe_hot or self.gate.state.heating:
-            raise Refused("A heater is on, or the printer is stopped.")
+        self._must_be_off()
         self._busy_until = 0.0              # an earlier long move excuses no silence now
         self.gate.trial = {"nozzle": nozzle, "bed": bed}
         self._trial_until = self.clock() + seconds
 
     def end_trial(self):
         self._trial_until = self.gate.trial = None
+
+    def _must_be_off(self):
+        if self.gate.stopped or self._maybe_hot or self.gate.state.heating:
+            raise Refused("A heater is on, or the printer is stopped.")
+        if self.gate.jam:
+            raise Refused("A jam is being cleared.")
+
+    # ---- clearing a jam --------------------------------------------------
+    def begin_jam(self):
+        """Allow one heating by the rules of [jam] in limits.toml: hotter than PLA may be printed.
+
+        The gate then lets nothing move but the filament, and the watchdog is stricter and
+        stops everything after so many minutes. It ends as soon as the nozzle is set to off,
+        with Stop, and when the printer restarts. Stop must have been proven, as for any heat.
+        """
+        rules = self.gate.limits.jam
+        if not rules:
+            raise Refused("The limits for clearing a jam are missing.")
+        self._must_be_off()
+        if self.gate.trial or self.link.printing:
+            raise Refused("The printer is busy with something else.")
+        self._busy_until = 0.0              # an earlier long move excuses no silence now
+        self._jam_until = self.clock() + rules["minutes"] * 60
+        self.gate.jam = True
+
+    def end_jam(self):
+        """For a try that ends before it was heated. After that, turning the heat off ends it."""
+        if self.gate.state.nozzle_target > 0:
+            raise Refused("Turn the heat off first.")
+        self.gate.jam = False
 
     def prove_guard(self, quiet):
         """Go silent with the heat on, as if this app had died, and let the guard do its job.
@@ -604,18 +637,21 @@ class Supervisor:
         now = self._heard_at = self.clock()
         self.on_event("temperatures", temps)
         state = self.gate.state
+        jam = self.gate.limits.jam if self.gate.jam else None
         # A sensor fault only matters, and only stops things, with heat on.
         for watch, reading, target in ((self._watches[0], temps.nozzle, state.nozzle_target),
                                        (self._watches[1], temps.bed, state.bed_target)):
             if reading is None:
                 continue
-            problem = watch.check(now, reading, target, state.fan)
+            problem = watch.check(now, reading, target, state.fan, jam)
             if problem and (heating or reading >= 5):
                 return problem
         if heating:
             until = self._trial_until
             if until is not None and now > until:
                 return "The heat was on for too long during the Stop test."
+            if jam and now > self._jam_until:
+                return f"The {jam['minutes']} minutes for one try at clearing the jam are over."
             guard = self._guard
             if guard is None or guard.poll() is not None:
                 return "The crash guard stopped running."
@@ -733,6 +769,8 @@ class Supervisor:
                 raise Refused(why_not)
         elif self.clock() > until:
             raise Refused("The time for heating in the Stop test is over.")
+        if self.gate.jam and self.clock() > self._jam_until:
+            raise Refused("The time for this try at clearing the jam is over.")
         with self._guard_lock:
             if not self._tell_guard("hot"):
                 raise Refused("The crash guard is not running, so heating is not allowed.")

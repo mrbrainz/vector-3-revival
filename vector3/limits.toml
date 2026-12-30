@@ -51,6 +51,15 @@ slow_from = 200     # from this reading on, one printer heats too slowly for [wa
 nozzle_rise = [3, 60]       # 225, it took about 30 s or more for each 5 C. So 3 C every 60 s...
 drop = 15           # ...but a reading that falls this far while heating is a fault at once
 
+[jam]               # only while a jam is being cleared, for any plastic. Never for printing. Bed
+                    # heat, the part fan and all movement but the filament's are refused meanwhile
+nozzle = 225        # highest setting. PLA too: the owner allowed it for this on 2026-12-29
+minutes = 12        # from the start of a try, then the heat goes off
+nozzle_rise = [5, 30]       # instead of [watchdog], until [hot] slow_from
+nozzle_fall = 10            # instead of [watchdog]: more than this far below for fall_seconds
+unused_seconds = 120        # hot, and nobody presses anything: the heat goes off
+tries = 2                   # then the job stops for good
+
 [feeding]
 min_nozzle_target = 170     # no pushing filament through a cold nozzle
 max_per_command = 60
