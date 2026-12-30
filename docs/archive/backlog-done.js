@@ -895,6 +895,42 @@ window.BACKLOG_ARCHIVE = [
   "note": "In the owner's app since 2026-12-30 (d3540f2): passed by Shemp, full run by Moe on exactly that commit, Larry said yes. The owner still tries Command-comma and connecting on startup with the real printer."
  },
  {
+  "id": "B123",
+  "order": 100.97,
+  "phase": "A8",
+  "size": "S",
+  "status": "Done",
+  "depends": [
+   "B121"
+  ],
+  "read": [
+   "tools/make_mac_app.py"
+  ],
+  "title": "A button in Settings that puts the app in Applications",
+  "description": "For who has the project folder: a card in Settings, only if the app was not opened by its icon, that makes Vector 3.app in ~/Applications.",
+  "done_when": "It uses make_mac_app.make(). Another Vector 3.app is left alone and the page says so. Not during a print or with heat on. The packed app of B122 never shows it.",
+  "note": "In the owner's app since 2026-12-30 (2836af7): passed by Moe, whole run by Moe on exactly that commit, Larry said yes."
+ },
+ {
+  "id": "B124",
+  "order": 100.98,
+  "phase": "A8",
+  "size": "M",
+  "status": "Done",
+  "depends": [
+   "B121"
+  ],
+  "read": [
+   "vector3/ports.py",
+   "vector3/safety.py",
+   "vector3/guard.py"
+  ],
+  "title": "Ready for other computers",
+  "description": "ports.is_real() only knows Mac port names, so on Linux a real printer would count as a pretend one, without the Stop test. Harmless on the owner's Mac. All that differs between computers goes into one place.",
+  "done_when": "Every port is real unless it is the pretend printer that this app itself started, with tests for /dev/ttyUSB0, /dev/ttyACM0 and COM3. On anything but a Mac the app offers practice only. On the Mac nothing changes and what is sent stays the same.",
+  "note": "In the owner's app since 2026-12-30 (2836af7): passed by Shemp, whole run by Moe on exactly that commit, Larry said yes. Not tried on a real Linux or Windows: that is B126 and B125."
+ },
+ {
   "id": "B55",
   "order": 101,
   "phase": "A9",

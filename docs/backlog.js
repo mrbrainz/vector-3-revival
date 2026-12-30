@@ -66,6 +66,8 @@ window.BACKLOG = {
   "B12",
   "B120",
   "B121",
+  "B123",
+  "B124",
   "B13",
   "B14",
   "B15",
@@ -160,42 +162,6 @@ window.BACKLOG = {
    "note": "Built by Zeppo for Apple and Intel (B122-zeppo-3.patch, 512a0246, about 45 MB each), with Moe since 2026-12-30. Only the logs line in app.py changed, no safety file. The owner said yes to the downloads (\"Yes to both\", \"Yes, that too\"). Missing: licence texts of pyserial and pyobjc-core (Zeppo asks the owner), README pictures of Open Anyway, a real double-click, a real Intel Mac, macOS 26. Before anybody gets it: B43, and the owner's Stop test with the packed app. Done when: install-and-platforms-larry.md. The owner tried the Apple download on 2026-12-30: \"Mac Download worked\" (marked as downloaded, let through by them). Yes to 12 text files from cpython v3.12.16 for the HACL* licence. Still: that text, pictures of Open Anyway, the notification, Stop test with the packed app before anybody gets it."
   },
   {
-   "id": "B123",
-   "order": 100.97,
-   "phase": "A8",
-   "size": "S",
-   "status": "In progress",
-   "depends": [
-    "B121"
-   ],
-   "read": [
-    "tools/make_mac_app.py"
-   ],
-   "title": "A button in Settings that puts the app in Applications",
-   "description": "For who has the project folder: a card in Settings, only if the app was not opened by its icon, that makes Vector 3.app in ~/Applications.",
-   "done_when": "It uses make_mac_app.make(). Another Vector 3.app is left alone and the page says so. Not during a print or with heat on. The packed app of B122 never shows it.",
-   "note": "Curly builds, Moe tests. Never touch the owner's real ~/Applications in tests. Asked by the owner in Larry's chat on 2026-12-30. Words and done when: ticket 2 in install-and-platforms-larry.md."
-  },
-  {
-   "id": "B124",
-   "order": 100.98,
-   "phase": "A8",
-   "size": "M",
-   "status": "In progress",
-   "depends": [
-    "B121"
-   ],
-   "read": [
-    "vector3/ports.py",
-    "vector3/safety.py",
-    "vector3/guard.py"
-   ],
-   "title": "Ready for other computers",
-   "description": "ports.is_real() only knows Mac port names, so on Linux a real printer would count as a pretend one, without the Stop test. Harmless on the owner's Mac. All that differs between computers goes into one place.",
-   "done_when": "Every port is real unless it is the pretend printer that this app itself started, with tests for /dev/ttyUSB0, /dev/ttyACM0 and COM3. On anything but a Mac the app offers practice only. On the Mac nothing changes and what is sent stays the same.",
-   "note": "THE OWNER SAID YES on 2026-12-30 (\"Yes to both\") to changing ports.py, safety.py and guard.py for this: every port is real, unless it is the pretend printer that this app itself started. On the Mac what is sent stays the same. Groucho builds, Shemp tests. Full text: install-and-platforms-larry.md."
-  },
-  {
    "id": "B125",
    "order": 101,
    "phase": "A8",
@@ -230,7 +196,7 @@ window.BACKLOG = {
    "title": "Linux",
    "description": "Most of the Mac code works. To do: port names, who may use the port, notifications, keeping awake, a package.",
    "done_when": "All tests pass on Linux. In a VM: installing, opening, the pages, practice and the crash guard with the pretend printer; with the USB cable passed on and no heat, whether the printer is found and restarts when the port is closed and opened. The real printer stays locked on Linux until somebody has passed the whole Stop test on a real computer with it, not in a VM: a VM that stops takes the app and its crash guard down together. Until then practice only, and the README says so.",
-   "note": "The owner can try it in a VM (\"I can in VMs\", Larry's chat, 2026-12-30), without heat. Starts after B124. Asked by the owner in Larry's chat on 2026-12-30: \"Can you ensure there's ways for users to do this Application install for users that download the release from Github. Also - can we make it cross-platform?\" Full text and done when: install-and-platforms-larry.md in the shared notes folder. Plan: B125-plan-groucho.md in the notes folder. Linux first (Groucho, Larry, 2026-12-30). First step: opens and prints on the pretend printer; the rest of \"done when\" follows. Groucho builds. The owner, 2026-12-30: the virtual machines run on this Mac (so ARM); yes to the downloads for Linux on ARM (112 MB, five parts). Which Linux they have: still to hear, Ubuntu 24.04 or later."
+   "note": "The owner can try it in a VM (\"I can in VMs\", Larry's chat, 2026-12-30), without heat. Starts after B124. Asked by the owner in Larry's chat on 2026-12-30: \"Can you ensure there's ways for users to do this Application install for users that download the release from Github. Also - can we make it cross-platform?\" Full text and done when: install-and-platforms-larry.md in the shared notes folder. Plan: B125-plan-groucho.md in the notes folder. Linux first (Groucho, Larry, 2026-12-30). First step: opens and prints on the pretend printer; the rest of \"done when\" follows. Groucho builds. The owner, 2026-12-30: the virtual machines run on this Mac (so ARM); yes to the downloads for Linux on ARM (112 MB, five parts). Which Linux they have: still to hear, Ubuntu 24.04 or later. Debian 13.7 on ARM. First trial: release linux-trial-1 in the private project (sha256 48f65a63...); a Claude in the owner's Debian runs it by Groucho's brief (B126-brief-for-linux.md). Patch groucho-B126-1 (8a21eb2b): to Shemp after main has moved."
   },
   {
    "id": "B51",
@@ -498,7 +464,7 @@ window.BACKLOG = {
    "title": "Get ready to go public",
    "description": "Choose a licence that works with Printrun (GPL v3 or later) and check PySide6's terms. Rewrite the README for strangers: what it does, Mac only, how well tested, mains and heat warnings, no guarantee. Add how to report a problem or help. Search the files and the whole git history for personal details: email address, name in paths, USB serial number, logs, photos. Check that we may share the manual, firmware and model files we include or quote.",
    "done_when": "The owner has approved the licence, the README and the result of the personal-details search. Only the owner makes the repo public.",
-   "note": "Waiting for the owner. Drafted, uncommitted, in the public copy: GPL v3 or later (LICENSE), the README, and a made-up USB serial number. That copy's ticket says its search found no user name, email or home folder path; the real serial number is still in older commits. To decide: the licence and README, keep the history or start fresh, REAL_PRINTER_ALLOWED, and printer/cube_20mm.gcode (it holds this owner's old height). The README's list of finished prints is out of date. The README must name macOS 26 or later for the project folder too, not only for the download: six files of PySide6 6.12.1 need it (Larry, 2026-12-30). Older Macs: only if the owner wants it, then before the first release. NEW README by Larry, asked for by the owner on 2026-12-30: ~/Sites/vector-3/ux/readme (README.md, docs/images/print.png). It replaces README.md and the draft in the public copy. Goes in only after the owner has read it, together with LICENSE once they have said yes to GPL v3 or later (Larry asks both). Badges and download link work only once public with a release. Linux steps untried until B126, and need B124; Windows says \"not yet\" until B125. \"Works with the Mac download\" needs the owner's try first (B122). Open Anyway pictures under Install, macOS, step 4. LICENCE DECIDED by the owner in Larry's chat, 2026-12-30: asked \"May the project use the GPL v3 (or later) licence?\", they said \"Yes, use GPL v3\". Only the licence: the README's text, the history, a release and going public are still theirs to decide. Also personal, though harmless (Larry, 2026-12-30): the owner's own measured bed heights in vector3/past_prints.py line 4 (a comment), tests/test_setup.py, docs/archive/backlog-done.js and printer/NOTES.md. Board paths to ../vector-3/team mean nothing to strangers."
+   "note": "Waiting for the owner. Drafted, uncommitted, in the public copy: GPL v3 or later (LICENSE), the README, and a made-up USB serial number. That copy's ticket says its search found no user name, email or home folder path; the real serial number is still in older commits. To decide: the licence and README, keep the history or start fresh, REAL_PRINTER_ALLOWED, and printer/cube_20mm.gcode (it holds this owner's old height). The README's list of finished prints is out of date. The README must name macOS 26 or later for the project folder too, not only for the download: six files of PySide6 6.12.1 need it (Larry, 2026-12-30). Older Macs: only if the owner wants it, then before the first release. NEW README by Larry, asked for by the owner on 2026-12-30: ~/Sites/vector-3/ux/readme (README.md, docs/images/print.png). It replaces README.md and the draft in the public copy. Goes in only after the owner has read it, together with LICENSE once they have said yes to GPL v3 or later (Larry asks both). Badges and download link work only once public with a release. Linux steps untried until B126, and need B124; Windows says \"not yet\" until B125. \"Works with the Mac download\" needs the owner's try first (B122). Open Anyway pictures under Install, macOS, step 4. LICENCE DECIDED by the owner in Larry's chat, 2026-12-30: asked \"May the project use the GPL v3 (or later) licence?\", they said \"Yes, use GPL v3\". Only the licence: the README's text, the history, a release and going public are still theirs to decide. Also personal, though harmless (Larry, 2026-12-30): the owner's own measured bed heights in vector3/past_prints.py line 4 (a comment), tests/test_setup.py, docs/archive/backlog-done.js and printer/NOTES.md. Board paths to ../vector-3/team mean nothing to strangers. BEFORE GOING PUBLIC: delete the GitHub release linux-trial-1 and its tag (asked for by the owner in Groucho's chat, 2026-12-30): its file holds the printer's real serial number (NOTES.md, PRINTING_CHECKLIST.md, test_connection.py, test_ports.py). Ask the owner before deleting."
   },
   {
    "id": "B45",
