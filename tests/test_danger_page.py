@@ -2,7 +2,7 @@
 import time
 
 import pytest
-from app_helpers import asked, carry_on, go, heat, printer, run_until, wait_reading, where
+from app_helpers import asked, carry_on, go, heat, printer, run_until, time_to_cool, wait_reading, where
 from PySide6.QtCore import QMimeData, QPoint, Qt, QUrl
 from PySide6.QtGui import QDragEnterEvent
 from PySide6.QtTest import QTest
@@ -123,6 +123,7 @@ def test_the_app_connects_by_itself_as_it_says(ready, why, how):  # noqa: F811
     if why == "print":
         at(begin(ready), P.PRINTING)
     elif why == "filament":
+        time_to_cool(window)                            # it starts at 55 C, and then the page waits
         go(window, places.FILAMENT)
         run_until(window.filament.load.isEnabled)
         window.filament.load.click()

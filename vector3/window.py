@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (QFileDialog, QFrame, QHBoxLayout, QLabel, QMainWi
 from . import link as L
 from . import chooser, places, ports, print_words, style
 from .fake_printer import FakePort
+from .moves import NO_ANSWER
 from .panels import find_panels
 from .panels.connection import ConnectionPanel
 from .panels.setup import LEVEL
@@ -832,5 +833,5 @@ class MainWindow(QMainWindow):
             self._danger_over()
             if watch and not self.worker.link.gate.stopped:
                 self.notice.say(WATCH_IT)       # the person has connected: nothing to carry on
-            if self.notice.label.text() == NOT_ANY_MORE:
+            if self.notice.label.text() in (NOT_ANY_MORE, NO_ANSWER):
                 self.notice.hide()              # no longer so, and nothing is left to do

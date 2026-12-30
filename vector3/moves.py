@@ -18,6 +18,7 @@ MARGIN = 15             # seconds more, before the app gives up: then the hood i
 # Switching off clears the command, as the printer's USB chip loses its power too.
 STILL_MOVES = ("Take your hands out before you close it, as the bed or the head may move at once. If you "
                "need to reach in, switch the printer off first.")
+NO_ANSWER = f"The printer does not answer. Is the hood fully down? {STILL_MOVES}"
 PLACE = re.compile(r"X:(-?\d+\.?\d*)\s*Y:(-?\d+\.?\d*)\s*Z:(-?\d+\.?\d*)")
 
 
@@ -77,7 +78,7 @@ def home(printer, axes="Z"):
         printer.link.ask(f"G28 {axes}", homing_seconds(axes))
     except NotAnswering as problem:
         printer.gate.forget_position()      # it counts as there once it is sent, but may still have to go
-        raise NotAnswering(f"The printer does not answer. Is the hood fully down? {STILL_MOVES}") from problem
+        raise NotAnswering(NO_ANSWER) from problem
     if "Z" in axes:
         printer.on_event("bed lowered", None)       # the printer has confirmed it, not only got it
 

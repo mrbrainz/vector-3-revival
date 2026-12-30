@@ -206,3 +206,46 @@ def test_a_bed_higher_than_the_app_believes_is_not_given_up_on(connected, really
     run_until(lambda: fake.executed.count("G28 Z") > before)
     run_until(lambda: not bed._doing and not connected.worker.doing, 60)
     assert fake.actual["Z"] == BED_BOTTOM and "Z" in connected.worker.link.gate.state.homed
+
+
+def hood_up_just_before_it_moves(window, monkeypatch):
+    """Until the app gives up. The command is still in the printer then."""
+    link, ask = window.worker.link, window.worker.link.ask
+
+    def hood_first(command, *rest, **more):
+        if command.startswith("G28"):
+            printer(window).hood_up()
+        return ask(command, *rest, **more)
+
+    monkeypatch.setattr(link, "ask", hood_first)
+    monkeypatch.setattr(moves, "MARGIN", 1 - moves.WHOLE_WAY)       # give up after a second
+    settle(window)
+    window.bed.find.click()
+    run_until(lambda: window.notice.label.text() == moves.NO_ANSWER and window.notice.isVisible(), 20)
+
+
+def test_the_strip_about_the_hood_goes_once_the_bed_has_arrived(connected, monkeypatch):
+    """B111. As long as the bed may still move, the warning about hands stays."""
+    hood_up_just_before_it_moves(connected, monkeypatch)
+    fake, notice, port = printer(connected), connected.notice, connected.connection.port
+    fake.actual["Z"], port.speed = 60, 10
+    fake.close_hood()
+    seen = []
+
+    def gone():
+        with port.lock:
+            seen.append((fake.actual["Z"], notice.isVisible()))
+        return not notice.isVisible()
+
+    run_until(gone, 20)
+    assert any(60 < z < BED_BOTTOM for z, _ in seen)                # it was watched on its way
+    assert all(z == BED_BOTTOM for z, shown in seen if not shown)
+
+
+def test_only_that_strip_goes(connected, monkeypatch):
+    hood_up_just_before_it_moves(connected, monkeypatch)
+    connected.notice.say("Something else.")
+    printer(connected).close_hood()
+    run_until(lambda: connected.worker.link.state == L.READY)
+    settle(connected)
+    assert connected.notice.isVisible() and connected.notice.label.text() == "Something else."
