@@ -48,11 +48,11 @@ The test shows that the app can stop this printer. It does not make it safe to l
 - **Commands wait while it is up, then run when it closes.** The printer may move as you shut it. Keep your hands clear. [One printer]
 - **Lifting the hood is not a stop.** It holds back new commands but does not turn the heaters off. [Firmware]
 - Do not lift it during a print: the hot nozzle could be left sitting on the part. [Our advice]
-- Let the nozzle fall below 50 °C before you lift the hood after heating. [Our advice]
+- Let the nozzle fall below 50 °C, and wait at least 12 minutes, before you lift the hood after heating. A sensor can be wrong. [Our advice]
 
 ## Getting the bed ready
 
-Do these in order, with the printer cold: tape, level, paper test. Tape changes the bed height, so always do the paper test again after taping or levelling.
+Do these in order, with the printer cold, at least 12 minutes after it was last hot: tape, level, paper test. Tape changes the bed height, so always do the paper test again after taping or levelling.
 
 ### 1. Tape the bed
 
@@ -76,7 +76,7 @@ There are three knobs under the bed: front left, front right and back middle. [O
 
 This finds the true distance from the nozzle to the bed when the bed is at the bottom. The printer calls that position 120 mm, but the real gap is different, and **yours must be measured**. Do not copy a number from someone else. [One printer]
 
-1. Wipe any plastic off the cold nozzle and clear the bed.
+1. Wipe any plastic off the cold nozzle, at least 12 minutes after it was last hot, and clear the bed.
 2. Home the printer.
 3. Bring the bed up, slowly near the top, until one sheet of ordinary paper drags but still moves. Make the last moves very small.
 4. Do this at the three knobs and at the centre. If the four heights differ by more than about 0.3 mm, level again.
@@ -134,14 +134,14 @@ The app keeps a height for each printer you choose, and will not print on a real
 
 Filament is the plastic thread the printer melts. This printer takes **1.75 mm** filament, and its own 100 g spools are PLA. [Manual, p5]
 
-1. With the nozzle cold, lower the bed so there are a few centimetres of clear space under it.
+1. With the nozzle cold, under 50 °C and at least 12 minutes after it was last hot, lower the bed so there are a few centimetres of clear space under it.
 2. Cut the end of the filament at a slant.
 3. Push it through the guide in the lid and into the feeder on the print head. Turn it as you push, until it will go no further.
 4. Close the hood fully. Heat the nozzle to 190 °C.
 5. Feed it in about 5 mm at a time until plastic comes out in a smooth, steady line. Nothing may come out at first.
-6. Turn the heat off and let it cool. Take the loose plastic away with tweezers, not your fingers.
+6. Turn the heat off and let it cool: until the nozzle is under 50 °C, and at least 12 minutes. Take the loose plastic away with tweezers, not your fingers.
 
-**If the motor hums but nothing comes out,** turn the heat off, let it cool and pull the filament out. No tooth marks on it means it stopped short of the drive wheel. Cut a fresh slant and push it further in. [One printer]
+**If the motor hums but nothing comes out,** turn the heat off and let it cool: until the nozzle is under 50 °C, and at least 12 minutes. Then pull the filament out. No tooth marks on it means it stopped short of the drive wheel. Cut a fresh slant and push it further in. [One printer]
 
 **If the spool has no label,** do not trust a bend test: filament thought to be PLA bent and went white instead of snapping. [One printer] If it does not flow easily at 190 °C, stop. Do not raise the temperature to force it.
 
@@ -170,7 +170,7 @@ Filament is the plastic thread the printer melts. This printer takes **1.75 mm**
 
 1. Turn both heaters off, then watch the readings. They may rise for a moment, but must then **fall**. If they do not, or you cannot tell, use the power switch at once.
 2. Leave the power on while it cools, so the fin fan keeps running and you can see the temperatures.
-3. Wait until the nozzle is under 50 °C to lift the hood, and the bed is under about 30 °C to take the print off. Use a plastic scraper if it sticks, and do not press hard on the bed.
+3. Wait until the nozzle is under 50 °C, and at least 12 minutes, to lift the hood, and the bed is under about 30 °C to take the print off. Use a plastic scraper if it sticks, and do not press hard on the bed.
 4. Once it is all cold, clear away loose plastic. Close the app, then switch the printer off.
 
 In an emergency, skip all of this and use the power switch.

@@ -641,7 +641,8 @@ def test_it_only_says_to_turn_off_what_is_on(connected):
     go(connected, places.BED)
     with connected.connection.port.lock:
         fake.bed.temp = 60
-    run_until(lambda: panel.status.text() == "Wait until the nozzle and bed are under 50 °C.")
+    run_until(lambda: panel.status.text() == ("Wait until the nozzle and bed are under 50 °C, "
+                                                     "and at least 12 minutes."))
     done = connected.worker.ask("M140 S50")
     run_until(done.done)
     run_until(lambda: panel.status.text().startswith("Turn the heaters off and wait"))

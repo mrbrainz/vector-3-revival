@@ -35,6 +35,10 @@ LIFTED = "The printer is not answering. If you lifted the hood to take the part 
 HANDS_OFF = "Treat the nozzle and the bed as hot."
 TIMED = "On the one print we timed, the bed took 33 minutes. Yours may differ."
 
+# For hands near a nozzle that was hot, wherever the app only says so in words: at least this long
+# too, whatever its sensor reads. Longer than seconds_to_cool() of the hottest setting, 230 C.
+HANDS_MINUTES = 12
+
 
 def clock():
     """Seconds that also count while the Mac sleeps, which time.monotonic() does not."""

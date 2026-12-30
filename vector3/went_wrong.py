@@ -19,6 +19,8 @@
 """
 from dataclasses import dataclass, field
 
+from .cooling import HANDS_MINUTES
+
 SEEN = "Seen on one printer"                    # a good clue, not a promise
 OTHERS = "Advice for other printers"            # from people who make slicers
 COMMON = "Common tip"                           # no source, and not tested
@@ -80,8 +82,8 @@ PROBLEMS = (
                  link=PRUSA + "skirt-and-brim_133969",
                  sets={"brim_width": (5,)}),
             Step("Put on fresh tape.",
-                 how="Let everything cool first. Lay flat strips side by side, not overlapping. "
-                     "Then do the paper test again.",
+                 how=f"Let everything cool first, for at least {HANDS_MINUTES} minutes. Lay flat strips "
+                     "side by side, not overlapping. Then do the paper test again.",
                  why="worn or greasy tape holds less, and new tape changes the bed height.",
                  known=COMMON,
                  place="Bed"),
@@ -315,8 +317,9 @@ PROBLEMS = (
         looks="From one height up, everything has moved sideways.",
         steps=(
             Step("Look for something in the way.",
-                 how="Switch the printer off and let it cool. Look for bits of plastic on the "
-                     "rods and belts, and a lifted corner the nozzle may have hit.",
+                 how=f"Switch the printer off and let it cool for at least {HANDS_MINUTES} minutes. Look "
+                     "for bits of plastic on the rods and belts, and a lifted corner the nozzle "
+                     "may have hit.",
                  why="the printer does not notice when it is held up, so it carries on in the "
                      "wrong place.",
                  known=OTHERS,

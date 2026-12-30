@@ -1,5 +1,7 @@
 """When the part can come off: the rules, then the window with the pretend printer."""
 import math
+import re
+from pathlib import Path
 
 import pytest
 from app_helpers import carry_on, go, printer, run_until
@@ -7,9 +9,11 @@ from test_printing_panel import at, begin, choose, ended, ready  # noqa: F401  (
 
 from vector3 import cooling as C
 from vector3 import link as L
-from vector3 import places
+from vector3 import places, went_wrong
 from vector3 import printjob as P
 from vector3.fake_printer import FakePort
+from vector3.gate import Limits
+from vector3.panels import filament, guide
 from vector3.worker import Reading
 
 
@@ -125,6 +129,22 @@ def test_the_shortest_time_is_longer_than_the_slowest_real_cooling():
     assert C.seconds_to_cool(230) < 12 * 60 and C.seconds_to_cool(50) == 0
     # Under a warm hood, and even 5 C warmer around it than that, it is still only warm.
     assert 35 + (191 - 35) * math.exp(-C.seconds_to_cool(191) / 290) < 53
+
+
+def test_the_words_name_a_shortest_time_that_is_long_enough():
+    limits = Limits()
+    hottest = max(limits.materials[name].nozzle for name in limits.materials)
+    assert C.seconds_to_cool(hottest) <= C.HANDS_MINUTES * 60
+    at_least = f"at least {C.HANDS_MINUTES} minutes"
+    for words in (*filament.BEFORE.values(), *filament.FINISHED.values(), *filament.POOR.values()):
+        assert at_least in words and "under 50 °C" in words
+    assert any(at_least in text for _, text in guide.STEPS)
+    for problem in went_wrong.PROBLEMS:         # with the power off nobody can read a temperature
+        assert all(at_least in step.how for step in problem.steps if " cool first" in step.how
+                   or "off and let it cool" in step.how)
+    lines = (Path(__file__).parents[1] / "docs" / "guide.md").read_text(encoding="utf-8").splitlines()
+    told = [line for line in lines if re.search(r"(below|under) 50 °C", line)]
+    assert len(told) == 5 and all(at_least in line for line in told)
 
 
 def slowest(seconds, hottest):

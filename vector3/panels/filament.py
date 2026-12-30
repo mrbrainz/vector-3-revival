@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (QCheckBox, QGroupBox, QLabel, QPushButton, QScrol
 
 from .. import link as L
 from .. import places, plastics, ports, proof, style
+from ..cooling import HANDS_MINUTES, NOZZLE_COOL
 from ..gate import Refused
 from ..safety import too_warm
 from ..worker import GUARD_GONE, about_guard, in_plain_words
@@ -57,8 +58,10 @@ SLIPPING = ("If the feeder hums but the filament does not go in, push it in gent
             "still does not move, press \"Stop and turn the heat off\".")
 NOT_PULLING = ("If the filament goes the wrong way, or does not move, press \"Stop and turn the "
                "heat off\".")
+WHILE_COLD = (f"Do this while the nozzle is cold: under {NOZZLE_COOL} °C, and at least {HANDS_MINUTES} "
+              "minutes after it was last hot.")
 BEFORE = {
-    True: """Do this while the nozzle is cold:
+    True: f"""{WHILE_COLD}
 1. Lift the hood. Make sure there is a clear gap of a few centimetres under the nozzle, \
 with nothing in it.
 2. Cut the end of the filament at a slant, and straighten the last few centimetres with your \
@@ -68,13 +71,14 @@ fingers.
 stop early, before it reaches the wheel that drives it: keep turning and pushing gently until it \
 goes in the whole way.
 5. Close the hood fully, and keep it closed until the heat is off.""",
-    False: """Do this while the nozzle is cold:
+    False: f"""{WHILE_COLD}
 1. Lift the hood. Make sure there is a clear gap of a few centimetres under the nozzle, \
 with nothing in it.
 2. Make sure the filament can slide back out through the guide in the lid without catching.
 3. Close the hood fully, and keep it closed until the heat is off.""",
 }
-COOL_FIRST = "The nozzle stays hot for a while. Wait until it reads under 50 °C before you lift the hood"
+COOL_FIRST = (f"The nozzle stays hot for a while. Wait until it reads under {NOZZLE_COOL} °C, and at "
+              f"least {HANDS_MINUTES} minutes, before you lift the hood")
 FINISHED = {
     True: f"The filament is loaded and the heat is off. {COOL_FIRST}, then take away the loose "
           "plastic with tweezers, not your fingers.",
@@ -436,8 +440,8 @@ class FilamentPanel(QGroupBox):
     def _what_now(self, result):
         """What to do about the reason, if this page knows more than the watchdog that gave it."""
         if "while it was heating" in result.reason:
-            return ("Switch the printer off and let it cool before you look at it. Do not heat it again "
-                    "until the sensor is fixed.")
+            return (f"Switch the printer off and let it cool for at least {HANDS_MINUTES} minutes "
+                    "before you look at it. Do not heat it again until the sensor is fixed.")
         cool = "nozzle only got to" in result.reason and result.heaters_off
         return self.run.melt.again if cool and self.run and self.run.melt else ""
 

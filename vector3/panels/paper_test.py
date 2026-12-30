@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (QGridLayout, QGroupBox, QHBoxLayout, QLabel, QPus
 
 from .. import bed_height, places, ports, style
 from .. import link as L
+from ..cooling import HANDS_MINUTES
 from ..levelling import CORNERS, Levelling
 from ..paper_test import (DRAGS, LOOSE, POINTS, STUCK, UNEVEN, GiveUp, PaperTest, nudge, save)
 from .bed_pictures import (HOOD_DOWN, HOOD_UP, KNOB, PAPER, PENCIL, SHEETS, BedMap, Feels, Picture)
@@ -711,7 +712,8 @@ class PaperTestPanel(QGroupBox):
         if link.gate.state.heating or max(each or 0 for each in self._reading) >= COOL:
             off = not (link.gate.state.heating or self._worker.supervisor.danger)
             first = "Wait" if off else "Turn the heaters off and wait"
-            return f"{first} until the nozzle and bed are under {COOL} °C."
+            return (f"{first} until the nozzle and bed are under {COOL} °C, and at least "
+                    f"{HANDS_MINUTES} minutes.")
         return ""
 
     def _start_text(self):
@@ -719,8 +721,9 @@ class PaperTestPanel(QGroupBox):
             return self._note
         return (f"{self._height_text()} There are about six small checks at each of four points.\n\n"
                 "You need an ordinary pencil and five sheets of ordinary printer paper, all the "
-                "same. Clear the bed, wipe any plastic off the nozzle while it is cold, close the "
-                "hood and stay beside the printer.\n\n"
+                "same. Clear the bed and wipe any plastic off the nozzle while it is cold: at least "
+                f"{HANDS_MINUTES} minutes after it was last hot. Close the hood and stay beside "
+                "the printer.\n\n"
                 "If the points do not agree, you can measure one of them again. If they still do "
                 "not, use Level the corners, then do the test again.")
 
