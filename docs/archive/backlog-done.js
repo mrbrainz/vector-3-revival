@@ -1054,6 +1054,30 @@ window.BACKLOG_ARCHIVE = [
   "note": "In the owner's app since 2026-12-30 (4fd51f0): passed by Shemp, full run by Moe on exactly that commit (2719 passed, 3 skipped by name, 1 shaky that is now B109, none failed for good), Larry said yes. What is sent is the same as before. Not tried on the real printer. The time for a bed over 70 C (68 minutes from 80) is too long on purpose: one timed ABS cooling can shorten it."
  },
  {
+  "id": "B107",
+  "order": 103,
+  "phase": "A5",
+  "size": "S",
+  "status": "Done",
+  "depends": [
+   "B104",
+   "B106",
+   "B53"
+  ],
+  "read": [
+   "vector3/printjob.py",
+   "vector3/safety.py",
+   "vector3/gate.py",
+   "vector3/panels/printing.py",
+   "vector3/panels/filament.py",
+   "B60-plan-zeppo.md in the shared notes folder"
+  ],
+  "title": "Start buttons that bring hands near the nozzle wait until it has had time to cool",
+  "description": "The Start button of the paper test, and \"Level the corners\", go by the nozzle's reading alone. After heat they also wait for the shortest cooling time of B104 (seconds_left). The Filament page shows \"Lift the hood\" for loading as soon as the nozzle reads under 100 °C: it waits in the same way. It also lets the heating start at up to 99 °C, while the card says under 50 °C and 12 minutes: the button waits for what the card says.",
+  "done_when": "It counts only if the nozzle was heated, or read 50 °C or more, since the app was opened: a cold start is not held up. Beside the button it says \"The nozzle was hot a short while ago, and a sensor can be wrong. Wait about 7 minutes more.\"; the minutes count down and the button comes alive by itself. If the app can tell that the last session ended while the nozzle was hot, it counts from then; if not, the words from B106 do. No limit and nothing that is sent changes.",
+  "note": "In the owner's app since 2026-12-30 (9ae3579): v2 passed by Shemp, full run by Moe on exactly that commit (2795 passed, 3 skipped by name, 0 failed, 1 shaky that is B109), Larry said yes. What is sent is the same as before. Known, on the safe side: with the cable out the minutes on the Filament page stand still. Not tried: the real printer, the notification on a real Mac."
+ },
+ {
   "id": "B76",
   "order": 104,
   "phase": "A2",
@@ -1187,6 +1211,24 @@ window.BACKLOG_ARCHIVE = [
   "description": "After loading, unloading and the paper test, and later the jam job (B62), the app says \"Wait until it reads under 50 °C before you lift the hood\". That trusts one sensor, and people then reach in with tweezers. Words only: \"Wait until it reads under 50 °C, and at least 12 minutes, before you lift the hood.\"",
   "done_when": "Every place that sends hands to the nozzle after heat, the guide included, names both the reading and a shortest time. The time fits the real cooling from the hottest setting used there, with room to spare; the number is written in one place. Words only: nothing that is sent and no limit changes.",
   "note": "In the owner's app since 2026-12-30 (4fd51f0): passed by Shemp, full run by Moe on exactly that commit (2719 passed, 3 skipped by name, 1 shaky that is now B109, none failed for good), Larry said yes. What is sent is the same as before. Not tried on the real printer."
+ },
+ {
+  "id": "B73",
+  "status": "Done",
+  "depends": [
+   "B72"
+  ],
+  "order": 104,
+  "phase": "A5",
+  "size": "S",
+  "read": [
+   "vector3/chosen.py",
+   "../vector-3/ux/plan.md"
+  ],
+  "title": "Filament left, counting half: keep the estimate",
+  "description": "The part of B53 behind the pages: a new module that keeps how much filament is left on the spool, in the settings folder. Plain values in, an estimate out: the spool's size, what a print or a loading used, and a correction by the person. No other file changes yet.",
+  "done_when": "A finished print, a part-finished print and a loading each take off only what was used. The person can correct the amount, and it survives a restart. With no spool size entered it says \"not known\", never 0. A damaged file never raises into the caller. Tests use a temporary settings folder only.",
+  "note": "In the owner's app: filament_left.py, used by B96 and by B53's pages (f53a378, 2026-12-30). Larry said yes, nothing is missing."
  },
  {
   "id": "B64",
@@ -1340,7 +1382,7 @@ window.BACKLOG_ARCHIVE = [
   ],
   "title": "Filament left on the spool: the pages",
   "description": "Keep a running estimate of what is left: the person enters the spool's size once, and each print and each loading takes its share off. Warn before a print that needs more than is left, without blocking it. Always call it an estimate, as the feeder can slip.",
-  "done_when": "Finished and part-finished prints take off the right length, a print that needs more than is left gives a warning first, and the person can correct the amount. Practice on the pretend printer never takes anything off. Each print and each loading is taken off once, never twice. If the app was closed or died during a print, the next start says the estimate may be too high and asks the person to look at the spool. Not known gives no warning before a print, but the page says it cannot tell if there is enough. Past prints shows how much filament a cancelled, stopped or failed print used (PrintRun.fed_mm, from B81), instead of \"not known\". When a new spool goes in during a pause (B60), the count goes on with the new spool.",
+  "done_when": "Finished and part-finished prints take off the right length, a print that needs more than is left gives a warning first, and the person can correct the amount. Practice on the pretend printer never takes anything off. Each print and each loading is taken off once, never twice. If the app was closed or died during a print, the next start says the estimate may be too high and asks the person to look at the spool. Not known gives no warning before a print, but the page says it cannot tell if there is enough. Past prints shows how much filament a cancelled, stopped or failed print used (PrintRun.fed_mm, from B81), instead of \"not known\". The line about a new spool during a pause moved to B60.",
   "note": "In the owner's app since 2026-12-30 (f53a378): passed by Moe, full run on exactly that commit (2784 passed, 3 skipped by name, 0 failed, 0 shaky), Larry said yes. What is sent is the same as before. Not tried on the real printer.",
   "status": "Done"
  },
