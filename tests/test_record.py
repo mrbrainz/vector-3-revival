@@ -14,6 +14,11 @@ from vector3 import chosen, past_prints, record
 from vector3 import printjob as P
 
 
+@pytest.fixture(autouse=True)
+def app_just_opened():
+    past_prints._aside.clear()       # counted for as long as the app is open
+
+
 @pytest.fixture
 def recorder():
     QApplication.instance() or QApplication([])
