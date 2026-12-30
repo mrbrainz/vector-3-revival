@@ -3,6 +3,7 @@
     VECTOR3_DOWNLOAD_PARTS=FOLDER/parts .venv/bin/python tools/test.py tests/test_make_download.py
 """
 import hashlib
+import json
 import os
 import signal
 import subprocess
@@ -36,8 +37,26 @@ def test_a_part_with_another_sum_is_never_used(tmp_path):
 
 
 def test_every_part_has_its_licence():
-    there = {each.name.split(" (")[0] for each in (ROOT / "tools" / "licences").iterdir()}
+    folder = ROOT / "tools" / "licences"
+    there = {each.name.split(" (")[0] for each in folder.iterdir()}
     assert {"pyserial", "pyobjc-core", "PySide6 and Qt"} <= there      # Python and Printrun bring their own
+    there = {each.stem for each in (folder / "Built into Python").iterdir()}
+    assert {"openssl-3", "sqlite", "expat", "libffi", "liblzma", "bzip2", "mpdecimal", "libuuid"} <= there
+
+
+def test_every_piece_that_qt_names_has_its_licence():
+    folder = ROOT / "tools" / "licences" / "Built into Qt"
+    named = sorted(folder.glob("*/qt_attribution.json"))
+    assert len(named) > 25
+    for path in named:
+        pieces = json.loads(path.read_text(encoding="utf-8"), strict=False)
+        for piece in pieces if isinstance(pieces, list) else [pieces]:
+            own = piece.get("LicenseFile") or piece.get("LicenseFiles") or []
+            own = [Path(each).name for each in ([own] if isinstance(own, str) else own)]
+            if own:
+                assert all(list(folder.glob(f"*/{each}")) for each in own), (path, own)
+            else:
+                assert (folder / "Texts by name" / f"{piece['LicenseId']}.txt").is_file(), piece["Name"]
 
 
 def test_the_parts_are_the_versions_that_the_app_is_tested_with():
@@ -130,6 +149,11 @@ def test_the_download(chip, tmp_path):
         with FakePort(speed=SPEED) as port:
             its_crash_guard_turns_the_heat_off(app / "Contents", port, tmp_path / "home", how)
     M.run("codesign", "--verify", "--deep", "--strict", app)        # so nothing was written inside
+    packed = {each.name for each in (app / "Contents" / "Resources" / "licences").rglob("*.txt")}
+    assert {each.name for each in (ROOT / "tools" / "licences").rglob("*.txt")} < packed
+    own = app / "Contents" / "Resources" / "licences" / "Vector 3 (GPL 3 or later).txt"
+    assert own.read_bytes() == (ROOT / "LICENSE").read_bytes()
+    assert own.read_text().split()[:7] == "GNU GENERAL PUBLIC LICENSE Version 3, 29".split()
 
 
 def dragged_out(chip, folder):

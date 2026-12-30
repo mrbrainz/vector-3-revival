@@ -266,6 +266,7 @@ def assemble(app, chip, parts, release):
 def licences(resources, packages):
     folder = resources / "licences"
     shutil.copytree(ROOT / "tools" / "licences", folder)
+    shutil.copyfile(ROOT / "LICENSE", folder / "Vector 3 (GPL 3 or later).txt")
     shutil.copyfile(next(packages.glob("Printrun-*/COPYING")), folder / "Printrun (GPL 3).txt")
     shutil.copyfile(resources / "python" / "lib" / "python3.12" / "LICENSE.txt", folder / "Python.txt")
 

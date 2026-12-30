@@ -1,4 +1,6 @@
-What is inside Vector 3.app, besides Vector 3 itself, and where its source is
+Vector 3 itself has the GPL, version 3 or any later version.
+
+What else is inside Vector 3.app, and where its source is
 
 Printrun 2.2.0, GPL version 3 or later      https://github.com/kliment/Printrun
 PySide6, shiboken6 and Qt 6.12.1, LGPL 3    https://code.qt.io/cgit/pyside/pyside-setup.git
@@ -7,6 +9,17 @@ Python 3.12.16, PSF licence                 https://github.com/python/cpython
   as built by python-build-standalone       https://github.com/astral-sh/python-build-standalone
 pyserial 3.5, BSD licence                   https://github.com/pyserial/pyserial
 pyobjc-core 13.1, MIT licence               https://github.com/ronaldoussoren/pyobjc
+
+These have parts of others built into them. The licences of those are in the three folders here:
+
+Built into Python     OpenSSL (openssl-3), SQLite, Expat, libffi, xz (liblzma), bzip2, mpdecimal and
+                      libuuid, as python-build-standalone gives them, and Python's own list.
+Built into Qt         One folder for each piece, as Qt gives them. qt_attribution.json says what it
+                      is, whose it is, and under which licence. If a folder has no text of its own,
+                      it is in "Texts by name", under the LicenseId.
+Built into PySide6    Two pieces that come from Python, under Python's licence.
+
+Some of Qt's pieces may not be used on a Mac. They are here to be sure.
 
 You may replace the Qt and PySide6 inside with others of your own. They are in
 Contents/Resources/python/lib/python3.12/site-packages/PySide6. After a change, sign the app
