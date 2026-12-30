@@ -137,21 +137,23 @@ window.BACKLOG = {
  ],
  "activities": [
   {
-   "id": "B112",
-   "order": 100.5,
-   "phase": "A2",
+   "id": "B120",
+   "order": 100.9,
+   "phase": "A5",
    "size": "S",
    "status": "In progress",
    "depends": [],
    "read": [
-    "vector3/safety.py",
-    "vector3/link.py",
-    "tests/test_safety.py"
+    "vector3/cooling.py",
+    "vector3/worker.py",
+    "vector3/panels/filament.py",
+    "vector3/panels/paper_test.py",
+    "vector3/panels/guide.py"
    ],
-   "title": "Stop and closing the app can say \"heaters off\" while a heater is still on, if the command arrives damaged",
-   "description": "Moe, team/reports/B112.md: Stop sends M104 S0 and M140 S0 once, without a checksum. If one arrives damaged, the printer often takes it for another command and still says \"ok\" (40 of 56 one-bit damages). A nozzle left on is noticed after 31 to 61 s; a bed already at 50 or 60 is NEVER noticed. Also with two stray replies during the Stop and the hood up. Never seen in the logs (436,356 lines sent), but damage to such a line may not show there. test_safety.py::test_stop_in_the_middle_of_a_print failed once on a busy Mac: Stop said \"heaters off\" while the pretend printer still had a heater set. Curly thinks it is the test: it sends its print with Printrun's startprint, which vector3/ never uses, so the reply to a print line can be taken for the reply to \"heat off\". Not proven.",
-   "done_when": "One damaged M104 S0 or M140 S0 at any Stop, and two stray replies with the hood up, no longer leave a heater on unnoticed: tried with every one-bit damage and every lost letter from Moe's report, with nozzle and bed at every temperature the app allows, ABS included. The page says \"Heaters are off\" only when that is so. A normal Stop is not slower, and gives no new false alarm (1000 Stops, also on a busy Mac). The old test sends its print as the app does and is not made weaker. safety.py and link.py change: the owner hears it first. New after a Stop: M110 N-1, N0 M104 S0 and N1 M140 S0 with check sums, then N2 M105, also with a check sum, whose answer must have temperatures in it. They need the owner's yes before it goes into the app. The line counting is never started again while a print's lines are going. A Stop does not end in a restart more often than before. The same holds for closing the app and for Disconnect while something is hot: there nobody watches afterwards, so the guard is sent away only after the checked answer.",
-   "note": "Found by Curly, proven by Moe, 2026-12-30. Groucho writes the plan, then builds a patch; Shemp tests it. Told the owner, and asked for the yes, on 2026-12-30. Until then: after STOP look at nozzle and bed; if one does not cool, STOP again or the power switch. Plan: groucho-B112-plan.md, agreed by Harpo; the owner asked again with the exact commands. Second part by Moe: closing or Disconnect is worse than Stop, as watchdog and guard are gone then (bed 50 and nozzle 190 stayed on for 20 minutes). Shemp read the plan: good, with N2 M105 checked too (else \"off\" could still be said with the bed on, forced once); 6560 clean Stops without a needless restart. reports/B112-shemp.md."
+   "title": "Take out the extra waiting: the app goes by the temperature reading alone",
+   "description": "B104 to B107 made the app wait a fixed time as well (about 11 to 12 minutes for the nozzle, and a time for the bed), in case a sensor is stuck. That was never seen on the owner's printer, where the nozzle is under 50 °C after 7 to 9 minutes. The owner decided on 2026-12-30: take it out.",
+   "done_when": "Hands may go in as soon as fresh, believable readings show the nozzle under 50 °C, and a part may come off when nozzle and bed read as cool as they had to before B104. No page or notification names or waits for a fixed number of minutes for this any more. What stays: nothing says \"Lift the hood\" without a fresh reading (cable out, just after connecting), the limit of 50 °C, every heat limit, STOP, the watchdog and the crash guard. No safety file changes and what is sent stays the same. Simpler code, not a switch: the timing code and its tests go.",
+   "note": "Owner in chat, 2026-12-30: \"Take it out\". Told that a stuck sensor could then fool the app. Curly builds, Moe tests in proportion: the related tests and one full run, no search for new faults."
   },
   {
    "id": "B46",
@@ -172,95 +174,10 @@ window.BACKLOG = {
    "note": "WAITS FOR ONE REAL PRINT by the owner. In their app since c59f1e9 (2026-12-29), after their yes (\"Yes, put it in\"). Shemp: only the nozzle's first M104 moves; 8 to 10 s from full heat to the start line on the pretend printer. To look at, in small PLA, beside the printer: is the first line whole from its beginning, and does it start within about 10 s of full heat? Before any ABS."
   },
   {
-   "id": "B100",
-   "order": 107,
-   "phase": "A4",
-   "size": "S",
-   "status": "In progress",
-   "depends": [
-    "B90",
-    "B92"
-   ],
-   "read": [
-    "B62-plan-zeppo.md in the shared notes folder",
-    "vector3/limits.toml",
-    "vector3/gate.py",
-    "vector3/safety.py"
-   ],
-   "title": "Clear a jam: the permission to heat to 225, for this job only",
-   "description": "Ticket B62a of the plan. A [jam] part in limits.toml; gate.py lets the nozzle go up to 225 only while the job runs, refuses bed heat, and allows only filament moves; safety.py starts and ends the job, its 12 minutes and its two stricter rules (5 C more every 30 s below 200; more than 10 below for 20 s). No page.",
-   "done_when": "A file with more than 210 for PLA is still refused, also while the job is open. No Stop test, no heat. Stop, closing, a lost cable, the time limit and a crash each turn the heat off and end the permission. No existing number or rule gets weaker. Nothing above 225 can be set.",
-   "note": "THE OWNER SAID YES on 2026-12-29 (\"Yes, for jams\"): 225 to clear a jam, PLA too, at most 12 minutes at a time; heat off after 2 minutes without a press; two tries. Built by Zeppo (93462b9b), PASSED by Shemp on 2026-12-30, fits on f74eb08. Joined together with B101, after the owner has seen the commands of the job."
-  },
-  {
-   "id": "B101",
-   "order": 108,
-   "phase": "A4",
-   "size": "S",
-   "status": "In progress",
-   "depends": [
-    "B100"
-   ],
-   "read": [
-    "B62-plan-zeppo.md in the shared notes folder",
-    "vector3/fake_printer.py"
-   ],
-   "title": "Clear a jam: the job itself, without a page",
-   "description": "Ticket B62b of the plan. jam.py with the steps and pushes, and a pretend jam in fake_printer.py: nothing comes out until it is hot enough and pushed.",
-   "done_when": "A pretend jam is cleared and flushed, and every fault, and 2 minutes without a press, turns the heat off. After two tries the job stops.",
-   "note": "Built by Zeppo (4a320037). PASSED by Shemp as a patch on 2026-12-30: at most 225, 12 minutes for every heating in the job, 2 minutes without a press. The command list (B101-commands.md, 6318c369) is checked row by row and ready for the owner in the morning. Not joined before the owner's yes. For the owner: may closing the app set the count of tries back to 0?"
-  },
-  {
-   "id": "B62",
-   "order": 109,
-   "phase": "A4",
-   "size": "L",
-   "status": "In progress",
-   "depends": [
-    "B69",
-    "B101"
-   ],
-   "read": [
-    "B62-plan-zeppo.md in the shared notes folder",
-    "vector3/panels/filament.py",
-    "vector3/safety.py",
-    "vector3/gate.py",
-    "vector3/limits.toml",
-    "docs/guide.md",
-    "printer/NOTES.md"
-   ],
-   "title": "Clear a filament jam, as a guided job: the page and the ways in",
-   "description": "A \"Clear a jam\" job for when filament will not load, unload or come out. It checks the feeder's spring screw, heats the nozzle hotter than for printing, pushes the stuck piece down and out with good filament behind it, then flushes until the colour runs clean and tests the flow at 190 C. Say early on not to yank the filament, as it can snap inside the head. It needs its own heat limit, for this job only, with its own time limit and cut-offs: the owner decides these.",
-   "done_when": "On the pretend printer, a jam is cleared and flushed, and every fault or walking away turns the heat off. The higher limit cannot be used for printing. On the real printer, the owner runs it from start to finish. \"What went wrong?\" sends people with a jam to this job, instead of saying the app cannot clear one. The page says beforehand that the heat goes off by itself after 12 minutes at the latest, and nothing goes above 225. Taken along, from Larry: the message about the crash guard reads \"The app's crash guard had stopped, so the app stopped the print. The guard turns the heaters off if the app stops working, so the app does not heat without it.\" For the tester, from Larry: \"I don't know\", then every kind of end, then close the app and open it again: ABS is never chosen by itself, and PLA always asks first. Once B96's counting part is joined, the pushes of the jam job count as used filament too (recorder.used(), at most about 116 mm a try), once and never twice. The card \"Look at the feeder while it is cold\" waits as in B107.",
-   "note": "Page by Curly. v3 with B100 and B101 (b6bcdcbe) PASSED by Shemp as a patch on 2026-12-30: 6 whole runs sent only commands on the owner's list, no fault found in any fault, STOP, disk or closing trial. Curly moves it over to B106's words and the 12 minutes, then Shemp looks again. Never ABS chosen by itself after \"I don't know\". NOT joined before the owner's yes to the commands (B101-commands.md). The step to 240 is NOT allowed (the lining is unknown). Not known: whether 225 clears a real jam."
-  },
-  {
-   "id": "B20",
-   "order": 110,
-   "phase": "A7",
-   "size": "S",
-   "status": "In progress",
-   "depends": [
-    "B14",
-    "B17",
-    "B34",
-    "B90",
-    "B96"
-   ],
-   "read": [
-    "CONTEXT.md",
-    "printer/NOTES.md"
-   ],
-   "title": "ABS everywhere else in the app, and the first hot tests",
-   "description": "ABS is unlocked with B90. What is left: the app remembers which plastic was last in the nozzle, also after closing, and asks before PLA is chosen after ABS (today it forgets, and ABS left in the nozzle can cause a jam at PLA heat). A guided change from ABS to PLA and back. Cooling times for ABS in Past prints. The PrusaSlicer settings, \"What went wrong?\" and Set up also cover ABS. And the first hot tests on the real printer, by the owner, in small steps: nozzle, bed, feeding, a small cube. Zeppo splits it into tickets of size S (B20-plan-zeppo.md in the shared notes folder). First of all, before the owner buys ABS: one try to 225 from cold, with no filament in the printer, which stays with the owner. Zeppo checks the steps in the app first (Larry's list of 2026-12-29), and the try must not count as loading anywhere (B53).",
-   "done_when": "After closing and opening the app, choosing PLA after ABS asks first and says what to do. Every page that speaks of a plastic is right for ABS too. The owner has done the first hot tests, and each step is logged.",
-   "note": "THE OWNER WANTS ABS (2026-12-29: \"I want ABS added in. The printer supports it. Enable it and remove the disabled notices\"). Zeppo: research and a plan first (B20-plan-zeppo.md in the shared notes folder), no code. Not a single switch: [after_off] highest = 225 suits PLA only and would give a false alarm after Stop at ABS heat, so safety.py or limits.toml need an ABS number. Still open, from the owner's own conditions of 2026-12-15: PTFE lining (printer off and cold), a nozzle that does not leak, an aired room, and hotter tests in small supervised steps. The hottest so far is 234 C, for the jam on 2026-12-23. The owner says yes to the exact limits before anything is unlocked. Later on 2026-12-29 the owner decided to unlock ABS without waiting for the lining to be known: that is B90. What Zeppo finds out about the lining is still passed on to them. Grams and the plastic in Past prints are in B96 now. Larry, 2026-12-29: the rest waits for the owner's heat try to 225. If the nozzle cannot do it, presets, tips and grams for ABS are not needed. The owner, 2026-12-29: \"I dont have any ABS filament here to test. So you need to build it without a live filament test for now\". So no ticket waits for a print with real ABS; the app and the guide say that ABS has never been tried on this printer. The heat try to 225 needs no filament. Larry, 2026-12-30: the rest moves up only if the owner's heat try reaches 225. If it does not, ask Larry before anybody builds more for ABS."
-  },
-  {
    "id": "B75",
    "status": "In progress",
    "depends": [],
-   "order": 111,
+   "order": 102,
    "phase": "A8",
    "size": "S",
    "read": [
@@ -275,7 +192,7 @@ window.BACKLOG = {
   },
   {
    "id": "B51",
-   "order": 112,
+   "order": 103,
    "phase": "A8",
    "size": "M",
    "status": "In progress",
@@ -302,8 +219,93 @@ window.BACKLOG = {
    "note": "In the owner's copy since 2026-12-30 (0bfb54e), with B75. Open until the owner has double-clicked the icon and seen one notification: ask them first if we may put the icon in Applications. The real alert (when the app cannot start) has never been on a screen."
   },
   {
+   "id": "B100",
+   "order": 104,
+   "phase": "A4",
+   "size": "S",
+   "status": "In progress",
+   "depends": [
+    "B90",
+    "B92"
+   ],
+   "read": [
+    "B62-plan-zeppo.md in the shared notes folder",
+    "vector3/limits.toml",
+    "vector3/gate.py",
+    "vector3/safety.py"
+   ],
+   "title": "Clear a jam: the permission to heat to 225, for this job only",
+   "description": "Ticket B62a of the plan. A [jam] part in limits.toml; gate.py lets the nozzle go up to 225 only while the job runs, refuses bed heat, and allows only filament moves; safety.py starts and ends the job, its 12 minutes and its two stricter rules (5 C more every 30 s below 200; more than 10 below for 20 s). No page.",
+   "done_when": "A file with more than 210 for PLA is still refused, also while the job is open. No Stop test, no heat. Stop, closing, a lost cable, the time limit and a crash each turn the heat off and end the permission. No existing number or rule gets weaker. Nothing above 225 can be set.",
+   "note": "THE OWNER SAID YES on 2026-12-29 (\"Yes, for jams\"): 225 to clear a jam, PLA too, at most 12 minutes at a time; heat off after 2 minutes without a press; two tries. Built by Zeppo (93462b9b), PASSED by Shemp on 2026-12-30, fits on f74eb08. Joined together with B101, after the owner has seen the commands of the job."
+  },
+  {
+   "id": "B101",
+   "order": 105,
+   "phase": "A4",
+   "size": "S",
+   "status": "In progress",
+   "depends": [
+    "B100"
+   ],
+   "read": [
+    "B62-plan-zeppo.md in the shared notes folder",
+    "vector3/fake_printer.py"
+   ],
+   "title": "Clear a jam: the job itself, without a page",
+   "description": "Ticket B62b of the plan. jam.py with the steps and pushes, and a pretend jam in fake_printer.py: nothing comes out until it is hot enough and pushed.",
+   "done_when": "A pretend jam is cleared and flushed, and every fault, and 2 minutes without a press, turns the heat off. After two tries the job stops.",
+   "note": "Built by Zeppo (4a320037). PASSED by Shemp as a patch on 2026-12-30: at most 225, 12 minutes for every heating in the job, 2 minutes without a press. The command list (B101-commands.md, 6318c369) is checked row by row and ready for the owner in the morning. Not joined before the owner's yes. For the owner: may closing the app set the count of tries back to 0?"
+  },
+  {
+   "id": "B62",
+   "order": 106,
+   "phase": "A4",
+   "size": "L",
+   "status": "In progress",
+   "depends": [
+    "B69",
+    "B101"
+   ],
+   "read": [
+    "B62-plan-zeppo.md in the shared notes folder",
+    "vector3/panels/filament.py",
+    "vector3/safety.py",
+    "vector3/gate.py",
+    "vector3/limits.toml",
+    "docs/guide.md",
+    "printer/NOTES.md"
+   ],
+   "title": "Clear a filament jam, as a guided job: the page and the ways in",
+   "description": "A \"Clear a jam\" job for when filament will not load, unload or come out. It checks the feeder's spring screw, heats the nozzle hotter than for printing, pushes the stuck piece down and out with good filament behind it, then flushes until the colour runs clean and tests the flow at 190 C. Say early on not to yank the filament, as it can snap inside the head. It needs its own heat limit, for this job only, with its own time limit and cut-offs: the owner decides these.",
+   "done_when": "On the pretend printer, a jam is cleared and flushed, and every fault or walking away turns the heat off. The higher limit cannot be used for printing. On the real printer, the owner runs it from start to finish. \"What went wrong?\" sends people with a jam to this job, instead of saying the app cannot clear one. The page says beforehand that the heat goes off by itself after 12 minutes at the latest, and nothing goes above 225. Taken along, from Larry: the message about the crash guard reads \"The app's crash guard had stopped, so the app stopped the print. The guard turns the heaters off if the app stops working, so the app does not heat without it.\" For the tester, from Larry: \"I don't know\", then every kind of end, then close the app and open it again: ABS is never chosen by itself, and PLA always asks first. Once B96's counting part is joined, the pushes of the jam job count as used filament too (recorder.used(), at most about 116 mm a try), once and never twice. The card \"Look at the feeder while it is cold\" waits as in B107.",
+   "note": "Page by Curly. v3 with B100 and B101 (b6bcdcbe) PASSED by Shemp as a patch on 2026-12-30: 6 whole runs sent only commands on the owner's list, no fault found in any fault, STOP, disk or closing trial. Curly moves it over to B106's words and the 12 minutes, then Shemp looks again. Never ABS chosen by itself after \"I don't know\". NOT joined before the owner's yes to the commands (B101-commands.md). The step to 240 is NOT allowed (the lining is unknown). Not known: whether 225 clears a real jam. v5 (8e751536, on 18fdf53) PASSED by Shemp too. Waits for the owner's yes to the commands."
+  },
+  {
+   "id": "B20",
+   "order": 107,
+   "phase": "A7",
+   "size": "S",
+   "status": "In progress",
+   "depends": [
+    "B14",
+    "B17",
+    "B34",
+    "B90",
+    "B96"
+   ],
+   "read": [
+    "CONTEXT.md",
+    "printer/NOTES.md"
+   ],
+   "title": "ABS everywhere else in the app, and the first hot tests",
+   "description": "ABS is unlocked with B90. What is left: the app remembers which plastic was last in the nozzle, also after closing, and asks before PLA is chosen after ABS (today it forgets, and ABS left in the nozzle can cause a jam at PLA heat). A guided change from ABS to PLA and back. Cooling times for ABS in Past prints. The PrusaSlicer settings, \"What went wrong?\" and Set up also cover ABS. And the first hot tests on the real printer, by the owner, in small steps: nozzle, bed, feeding, a small cube. Zeppo splits it into tickets of size S (B20-plan-zeppo.md in the shared notes folder). First of all, before the owner buys ABS: one try to 225 from cold, with no filament in the printer, which stays with the owner. Zeppo checks the steps in the app first (Larry's list of 2026-12-29), and the try must not count as loading anywhere (B53).",
+   "done_when": "After closing and opening the app, choosing PLA after ABS asks first and says what to do. Every page that speaks of a plastic is right for ABS too. The owner has done the first hot tests, and each step is logged.",
+   "note": "THE OWNER WANTS ABS (2026-12-29: \"I want ABS added in. The printer supports it. Enable it and remove the disabled notices\"). Zeppo: research and a plan first (B20-plan-zeppo.md in the shared notes folder), no code. Not a single switch: [after_off] highest = 225 suits PLA only and would give a false alarm after Stop at ABS heat, so safety.py or limits.toml need an ABS number. Still open, from the owner's own conditions of 2026-12-15: PTFE lining (printer off and cold), a nozzle that does not leak, an aired room, and hotter tests in small supervised steps. The hottest so far is 234 C, for the jam on 2026-12-23. The owner says yes to the exact limits before anything is unlocked. Later on 2026-12-29 the owner decided to unlock ABS without waiting for the lining to be known: that is B90. What Zeppo finds out about the lining is still passed on to them. Grams and the plastic in Past prints are in B96 now. Larry, 2026-12-29: the rest waits for the owner's heat try to 225. If the nozzle cannot do it, presets, tips and grams for ABS are not needed. The owner, 2026-12-29: \"I dont have any ABS filament here to test. So you need to build it without a live filament test for now\". So no ticket waits for a print with real ABS; the app and the guide say that ABS has never been tried on this printer. The heat try to 225 needs no filament. Larry, 2026-12-30: the rest moves up only if the owner's heat try reaches 225. If it does not, ask Larry before anybody builds more for ABS."
+  },
+  {
    "id": "B88",
-   "order": 113,
+   "order": 108,
    "phase": "A5",
    "size": "S",
    "status": "In progress",
@@ -320,7 +322,7 @@ window.BACKLOG = {
   },
   {
    "id": "B60",
-   "order": 114,
+   "order": 109,
    "phase": "A5",
    "size": "L",
    "status": "In progress",
@@ -345,8 +347,57 @@ window.BACKLOG = {
    "note": "Program v8 (d402b392) PASSED by Shemp as a patch on 2026-12-30: 84 of 84 sensor faults, 42 random prints, 40 random STOPs and cancels, killed app: all right; 1219 related tests. NOT joined before the owner's yes to B60-commands.md (checked against what was sent). Still to do: the new spool's amount (Zeppo, B60-new-spool-zeppo.md, words by Larry), the pages (Curly), which wait for the owner's cold test. Measure once on the real printer, hood down, before the first real use: how the nozzle cools with the fan on over a warm bed; with a broken sensor the 11 minutes could be too short there. PLA only. The new spool's amount (B60-spool-2.patch, 76933896, on top of v8) PASSED by Shemp too; joined only together with B60."
   },
   {
+   "id": "B83",
+   "order": 110,
+   "phase": "A5",
+   "size": "XS",
+   "status": "Blocked",
+   "depends": [
+    "B82"
+   ],
+   "read": [
+    "groucho-B82-note.md in the shared notes folder"
+   ],
+   "title": "Check the time left on the next long real print",
+   "description": "The rule of B82 was made with the owner's older prints, so their next long print is the first fair test. Run the same comparison on its log, reading only.",
+   "done_when": "From 10% on, the time shown was within about 15% of what was really left in a print of an hour or more made after B82. If not, Larry decides what changes.",
+   "note": "Waits for the owner's next long print with B82 in their app. Then Groucho or a tester compares; nothing for the owner to do but print."
+  },
+  {
+   "id": "B31",
+   "order": 111,
+   "phase": "A6",
+   "size": "S",
+   "status": "Blocked",
+   "depends": [],
+   "read": [
+    "vector3/filecheck.py",
+    "vector3/limits.toml"
+   ],
+   "title": "Keep prints off the metal clip",
+   "description": "A metal clip stands above the glass at the front centre of the bed. The file check does not know about it, so a wide part could send the nozzle into it. Have the owner measure how far it reaches, then refuse files that go low over it. Check the two small black clips at the back too.",
+   "done_when": "A file that goes low over a clip is refused, and the cube still passes.",
+   "note": "Waiting for the owner to measure, power off and cold: how far the front clip reaches in from the front edge of the glass, how wide it is and where, and how far it stands above the glass; the same for the two black clips at the back. Then the check can be built. Until then the owner has accepted the risk (diary, 2026-12-18)."
+  },
+  {
+   "id": "B18",
+   "order": 112,
+   "phase": "A6",
+   "size": "S",
+   "status": "Blocked",
+   "depends": [],
+   "read": [
+    "CONTEXT.md",
+    "printer/NOTES.md"
+   ],
+   "title": "Fix the Z jump at the low sticky spot",
+   "description": "The bed still jumps at one low height on the way up. Find whether it is the rod, a guide or something catching. A jump during a print would ruin the height.",
+   "done_when": "Five slow full-height trips with no jump, and the height repeats afterwards.",
+   "note": "Waiting for the owner, at the printer with the heat off: look for what the bed catches on at the low sticky height, then approve five slow full-height trips. Moving at F150 gets past it for now."
+  },
+  {
    "id": "B61",
-   "order": 115,
+   "order": 113,
    "phase": "A5",
    "size": "L",
    "status": "Backlog",
@@ -368,7 +419,7 @@ window.BACKLOG = {
   },
   {
    "id": "B59",
-   "order": 116,
+   "order": 114,
    "phase": "A5",
    "size": "S",
    "status": "In progress",
@@ -384,109 +435,8 @@ window.BACKLOG = {
    "note": "Page built by Groucho, v3 (3931112e) with Larry's changes, with Shemp (v2 had passed). NOT joined, even after a pass: Larry wants it to stay out of the app until a cube from the real OrcaSlicer and the real Cura was tried. Neither is on this Mac, and nothing was installed. For the owner: install one of the two, or shall this wait? Larry said yes to look and words of v3, and dropped the copy buttons, as the values are only a few characters long."
   },
   {
-   "id": "B98",
-   "order": 117,
-   "phase": "A2",
-   "size": "S",
-   "status": "Blocked",
-   "depends": [
-    "B66"
-   ],
-   "read": [
-    "../vector-3/team/reports/B66_pages.md",
-    "vector3/safety.py"
-   ],
-   "title": "Needless warnings and stops around a restart (safety.py), all on the safe side",
-   "description": "After a heater that stayed on, the warning does not go away while the USB link stays alive, even when the printer has been switched off and on. Pulling the cable out and in frees it. It errs on the safe side. The words on the page are repaired in B66; this ticket is about safety.py noticing the restart by itself.",
-   "done_when": "After a real restart of the printer the warning ends by itself. Without a restart it never ends by itself while the heater may still be on. No other warning or limit changes.",
-   "note": "Found by Moe on 2026-12-29; older than B66, so it is in the owner's app too. WAITS FOR THE OWNER: first a look, whether the app says that the connection is lost when the real printer is switched off at its power switch. If it does, this can hardly happen, and the ticket may be closed. If not, Harpo tells the owner what changes in safety.py and why, and asks. Curly: in that state the app also sends no more \"off\" until the USB link goes. Harpo read safety.py (_watch, _still_heating): that is on purpose, as the printer has confirmed \"off\" before and heats all the same, so only the power switch helps. For the owner's look, printer/NOTES.md line 149: on 14 December the USB port did vanish when the power was cut at the mains; the printer's own switch is not known. Second small thing in safety.py, from Curly, not urgent and on the safe side: when the printer restarts by itself during a print and the person presses Carry on within about a second, they are stopped once more for the same restart, and must press it again. B66 makes the page say so properly. Third small thing, from Moe, on the safe side: heating in the first moments after the printer starts can end in a needless \"sensor is not reading\" stop. Not tried with the app's own, slower timing. Fourth, from Groucho while on B102: the heat goes on and the cable comes out within about a second, before a temperature was read with the heat on. When the cable is back, the heat goes off, but the red page \"Switch the printer off now\" stays and says that it kept getting hotter with the heat off, which is not true. Cable out and in did not clear it; not tried whether switching the printer off does. Pretend printer: wrong at 0 and 0.3 s, one run each, right at 3 s. Scripts groucho-B102-probe_quick.py and groucho-B102-probe_homing.py in the shared notes folder. The owner was told on 2026-12-30."
-  },
-  {
-   "id": "B113",
-   "order": 117.5,
-   "phase": "A2",
-   "size": "S",
-   "status": "Blocked",
-   "depends": [
-    "B112"
-   ],
-   "read": [
-    "vector3/safety.py",
-    "../vector-3/team/reports/B112.md"
-   ],
-   "title": "Notice a bed that stays warm although it was turned off",
-   "description": "After \"off\" has been confirmed, the watchdog only notices a heater that gets hotter. A bed held at 50 or 60 °C, for example by a heater switch that is broken in the printer itself, is never noticed.",
-   "done_when": "A bed that does not cool after \"off\" brings the red page with the power switch, after a time that is written down with its reason. No false alarm from a warm room, a bed that cools slowly, or a sensor that stands still, tried with the owner's real cooling logs. The numbers are the owner's.",
-   "note": "From Harpo, Groucho and Larry, 2026-12-30. WAITS FOR THE OWNER: new limits in safety.py. First B112. Somebody then proposes numbers from the logs."
-  },
-  {
-   "id": "B87",
-   "order": 118,
-   "phase": "A2",
-   "size": "S",
-   "status": "Blocked",
-   "depends": [],
-   "read": [
-    "vector3/safety.py",
-    "../vector-3/team/reports/Stop_pressed_often.md"
-   ],
-   "title": "Rare false alarm after Stop: \"could not confirm the heaters are off\"",
-   "description": "The heat is off, but about 14 seconds after Stop the app says that it could not confirm it, and to use the power switch. It errs on the safe side. The watchdog had no good reading while the heat was on, so it does not know that the nozzle was only just switched off and may still climb a little. Seen 3 of 3 times when a print starts right after connecting and Stop is pressed 22 s after homing began; 0 of 10 when the app had been connected for 4 to 5 s. B46 avoids it for files with our start.",
-   "done_when": "The case above gives no false alarm in 20 tries, and a nozzle that really keeps heating after Stop still gives the alarm, as fast as today. No limit changes, and no check or test is weakened.",
-   "note": "WAITS FOR THE OWNER, after B46 is decided, as B46 avoids most of it. Plan by Groucho, 2026-12-29 (groucho-B87-plan.md in the shared notes folder): about five lines in safety.py; no limit, number or command changes. The price: in this rare case, a heater that is really stuck on is noticed after 20 to 50 s, as after every ordinary Stop, instead of often within 10 s. So the 'as fast as today' in done_when is only true compared with an ordinary Stop. Until then the app stays on the safe side, with a rare false alarm. Groucho, 2026-12-29: it can also come after Cancel; the print is then called \"failed\" instead of \"cancelled\". 5 of 192 runs on a very busy Mac. It makes one test in test_cooling.py shaky now and then. Shemp, 2026-12-30: test_cancelled_before_any_plastic is shaky for this very reason, about 1 of 40."
-  },
-  {
-   "id": "B83",
-   "order": 119,
-   "phase": "A5",
-   "size": "XS",
-   "status": "Blocked",
-   "depends": [
-    "B82"
-   ],
-   "read": [
-    "groucho-B82-note.md in the shared notes folder"
-   ],
-   "title": "Check the time left on the next long real print",
-   "description": "The rule of B82 was made with the owner's older prints, so their next long print is the first fair test. Run the same comparison on its log, reading only.",
-   "done_when": "From 10% on, the time shown was within about 15% of what was really left in a print of an hour or more made after B82. If not, Larry decides what changes.",
-   "note": "Waits for the owner's next long print with B82 in their app. Then Groucho or a tester compares; nothing for the owner to do but print."
-  },
-  {
-   "id": "B31",
-   "order": 120,
-   "phase": "A6",
-   "size": "S",
-   "status": "Blocked",
-   "depends": [],
-   "read": [
-    "vector3/filecheck.py",
-    "vector3/limits.toml"
-   ],
-   "title": "Keep prints off the metal clip",
-   "description": "A metal clip stands above the glass at the front centre of the bed. The file check does not know about it, so a wide part could send the nozzle into it. Have the owner measure how far it reaches, then refuse files that go low over it. Check the two small black clips at the back too.",
-   "done_when": "A file that goes low over a clip is refused, and the cube still passes.",
-   "note": "Waiting for the owner to measure, power off and cold: how far the front clip reaches in from the front edge of the glass, how wide it is and where, and how far it stands above the glass; the same for the two black clips at the back. Then the check can be built. Until then the owner has accepted the risk (diary, 2026-12-18)."
-  },
-  {
-   "id": "B18",
-   "order": 121,
-   "phase": "A6",
-   "size": "S",
-   "status": "Blocked",
-   "depends": [],
-   "read": [
-    "CONTEXT.md",
-    "printer/NOTES.md"
-   ],
-   "title": "Fix the Z jump at the low sticky spot",
-   "description": "The bed still jumps at one low height on the way up. Find whether it is the rod, a guide or something catching. A jump during a print would ruin the height.",
-   "done_when": "Five slow full-height trips with no jump, and the height repeats afterwards.",
-   "note": "Waiting for the owner, at the printer with the heat off: look for what the bed catches on at the low sticky height, then approve five slow full-height trips. Moving at F150 gets past it for now."
-  },
-  {
    "id": "B43",
-   "order": 122,
+   "order": 115,
    "phase": "A8",
    "size": "S",
    "status": "Blocked",
@@ -510,7 +460,7 @@ window.BACKLOG = {
   },
   {
    "id": "B45",
-   "order": 123,
+   "order": 116,
    "phase": "A4",
    "size": "M",
    "status": "Blocked",
@@ -528,6 +478,110 @@ window.BACKLOG = {
    "description": "For checking the bed by feel, mainly after levelling. Visit the four points in any order, nudge the bed up or down by 0.05 or 0.1 mm, see the live height compared with the last measured one, and measure a point again. The guided paper test stays the default. Heaters must be off. Do the pencil check once after each homing, not at every point. Always lower the bed before moving sideways, limit every step up near the nozzle, keep the safety floor, and stay at Y15 or more (metal clip). Home again if a reading looks wrong or the motors may have let go.",
    "done_when": "On the pretend printer, all four points can be visited in any order with one pencil check, and tests show the bed is lowered before each sideways move and never passes the floor. The owner has then tried it on the real printer after seeing the commands.",
    "note": "Waiting for the owner: is this still wanted? If yes, they must first agree to fewer pencil checks, which means less protection if the bed slips at the sticky spot (B18). Idea from the original Eaglemoss calibration screen. Still to decide: how far to lower the bed between points."
+  },
+  {
+   "id": "B98",
+   "order": 117,
+   "phase": "A2",
+   "size": "S",
+   "status": "Backlog",
+   "depends": [
+    "B66"
+   ],
+   "read": [
+    "../vector-3/team/reports/B66_pages.md",
+    "vector3/safety.py"
+   ],
+   "title": "Needless warnings and stops around a restart (safety.py), all on the safe side",
+   "description": "After a heater that stayed on, the warning does not go away while the USB link stays alive, even when the printer has been switched off and on. Pulling the cable out and in frees it. It errs on the safe side. The words on the page are repaired in B66; this ticket is about safety.py noticing the restart by itself.",
+   "done_when": "After a real restart of the printer the warning ends by itself. Without a restart it never ends by itself while the heater may still be on. No other warning or limit changes.",
+   "note": "PARKED on 2026-12-30 (Larry, after the owner's 'no invented problems'): found by us, not known to have been met by the owner. Not worked on unless the owner has seen it or asks."
+  },
+  {
+   "id": "B87",
+   "order": 118,
+   "phase": "A2",
+   "size": "S",
+   "status": "Backlog",
+   "depends": [],
+   "read": [
+    "vector3/safety.py",
+    "../vector-3/team/reports/Stop_pressed_often.md"
+   ],
+   "title": "Rare false alarm after Stop: \"could not confirm the heaters are off\"",
+   "description": "The heat is off, but about 14 seconds after Stop the app says that it could not confirm it, and to use the power switch. It errs on the safe side. The watchdog had no good reading while the heat was on, so it does not know that the nozzle was only just switched off and may still climb a little. Seen 3 of 3 times when a print starts right after connecting and Stop is pressed 22 s after homing began; 0 of 10 when the app had been connected for 4 to 5 s. B46 avoids it for files with our start.",
+   "done_when": "The case above gives no false alarm in 20 tries, and a nozzle that really keeps heating after Stop still gives the alarm, as fast as today. No limit changes, and no check or test is weakened.",
+   "note": "PARKED on 2026-12-30 (Larry, after the owner's 'no invented problems'): found by us, not known to have been met by the owner. Not worked on unless the owner has seen it or asks."
+  },
+  {
+   "id": "B113",
+   "order": 119,
+   "phase": "A2",
+   "size": "S",
+   "status": "Backlog",
+   "depends": [
+    "B112"
+   ],
+   "read": [
+    "vector3/safety.py",
+    "../vector-3/team/reports/B112.md"
+   ],
+   "title": "Notice a bed that stays warm although it was turned off",
+   "description": "After \"off\" has been confirmed, the watchdog only notices a heater that gets hotter. A bed held at 50 or 60 °C, for example by a heater switch that is broken in the printer itself, is never noticed.",
+   "done_when": "A bed that does not cool after \"off\" brings the red page with the power switch, after a time that is written down with its reason. No false alarm from a warm room, a bed that cools slowly, or a sensor that stands still, tried with the owner's real cooling logs. The numbers are the owner's.",
+   "note": "PARKED on 2026-12-30 with B112: never seen on the owner's printer. Not worked on unless the owner asks."
+  },
+  {
+   "id": "B117",
+   "order": 120,
+   "phase": "A2",
+   "size": "S",
+   "status": "Backlog",
+   "depends": [],
+   "read": [
+    "vector3/cooling.py",
+    "vector3/worker.py",
+    "../vector-3/team/reports/B62-shemp.md"
+   ],
+   "title": "Heat counts for the waiting time from the moment it is asked for, not from the next reading",
+   "description": "The nozzle is set to heat and the cable comes out before the next reading, about a second. The app never counts that heat. If the sensor is then loose too and reads cold, the app says that hands may go in, in the test with the nozzle really at 144 °C. With a good sensor it says \"Treat the nozzle as hot\". In the owner's app, on every page that asks too_soon_for_hands(). Two things must go wrong at once.",
+   "done_when": "As soon as a heating command may have gone out, too_soon_for_hands() counts from it, with the set temperature, also when no reading ever came, the cable came out, or the printer restarted. The same for the bed where hands wait for it. Hands never go in with the nozzle over 50 °C in Shemp's random walks, with the sensor right, stuck and out. A cold start and a normal wait are not longer than today. No safety file, no limit and nothing that is sent changes; if that cannot be, Harpo hears it first.",
+   "note": "STOPPED on 2026-12-30: like B112, a fault only made on purpose on the pretend printer, never seen on the owner's. Not worked on unless the owner asks for it. Patches and notes stay where they are, not joined."
+  },
+  {
+   "id": "B118",
+   "order": 121,
+   "phase": "A2",
+   "size": "S",
+   "status": "Backlog",
+   "depends": [],
+   "read": [
+    "vector3/window.py",
+    "vector3/panels/paper_test.py",
+    "vector3/proof.py",
+    "vector3/bed_height.py"
+   ],
+   "title": "A stuck disk never freezes the window, and STOP with it",
+   "description": "The window itself reads 9 small files from the disk at each temperature reading, about once a second, also during a print. If the disk got stuck, the window would freeze, and the STOP button with it. Old, and very rare.",
+   "done_when": "During a print, a loading and the Stop test, with every read and write of the settings folder held up for 60 s, the window goes on drawing, and STOP by click and by its key sends the first \"off\" as fast as today. What the pages show stays right: a change of printer, bed height, setup step or plastic is seen as soon as it is now. What locks heat (the Stop test, the bed height) is still read fresh from the disk at the moment of heating, never from memory. Only the window: STOP waiting outside the window is B119. No safety file changes.",
+   "note": "STOPPED on 2026-12-30: like B112, a fault only made on purpose on the pretend printer, never seen on the owner's. Not worked on unless the owner asks for it. Patches and notes stay where they are, not joined."
+  },
+  {
+   "id": "B119",
+   "order": 122,
+   "phase": "A2",
+   "size": "S",
+   "status": "Backlog",
+   "depends": [],
+   "read": [
+    "vector3/safety.py",
+    "vector3/link.py",
+    "vector3/proof.py"
+   ],
+   "title": "STOP never waits for a stuck disk",
+   "description": "Before each command that turns heat on, the app reads the Stop test's file while it holds the line to the printer. With that read held up in the middle of a pretend print, STOP did nothing for the 95 s that Zeppo watched: the heat stayed on, and the crash guard did not step in, as the watchdog goes on giving signs of life. Once the disk worked again, the heat was off in half a second. In the owner's app; very rare.",
+   "done_when": "With every read of the disk held up for as long as you like, at any moment of a print, a loading and the Stop test, STOP and closing turn the heat off within the times of a Stop today (restart included). The Stop test's file and the bed height are still read fresh before every heat, never from memory; if the disk does not answer in time, the heat is refused in plain words. STOP waits for nothing that has no time limit: every lock on its way is listed in the plan. No new command is sent and no limit changes. The crash guard itself never waits for the disk either: with its log stuck it goes on trying to turn the heat off.",
+   "note": "STOPPED on 2026-12-30: like B112, a fault only made on purpose on the pretend printer, never seen on the owner's. Not worked on unless the owner asks for it. Patches and notes stay where they are, not joined."
   }
  ]
 };

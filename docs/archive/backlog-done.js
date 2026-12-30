@@ -804,6 +804,42 @@ window.BACKLOG_ARCHIVE = [
   "note": "Built: on an unmeasured printer the first corner is not turned, and the others are matched to it. A height outside 129.1-135.1 is explained at the first point. Tested on the pretend printer only."
  },
  {
+  "id": "B112",
+  "order": 100.5,
+  "phase": "A2",
+  "size": "S",
+  "status": "Won't fix",
+  "depends": [],
+  "read": [
+   "vector3/safety.py",
+   "vector3/link.py",
+   "tests/test_safety.py"
+  ],
+  "title": "Stop and closing the app can say \"heaters off\" while a heater is still on, if the command arrives damaged",
+  "description": "Moe, team/reports/B112.md: Stop sends M104 S0 and M140 S0 once, without a checksum. If one arrives damaged, the printer often takes it for another command and still says \"ok\" (40 of 56 one-bit damages). A nozzle left on is noticed after 31 to 61 s; a bed already at 50 or 60 is NEVER noticed. Also with two stray replies during the Stop and the hood up. Never seen in the logs (436,356 lines sent), but damage to such a line may not show there. test_safety.py::test_stop_in_the_middle_of_a_print failed once on a busy Mac: Stop said \"heaters off\" while the pretend printer still had a heater set. Curly thinks it is the test: it sends its print with Printrun's startprint, which vector3/ never uses, so the reply to a print line can be taken for the reply to \"heat off\". Not proven.",
+  "done_when": "One damaged M104 S0 or M140 S0 at any Stop, and two stray replies with the hood up, no longer leave a heater on unnoticed: tried with every one-bit damage and every lost letter from Moe's report, with nozzle and bed at every temperature the app allows, ABS included. The page says \"Heaters are off\" only when that is so. A normal Stop is not slower, and gives no new false alarm (1000 Stops, also on a busy Mac). The old test sends its print as the app does and is not made weaker. safety.py and link.py change: the owner hears it first. New after a Stop: M110 N-1, N0 M104 S0 and N1 M140 S0 with check sums, then N2 M105, also with a check sum, whose answer must have temperatures in it. They need the owner's yes before it goes into the app. The line counting is never started again while a print's lines are going. A Stop does not end in a restart more often than before. The same holds for closing the app and for Disconnect while something is hot: there nobody watches afterwards, so the guard is sent away only after the checked answer.",
+  "note": "THE OWNER DECIDED on 2026-12-30: won't do. It was only ever made to happen on purpose on the pretend printer; no sign of it in 53 logs. groucho-B112-5.patch (403a5b45) stays in the notes folder, not joined."
+ },
+ {
+  "id": "B116",
+  "order": 100.6,
+  "phase": "A2",
+  "size": "S",
+  "status": "Won't fix",
+  "depends": [
+   "B112"
+  ],
+  "read": [
+   "vector3/proof.py",
+   "vector3/panels/setup.py",
+   "vector3/stop_test.py"
+  ],
+  "title": "After B112 the app asks for the Stop test once more",
+  "description": "B112 changes what Stop sends, so the Stop that was proven is no longer the one in the app. proof.VERSION goes from 1 to 2: heat and printing on a real printer stay locked until the Stop test has passed again. When the file is whole but of an older version, setup and wherever heat is refused say: \"STOP has been improved, so it has to be proven once more on this printer. Until then the app will not heat it or print on it. Do the Stop test again, under Set up. It takes about ten minutes. Everything else in your setup stays done.\" In the list of steps: \"The Stop test, once more\". Never tested: the words of today.",
+  "done_when": "A file of version 1 locks heat and asks with the new words; bed height, levelling, profile and filament stay done; a pass unlocks it for good; practice is never locked; a real print cannot start by any way before it. A damaged file still counts as never tested. In the same version as B112, never later and never without it.",
+  "note": "Falls away with B112 (owner, 2026-12-30). Not joined."
+ },
+ {
   "id": "B114",
   "order": 100.7,
   "phase": "A5",
