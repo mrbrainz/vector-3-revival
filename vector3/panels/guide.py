@@ -55,6 +55,9 @@ CHANGES = (
     ("The app has better settings for PrusaSlicer",
      "It tells you when it opens. Open Set up PrusaSlicer again, then slice and export again. Files you "
      "made earlier keep the old settings."),
+    ("Nothing comes out, or the filament is stuck",
+     "Do not pull hard: it can snap inside the print head. Open Filament and press Clear a jam. It takes you "
+     "through it."),
     ("You want to print ABS",
      "The app's settings are for PLA. In PrusaSlicer, start from Vector 3 PLA and change these in Filament "
      "Settings: type ABS, nozzle 230 °C and bed 60 °C, both in both boxes. Under Cooling, switch off Enable "

@@ -189,7 +189,8 @@ def test_every_place_and_every_link(window, page, monkeypatch):
             if step.place:
                 assert page.go.text() == f"Go to {step.place}"
                 page.go.click()
-                assert window.place == step.place
+                assert window.place == (places.FILAMENT if step.place == places.JAM else step.place)
+                assert window.jam.isVisible() == (step.place == places.JAM)
                 go(window, places.HELP)                         # and it is where it was
                 assert step.title in shown(page)
     assert not opened

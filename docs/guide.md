@@ -147,6 +147,18 @@ Filament is the plastic thread the printer melts. This printer takes **1.75 mm**
 
 **If the spool has no label,** do not trust a bend test: filament thought to be PLA bent and went white instead of snapping. [One printer] If it does not flow easily at 190 °C, stop. Do not raise the temperature to force it.
 
+## When the filament is stuck
+
+**Do not pull it.** On one printer, pulling snapped the filament inside the head, twice. Pushing the stuck piece down and out through a hot nozzle did work. [One printer]
+
+In the app, open Filament and press **Clear a jam**. It asks a few questions first, and then takes you through it:
+
+1. It heats the nozzle to 225 °C, also for PLA, and pushes 3 mm at a time until something comes out. Dark plastic is normal.
+2. You go on until it comes out clean.
+3. A last test shows whether plastic comes out in a smooth, steady line. For PLA the nozzle cools down first, to do that test at 190 °C.
+
+Stay with the printer, with the hood closed and a window open, and keep pets, birds above all, out of the room. The nozzle stays at 225 °C for 12 minutes at the most, then the heat goes off by itself. It also goes off after 2 minutes without a press. Before you lift the hood, also between two tries, let the nozzle cool to under 50 °C. After two tries that did not work the app stops: more tries can make it worse, so ask somebody who knows 3D printers. Whether 225 °C clears every jam is not known. [Our advice]
+
 ## During a print
 
 - Stay near, and watch the whole first layer.

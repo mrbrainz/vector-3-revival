@@ -34,7 +34,7 @@ Mac desktop app for an Eaglemoss Vector 3 3D printer. Python 3.12, PySide6 (Qt) 
 ## Printer safety (mains power and heaters; overrides ticket text)
 - Any script run outside `tools/test.py` must set `VECTOR3_SETTINGS` to a temporary folder first: without it, it can overwrite the owner's chosen printer and bed height (this happened on 2026-12-17).
 - Develop against the fake printer. Never heat, move or change state on the real printer until the owner has seen the exact commands and confirmed they are beside it.
-- Limits live in `vector3/limits.toml`: PLA 210/60 C (start at 190/50), ABS 230/80 C (unlocked by the owner, B90; the manual says 240-260/90-100). `[hot]` holds the rules for a nozzle set over 210 C, whatever plastic is chosen. Cut heat at 15 C over the nozzle target or 10 C over the bed target. Only the owner can change or unlock them.
+- Limits live in `vector3/limits.toml`: PLA 210/60 C (start at 190/50), ABS 230/80 C (unlocked by the owner, B90; the manual says 240-260/90-100). `[hot]` holds the rules for a nozzle set over 210 C, whatever plastic is chosen. `[jam]` allows 225 C for PLA too, only while a jam is being cleared: `Supervisor.begin_jam()`, one heating at a time, ended by turning the heat off (B100). The job is `jam.py` (B101), its page `panels/jam.py` (B62), shown instead of the Filament card. Cut heat at 15 C over the nozzle target or 10 C over the bed target. Only the owner can change or unlock them.
 - Never leave a heater on. Every exit path, including errors, sends `M104 S0` and `M140 S0`.
 - No firmware flashing or EEPROM writes (`M500`, `M502`). The power switch is the only real emergency stop; the UI must say so.
 

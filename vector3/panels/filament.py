@@ -61,6 +61,8 @@ NOT_PULLING = ("If the filament goes the wrong way, or does not move, press \"St
 WHILE_COLD = f"Do this while the nozzle is cold, under {NOZZLE_COOL} °C:"
 HOOD_DOWN = ", and keep the hood down until then"
 STILL_HOT = "Not yet: the nozzle is still hot"
+SENSOR_FIRST = (f"Switch the printer off and let it cool for at least {MINUTES_WHEN_OFF} minutes before you look at it. Do "
+                "not heat it again until the sensor is fixed.")
 BEFORE = {
     True: f"""{WHILE_COLD}
 1. Lift the hood. Make sure there is a clear gap of a few centimetres under the nozzle, \
@@ -120,6 +122,7 @@ class Run:
         self.pushed = 0                 # mm that the printer was told to push in, also if cut short
         self.real = False               # not in practice
         self.good = False               # the person saw that it worked
+        self.poor = False               # or that it did not: it may be a jam
         self.name = "Loading" if loading else "Unloading"
 
 
@@ -173,6 +176,7 @@ class FilamentPanel(QGroupBox):
     _finished = Signal(str, object, object)     # step, Run, Future
     job_changed = Signal()              # another step: look at `hot` again
     used = Signal(str, float)           # plastic and mm: once for each loading on a real printer
+    jam_wanted = Signal()               # to the page for clearing a jam
     loaded = Signal()                   # plastic came out smoothly, and the heat is off
 
     CHOOSE, PREPARE, HEATING, READY, FEEDING, ASK, COOLING, ENDED = (
@@ -227,9 +231,10 @@ class FilamentPanel(QGroupBox):
         self.good = button(self._good)
         self.poor = button(self._poor)
         self.leave = button(self._leave_early)
+        self.jam = button(self.jam_wanted.emit)
         self.back = button(self._back)
         self.buttons = (self.load, self.unload, self.heat, self.feed, self.good, self.poor,
-                        self.leave, self.back)
+                        self.leave, self.jam, self.back)
         layout.addWidget(self.note)
         self.keys = []
         for number, answer in enumerate((self.feed, self.good, self.poor), 1):
@@ -241,6 +246,7 @@ class FilamentPanel(QGroupBox):
             self.keys.append(key)
         self.load.setText("Load filament")
         self.unload.setText("Unload filament")
+        self.jam.setText(places.JAM)
         style.role(self.heat, "main")
 
         self._finished.connect(self._job_finished, Qt.ConnectionType.QueuedConnection)
@@ -315,6 +321,7 @@ class FilamentPanel(QGroupBox):
 
     def _poor(self):
         if self.step == self.ASK:
+            self.run.poor = True
             self._leave(f"{self.run.name} stopped",
                         POOR[self.run.loading].format_map(self.run.melt._asdict()))
 
@@ -461,8 +468,7 @@ class FilamentPanel(QGroupBox):
     def _what_now(self, result):
         """What to do about the reason, if this page knows more than the watchdog that gave it."""
         if "while it was heating" in result.reason:
-            return (f"Switch the printer off and let it cool for at least {MINUTES_WHEN_OFF} minutes "
-                    "before you look at it. Do not heat it again until the sensor is fixed.")
+            return SENSOR_FIRST
         cool = "nozzle only got to" in result.reason and result.heaters_off
         return self.run.melt.again if cool and self.run and self.run.melt else ""
 
@@ -566,7 +572,7 @@ class FilamentPanel(QGroupBox):
             words = places.not_said_yet(why_not) or (self._choice and self._choice.to_do) or (
                 "The app heats the nozzle, moves the filament a little at a time, then turns "
                 "the heat off.")
-            shown = [self.load, self.unload]
+            shown = [self.load, self.unload, self.jam]
         elif step == self.PREPARE:
             heading = "Before loading" if loading else "Before unloading"
             words, note = BEFORE[loading], places.not_said_yet(why_not)
@@ -616,7 +622,7 @@ class FilamentPanel(QGroupBox):
         else:
             heading, words = self._ending
             words = self._worker.as_it_is_now(words, "the app stopped here")
-            shown = [self.back]
+            shown = [self.jam, self.back] if self.run.poor else [self.back]
 
         self.heading.setText(heading)
         self.words.setText(words)
@@ -636,6 +642,7 @@ class FilamentPanel(QGroupBox):
             button.setVisible(button in shown)
         self.load.setEnabled(not why_not)
         self.unload.setEnabled(not why_not)
+        self.jam.setEnabled(not self._worker.in_the_way())
         self.heat.setEnabled(not why_not and self.checked.isChecked())
         can_feed = step in (self.READY, self.ASK) and not self._busy and left > 0
         if can_feed and not self.feed.isEnabled():

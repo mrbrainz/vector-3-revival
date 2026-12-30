@@ -187,6 +187,9 @@ class MainWindow(QMainWindow):
             self._put(made, place)
 
         self.filament.take_in(self.material)
+        self.filament.jam_wanted.connect(self.jam.open)
+        self.jam.alone.connect(self.filament.setHidden)     # one or the other
+        self.jam.alone.connect(self.spool.stay_away)
 
         column = QVBoxLayout()
         for page in self.pages.values():
@@ -231,13 +234,14 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(whole)
         self.printing.record_with(self.past.recorder)
         self.filament.used.connect(self.past.recorder.used)
+        self.jam.used.connect(self.past.recorder.used)
         self.spool.record_with(self.past.recorder)
         self.filament.loaded.connect(self._ask_which_spool)
         self.filament.job_changed.connect(lambda: self.spool.stay_away(self.filament.under_way))
         self.printing.past_wanted.connect(self._open_past)
         self.help_print.listen_to(self.past.recorder)
         self.help_print.print_wanted.connect(self._open_past)
-        self.help_print.place_wanted.connect(self.open_place)
+        self.help_print.place_wanted.connect(self._place_wanted)
         self.help_print.guide_wanted.connect(self.show_guide)
         self.help_print.alone.connect(self.guide.setHidden)
         for asked in (self.printing.turned_out, self.past.turned_out):
@@ -288,6 +292,7 @@ class MainWindow(QMainWindow):
         self.paper_test.levelled.connect(self.setup.levelled)
         self.filament.loaded.connect(self.setup.filament_loaded)
         self.filament.job_changed.connect(self._filament_changed)
+        self.jam.job_changed.connect(self._filament_changed)
         # Shortly after the news, once every panel has heard it too.
         self._status_soon = QTimer(self, singleShot=True, interval=30)
         self._status_soon.timeout.connect(self._show_statuses)
@@ -400,7 +405,23 @@ class MainWindow(QMainWindow):
     def _go_to(self, name):
         if name == "slicer":
             self.slicer.call_for()
+        elif name == "filament":
+            self.jam.put_away()
         self._go_to_step(getattr(self, name))
+
+    def _place_wanted(self, name):
+        """From the help, which sends people to one of two cards on the Filament page."""
+        if name == places.JAM:
+            self.jam.open()
+            name = places.FILAMENT
+        elif name == places.FILAMENT:
+            self.jam.put_away()
+        self.open_place(name)
+
+    @property
+    def _hot_job(self):
+        """Moving filament, or clearing a jam: leaving the page ends it."""
+        return self.filament.hot or self.jam.hot
 
     def _open_past(self, key):
         self.past.open(key)
@@ -411,9 +432,9 @@ class MainWindow(QMainWindow):
         self.show_panel(self.help_print)
 
     def open_place(self, name, panel=None):
-        """The one way to another place, as leaving a hot filament job ends it."""
+        """The one way to another place, as leaving a hot filament job, or a jam, ends it."""
         self._wanted = None
-        if name != self.place and self.filament.hot and self.place_of(self.filament) == self.place:
+        if name != self.place and self._hot_job and self.place_of(self.filament) == self.place:
             self._wanted = name, panel
         elif name != self.place:
             self._show_place(name)
@@ -452,7 +473,7 @@ class MainWindow(QMainWindow):
 
     def _show_place(self, name):
         if self.place:
-            self.pages[self.place].hide()       # the filament panel turns its heat off here
+            self.pages[self.place].hide()       # a hot job with the filament turns its heat off here
         self.place = ""
         self._settle_setup()
         # The one place that can go away: its panel has just moved.
@@ -550,7 +571,7 @@ class MainWindow(QMainWindow):
 
     def _ask_to_leave(self, asked):
         self.leaving.setVisible(asked)
-        self.filament.keys_off = asked      # a key answers one question at a time
+        self.filament.keys_off = self.jam.keys_off = asked      # a key answers one question at a time
 
     def _stay(self):
         self._wanted = None
@@ -566,7 +587,7 @@ class MainWindow(QMainWindow):
 
     def _filament_changed(self):
         """The job may end by itself, or by Stop, while the question is there."""
-        if self._wanted is not None and not self.filament.hot:
+        if self._wanted is not None and not self._hot_job:
             self._stay()
 
     def _ask_which_spool(self):

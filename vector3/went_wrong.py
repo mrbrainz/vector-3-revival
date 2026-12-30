@@ -10,7 +10,8 @@
 - `why` goes after "Why:" and `still` after "Still no better:", so they begin with a small letter.
 - Show `title`, `how`, `why`, then `known` (how well it is known, with `known_more` after it if
   there is any), and "Read more" if there is a `link`.
-- `place` is where in the app the step is done, "" if it is not: it can have a button there.
+- `place` is where in the app the step is done, or places.JAM, "" if it is not: it can have a
+  button there.
 - `sets` is for the tests, not the page: what the step tells people to set, by its name in a
   slicer profile. "nozzle" and "bed" are temperatures. "nozzle_height" is a change in mm,
   higher above 0, and only ever done with the app's own buttons.
@@ -20,6 +21,7 @@
 from dataclasses import dataclass, field
 
 from .cooling import MINUTES_WHEN_OFF
+from .places import JAM
 
 SEEN = "Seen on one printer"                    # a good clue, not a promise
 OTHERS = "Advice for other printers"            # from people who make slicers
@@ -214,13 +216,14 @@ PROBLEMS = (
                  known=COMMON,
                  place="Filament"),
             Step("If nothing comes out, stop: it may be a jam.",
-                 how="Turn the heat off. Do not push new filament in behind the old piece, do "
-                     "not pull hard, and do not heat it more to force it.",
+                 how="Turn the heat off. Do not pull hard, and do not push or heat it more to force it "
+                     "by yourself. In the app: Filament, then Clear a jam. It takes you through it.",
                  why="on one printer, a new piece pushed in behind the old one jammed, and "
                      "pulling snapped the filament inside the head.",
-                 known=SEEN),),
-        still="the app cannot clear a jam yet. Turn the heat off and stop there, as more tries "
-              "can make it worse. Ask somebody who knows 3D printers."),
+                 known=SEEN,
+                 place=JAM),),
+        still="if the app could not clear the jam either, turn the heat off and stop there, as more "
+              "tries can make it worse. Ask somebody who knows 3D printers."),
     Problem("corners", "The corners lift", first=False,
         looks="The middle holds, but the corners curl up from the bed.",
         steps=(

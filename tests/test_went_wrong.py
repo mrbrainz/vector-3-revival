@@ -7,6 +7,7 @@ import pytest
 
 from vector3 import bed_height, went_wrong as W
 from vector3.gate import Limits
+from vector3.places import JAM
 
 STEPS = [(f"{problem.key} {number}", step) for problem in W.PROBLEMS
          for number, step in enumerate(problem.steps, 1)]
@@ -82,9 +83,9 @@ def test_each_step_says_what_why_and_how_well_it_is_known(step):
     if step.known == W.OTHERS:
         assert step.link                        # a tip from others has its source
     assert step.link == "" or step.link.startswith((W.PRUSA, W.SIMPLIFY))
-    assert step.place in ("", "Bed", "Filament")
+    assert step.place in ("", "Bed", "Filament", JAM)
     if step.place and "In the app" in step.how:
-        assert f"In the app: {step.place}, then" in step.how
+        assert f"In the app: {step.place}, then" in step.how or f"Filament, then {JAM}." in step.how
 
 
 # ---- never past a limit --------------------------------------------------------------

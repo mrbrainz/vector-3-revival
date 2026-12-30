@@ -55,6 +55,10 @@ def test_every_panel_has_a_place_and_one_place_shows_at_a_time(window):
         assert shown and all(window.place_of(panel) == name for panel in shown)
         assert [n for n, b in window.places.buttons.items() if b.isChecked()] == [name]
         seen += shown
+        if name == places.FILAMENT:             # its other card shows instead of the first
+            window.filament.jam.click()
+            assert window.jam.isVisible() and not window.filament.isVisible()
+            seen.append(window.jam)
     assert not window.spool.isVisible()         # until there is something to say: see test_spool.py
     seen.append(window.spool)
     assert len(seen) == len(window.panels) and set(seen) == set(window.panels)

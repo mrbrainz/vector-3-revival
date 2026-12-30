@@ -68,7 +68,8 @@ PRESS_CARRY_ON = "Press Carry on to use the printer again. It does not continue 
 
 def guard_ended_it(words):
     """First what happened, as Past prints says it, and then what there is to do about it."""
-    return words.replace(NO_GUARD, GUARD_AND_PRINT).replace(GUARD_HAD, GUARD_AND_PRINT)
+    return (words.replace(NO_GUARD, GUARD_AND_PRINT).replace(GUARD_HAD, GUARD_AND_PRINT)
+            .replace(f"{GUARD_AND_PRINT} It turns", f"{GUARD_AND_PRINT} The guard turns"))
 
 
 def without_guard(ending, begun):

@@ -29,6 +29,12 @@ def plain(label):
     return label.text().replace("\u200b", "")
 
 
+def of_a_print(words):
+    """What was done comes first, so "It" would be the app."""
+    return (words.replace(NO_GUARD, GUARD_AND_PRINT).replace(GUARD_HAD, GUARD_AND_PRINT)
+            .replace("It turns the heaters off", "The guard turns the heaters off"))
+
+
 def heaters_off(window):
     return printer(window).nozzle.target == printer(window).bed.target == 0
 
@@ -115,8 +121,8 @@ def test_during_a_print(ready, carry_on_first):  # noqa: F811
         carry_on(window)
         run_until(lambda: not carry_on_shown(window) and not window.worker.link.gate.stopped)
     page = panel.ended_detail
-    run_until(lambda: plain(page).startswith(GUARD_GONE.replace(NO_GUARD, GUARD_AND_PRINT)))
-    do_what_it_says(window, lambda: run_until(lambda: plain(page).startswith(GUARD_NEXT.replace(GUARD_HAD, GUARD_AND_PRINT))))
+    run_until(lambda: plain(page).startswith(of_a_print(GUARD_GONE)))
+    do_what_it_says(window, lambda: run_until(lambda: plain(page).startswith(of_a_print(GUARD_NEXT))))
     go(window, places.PRINT)            # it no longer asks for what has been done
     assert page.isVisible() and plain(page).startswith(GUARD_BACK.format("the app stopped the print")) and IF_AGAIN not in plain(page)
     assert "The bed was not lowered" in plain(page)

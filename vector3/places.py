@@ -2,6 +2,7 @@
 SET_UP, PRINT, FILAMENT, BED, PAST, HELP, PRINTER, SETTINGS = (
     "Set up", "Print", "Filament", "Bed", "Past prints", "Help", "Printer", "Settings")
 PLACES = (SET_UP, PRINT, FILAMENT, BED, PAST, HELP, PRINTER, SETTINGS)
+JAM = "Clear a jam"             # not a place of its own: it opens on the Filament page
 
 THE_PRINT = "The print"         # what a print is called while it has the printer
 
