@@ -469,7 +469,8 @@ def test_practice_never_looks_measured(person, files):  # noqa: F811
     assert word() == "Practice only"
     person.press("save")
     run_until(lambda: person.panel.page == "start" and not window.worker.in_the_way(), 30)
-    assert word() == "Practice only" and not bed_height.is_measured() and bed_height.PRACTICE.exists()
+    assert word() == "Practice only" and not bed_height.is_measured()
+    assert (bed_height.PRACTICE / "measured_height.toml").exists()
     window.connection.port.unplug()
     run_until(lambda: window.worker.link.state == L.DISCONNECTED, 30)
     run_until(lambda: word() == "Not measured", 5)

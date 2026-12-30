@@ -7,7 +7,7 @@ import pytest
 from app_helpers import go, heat, meddle, printer, run_until
 from test_bed_height import files  # noqa: F401  (temporary copies of everything saved)
 
-from vector3 import bed_height, fake_printer, moves, paper_test, places
+from vector3 import bed_height, fake_printer, last_in, moves, paper_test, places
 from vector3 import link as L
 from vector3.gate import Limits
 from vector3.paper_test import (BIGGEST_STEP, DRAGS, LOOSE, MOST_SHEETS, PENCIL, POINTS, STUCK, GiveUp,
@@ -143,7 +143,9 @@ def for_real(monkeypatch):
 
 
 def nothing_saved(files):  # noqa: F811
-    return (not bed_height.height_file().exists() and not bed_height.PRACTICE.exists()
+    """No height, for real or in practice. Which plastic was last in is kept in the same practice folder."""
+    practice = {each.name for each in bed_height.PRACTICE.glob("*")} - {last_in.PRACTICE.name}
+    return (not bed_height.height_file().exists() and not practice
             and not files.exists() and Limits().z_bottom == 134.1)
 
 
