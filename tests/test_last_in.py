@@ -432,12 +432,14 @@ def test_pla_chosen_for_another_printer_does_not_count_here(app):
     run_until(lambda: window.worker.link.state == L.DISCONNECTED and not window.worker.doing)
     choose_pla(window)
     run_until(lambda: material(window) == "PLA")        # no printer is chosen, so nothing is known
+    run_until(window.connection.button.isEnabled)       # grey for a moment after every job
     window.connection.button.click()
     run_until(lambda: window.worker.link.state == L.READY)
     assert material(window) == "" and window.material.standing == "Not chosen"
     window.worker.disconnect_printer()
     run_until(lambda: window.worker.link.state == L.DISCONNECTED and not window.worker.doing)
     window.worker.choose_material("ABS")                # this one is no danger, and stays
+    run_until(window.connection.button.isEnabled)       # grey for a moment after every job
     window.connection.button.click()
     run_until(lambda: window.worker.link.state == L.READY)
     assert material(window) == "ABS"
