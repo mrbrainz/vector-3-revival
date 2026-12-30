@@ -237,8 +237,10 @@ class PrinterWorker(QObject):
         """Heaters off and let go of the port. The app stays open."""
         return self.submit(lambda _: self._disconnect(), "Disconnecting")
 
-    def choose_material(self, name):
-        future = self.submit(lambda _: self._choose(name), "Changing material")
+    def choose_material(self, name, nozzle=None):
+        """`nozzle`: which_nozzle when the person chose. It may be another one by the time it is done."""
+        nozzle = nozzle or self.which_nozzle
+        future = self.submit(lambda _: self._choose(name, nozzle), "Changing material")
         if future.done() and (future.cancelled() or future.exception()):
             self._tell_material()       # the window already shows the new one
         return future
@@ -404,8 +406,7 @@ class PrinterWorker(QObject):
             ports.check_may_connect(port)
         bed_height.use(self.limits)         # whatever happened since the app was opened
         chosen, last = self.link.gate.material, self.last_in.read(port)
-        if chosen and chosen.name != STAYS and last != chosen.name and (
-                last or self.limits.materials[STAYS].unlocked):
+        if chosen and self._must_ask(chosen.name, last):
             self.link.gate.material = None  # it was chosen for another printer: ask for this one
             self._tell_material()
         try:
@@ -436,8 +437,14 @@ class PrinterWorker(QObject):
         if not result.heaters_off:
             raise L.LinkError(result.message)
 
-    def _choose(self, name):
+    def _must_ask(self, name, last):
+        """Whether a plastic chosen for no printer yet, or another one, could block this nozzle."""
+        return name != STAYS and last != name and bool(last or self.limits.materials[STAYS].unlocked)
+
+    def _choose(self, name, nozzle):
         try:
+            if nozzle != self.which_nozzle and self._must_ask(name, self.last_plastic):
+                return                      # chosen just before it was connected: ask for this one
             with self._news:
                 self.link.gate.choose_material(name)
                 self._lent = False          # from now on it is the person's own choice

@@ -90,15 +90,15 @@ class MaterialPanel(QWidget):
         self._show("")
 
     def _choose(self, name):
-        chosen = self._material
+        chosen, nozzle = self._material, self._worker.which_nozzle
         last = self._worker.last_plastic
         if name == TO and FROM in (chosen, last):
             stay = f"stay on {FROM}" if chosen == FROM else f"choose {FROM}"
             self._put(chosen, IS_IT_OUT_HEADING, IS_IT_OUT.format(stay=stay), f"No: {stay}", f"Yes: choose {TO}")
-        elif name == TO != last and self._unlocked(FROM) and self._worker.which_nozzle != NO_PRINTER:
+        elif name == TO != last and self._unlocked(FROM) and nozzle != NO_PRINTER:
             self._put(chosen, MAYBE_HEADING, MAYBE, f"Yes, or not sure: choose {FROM}", f"No: choose {TO}")
         else:
-            self._worker.choose_material(name)
+            self._worker.choose_material(name, nozzle)
 
     def _put(self, chosen, heading, words, stay, clean):
         """The question. The first button always means ABS, and the second one PLA."""
@@ -138,14 +138,14 @@ class MaterialPanel(QWidget):
         if self.asking.text() == MAYBE_HEADING:
             self._not_sure = self._asked_of
         if self._material != FROM and self._unlocked(FROM):
-            self._worker.choose_material(FROM)
+            self._worker.choose_material(FROM, self._asked_of)
 
     def _clean(self):
         self._ask(False)
         if self._worker.which_nozzle != self._asked_of:
             return
         self._worker.came_clean(TO)
-        self._worker.choose_material(TO)
+        self._worker.choose_material(TO, self._asked_of)
 
     def hideEvent(self, event):
         """Gone to another card or place without an answer: the plastic stays what it was."""

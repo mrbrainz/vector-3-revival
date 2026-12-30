@@ -12,6 +12,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QLabel, QLineEdit
 from test_app import abs_locked      # noqa: F401  (a fixture)
 
+from vector3 import link as L
 from vector3 import style, places
 from vector3.gate import Refused
 from vector3.panels import filament as F
@@ -411,6 +412,33 @@ def test_waits_until_a_warm_nozzle_has_cooled(connected, monkeypatch):
     assert "under 100" not in panel.note.text()
 
 
+@pytest.mark.parametrize("last, plastic, kept", [
+    ("", "PLA", False), ("ABS", "PLA", False), ("PLA", "PLA", True), ("", "ABS", True)])
+def test_a_plastic_chosen_in_the_same_moment_as_connect(window, last, plastic, kept):
+    """B108: it was chosen for no printer, but carried out after connecting, and nobody was asked."""
+    worker = window.worker
+    go(window, places.FILAMENT)
+    held = threading.Event()
+    worker.submit(lambda _: held.wait(10), "Holding it up")
+    window.connection.button.click()
+    if last:
+        worker.last_in.going_in(last, window.connection.port.path)
+    assert worker.link.state == L.DISCONNECTED
+    before = worker.which_nozzle
+    done = worker.choose_material(plastic, before)      # as the click does if nothing was asked
+    held.set()
+    run_until(done.done)
+    assert worker.link.state == L.READY
+    chosen = worker.link.gate.material
+    assert (chosen.name if chosen else "") == (plastic if kept else "")
+    run_until(lambda: window.material.buttons["PLA"].isEnabled())
+    assert window.material.buttons[plastic].isChecked() is kept
+    assert window.filament.load.isEnabled() is kept
+    if not kept:
+        window.material.buttons["PLA"].click()
+        assert not window.material.question.isHidden()
+
+
 # ---- the plastic is part of the page ---------------------------------------------------
 def test_the_choice_of_plastic_is_on_top_until_it_is_made(window):
     panel, material = window.filament, window.material
@@ -434,6 +462,7 @@ def test_space_after_choosing_the_plastic_presses_nothing(window):
     go(window, places.FILAMENT)
     window.activateWindow()
     window.connection.button.click()
+    run_until(lambda: window.worker.link.state == L.READY and not window.worker.doing)     # else it is not asked
     run_until(pla.isEnabled)
     pla.setFocus()
     QTest.mouseClick(pla, Qt.MouseButton.LeftButton)
