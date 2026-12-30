@@ -61,6 +61,7 @@ NOT_PULLING = ("If the filament goes the wrong way, or does not move, press \"St
 WHILE_COLD = (f"Do this while the nozzle is cold: under {NOZZLE_COOL} °C, and at least {HANDS_MINUTES} "
               "minutes after it was last hot.")
 HOOD_DOWN = ", and keep the hood down until then"
+NO_READING = "The app cannot read the nozzle now. Treat it as hot."
 NEEDS_TIME = "Not yet: the nozzle needs more time"
 BEFORE = {
     True: f"""{WHILE_COLD}
@@ -244,6 +245,8 @@ class FilamentPanel(QGroupBox):
         worker.stopping.connect(self._stopping)
         worker.stopped.connect(self._stopped)
         worker.restarted.connect(self._stopping)
+        self._minutes = QTimer(self, interval=5000)      # no readings come with the cable out
+        self._minutes.timeout.connect(self._refresh)
         self._clock = QTimer(self, interval=200)
         self._clock.timeout.connect(self._tick)
         self._refresh()
@@ -524,7 +527,10 @@ class FilamentPanel(QGroupBox):
         """Before the steps that begin with "Lift the hood"."""
         if self.step != self.PREPARE:
             return ""
-        return self._worker.too_soon_for_hands(HOOD_DOWN)
+        if why := self._worker.too_soon_for_hands(HOOD_DOWN):
+            return why
+        no_reading = self._nozzle is None or self._worker.link.state != L.READY
+        return NO_READING if self._waited and no_reading else ""
 
     def _show_time_left(self):
         left = max(0, int(self._deadline - time.monotonic() + 0.99)) if self._deadline else 0
@@ -538,6 +544,8 @@ class FilamentPanel(QGroupBox):
     def _refresh(self, *_, nozzle=None):
         step, loading = self.step, self.run is None or self.run.loading
         too_soon = self._too_soon()
+        if bool(too_soon) != self._minutes.isActive():
+            self._minutes.start() if too_soon else self._minutes.stop()
         why_not = self._why_not(too_soon) if step in (self.CHOOSE, self.PREPARE) else ""
         left = MOST_FEEDS - self.run.feeds if self.run else MOST_FEEDS
         note, so_far, fumes, shown = "", "", "", []

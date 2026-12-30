@@ -4,7 +4,7 @@ from app_helpers import go, heat, printer, run_until, time_to_cool, wait_reading
 
 from vector3 import link as L
 from vector3 import places
-from vector3.panels.filament import BEFORE, NEEDS_TIME
+from vector3.panels.filament import BEFORE, NEEDS_TIME, NO_READING
 from vector3.worker import MEANWHILE
 
 SHORT_WHILE = "The nozzle was hot a short while ago, and a sensor can be wrong. Wait about "
@@ -137,3 +137,26 @@ def test_it_does_not_say_that_the_heat_is_off_when_it_is_not_sure(connected, mon
         run_until(lambda: worker.link.state == L.NOT_ANSWERING)
     said = worker.too_soon_for_hands()
     assert said.startswith(SHORT_WHILE) and MEANWHILE not in said
+
+
+def test_with_the_cable_out_the_minutes_count_on_but_the_hood_stays_down(connected, told):
+    """No readings come then, and it said "about 8 minutes more" for 45 minutes."""
+    panel, worker = connected.filament, connected.worker
+    was_hot(connected)
+    before_loading(connected)
+    run_until(lambda: "11 minutes more" in panel.words.text())
+    panel._minutes.setInterval(50)
+    connected.connection.port.unplug()
+    run_until(lambda: worker.link.state == L.DISCONNECTED)
+    worker._nozzle.off_since -= 4 * 60
+    run_until(lambda: "7 minutes more" in panel.words.text())
+    assert MEANWHILE not in panel.words.text() and panel.note.text() == "Connect to a printer first."
+    worker._nozzle.off_since -= 60 * 60
+    run_until(lambda: NO_READING in panel.words.text())
+    assert panel.heading.text() == NEEDS_TIME and panel.checked.isHidden() and not panel.heat.isEnabled()
+    assert "Lift the hood" not in panel.words.text() and not told
+
+
+def test_no_minutes_are_counted_when_nothing_waits(connected):
+    panel = before_loading(connected)
+    assert not panel._minutes.isActive()
