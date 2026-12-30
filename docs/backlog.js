@@ -157,7 +157,7 @@ window.BACKLOG = {
    "title": "A Mac download that simply works",
    "description": "A disk image, Vector 3.dmg: open it, drag Vector 3 to Applications, done. Python and all it needs are inside; no Terminal, no project folder.",
    "done_when": "Works on a Mac account without Python, Homebrew or the project, with the pretend printer. Logs go to the person's own folder. The crash guard starts from inside it and turns the heat off when the app is killed. Settings, Stop test and bed height of an earlier user are still there; the name local.vector3 stays. Licences included. One command makes it. The README shows the first opening (Open Anyway) with pictures.",
-   "note": "Built by Zeppo for Apple and Intel (B122-zeppo-3.patch, 512a0246, about 45 MB each), with Moe since 2026-12-30. Only the logs line in app.py changed, no safety file. The owner said yes to the downloads (\"Yes to both\", \"Yes, that too\"). Missing: licence texts of pyserial and pyobjc-core (Zeppo asks the owner), README pictures of Open Anyway, a real double-click, a real Intel Mac, macOS 26. Before anybody gets it: B43, and the owner's Stop test with the packed app. Done when: install-and-platforms-larry.md."
+   "note": "Built by Zeppo for Apple and Intel (B122-zeppo-3.patch, 512a0246, about 45 MB each), with Moe since 2026-12-30. Only the logs line in app.py changed, no safety file. The owner said yes to the downloads (\"Yes to both\", \"Yes, that too\"). Missing: licence texts of pyserial and pyobjc-core (Zeppo asks the owner), README pictures of Open Anyway, a real double-click, a real Intel Mac, macOS 26. Before anybody gets it: B43, and the owner's Stop test with the packed app. Done when: install-and-platforms-larry.md. The owner tried the Apple download on 2026-12-30: \"Mac Download worked\" (marked as downloaded, let through by them). Yes to 12 text files from cpython v3.12.16 for the HACL* licence. Still: that text, pictures of Open Anyway, the notification, Stop test with the packed app before anybody gets it."
   },
   {
    "id": "B123",
@@ -197,12 +197,13 @@ window.BACKLOG = {
   },
   {
    "id": "B125",
-   "order": 100.99000000000001,
+   "order": 101,
    "phase": "A8",
    "size": "L",
    "status": "Blocked",
    "depends": [
-    "B124"
+    "B124",
+    "B126"
    ],
    "read": [
     "vector3/safety.py",
@@ -211,14 +212,14 @@ window.BACKLOG = {
    "title": "Windows",
    "description": "Needs its own way for the crash guard, the locks and the pretend printer, and an installer.",
    "done_when": "All tests pass on Windows. In a VM: installing, opening, the pages, practice and the crash guard with the pretend printer; with the USB cable passed on and no heat, whether the printer is found and restarts when the port is closed and opened. The real printer stays locked on Windows until somebody has passed the whole Stop test on a real computer with it, not in a VM: a VM that stops takes the app and its crash guard down together. Until then practice only, and the README says so. The plan says which kinds of processor the installer is for (ARM, or the usual kind), and how the other is tested.",
-   "note": "The owner can try it in a VM (\"I can in VMs\", Larry's chat, 2026-12-30), without heat. Starts after B124. Asked by the owner in Larry's chat on 2026-12-30: \"Can you ensure there's ways for users to do this Application install for users that download the release from Github. Also - can we make it cross-platform?\" Full text and done when: install-and-platforms-larry.md in the shared notes folder."
+   "note": "The owner can try it in a VM (\"I can in VMs\", Larry's chat, 2026-12-30), without heat. Starts after B126. Asked by the owner in Larry's chat on 2026-12-30: \"Can you ensure there's ways for users to do this Application install for users that download the release from Github. Also - can we make it cross-platform?\" Full text and done when: install-and-platforms-larry.md in the shared notes folder. Plan: B125-plan-groucho.md in the notes folder. Linux first (Groucho, Larry, 2026-12-30). First step: opens and prints on the pretend printer; the rest of \"done when\" follows. Needs the owner's yes to three places in safety.py and a guard file of its own."
   },
   {
    "id": "B126",
-   "order": 101,
+   "order": 100.99,
    "phase": "A8",
    "size": "M",
-   "status": "Blocked",
+   "status": "In progress",
    "depends": [
     "B124"
    ],
@@ -229,7 +230,7 @@ window.BACKLOG = {
    "title": "Linux",
    "description": "Most of the Mac code works. To do: port names, who may use the port, notifications, keeping awake, a package.",
    "done_when": "All tests pass on Linux. In a VM: installing, opening, the pages, practice and the crash guard with the pretend printer; with the USB cable passed on and no heat, whether the printer is found and restarts when the port is closed and opened. The real printer stays locked on Linux until somebody has passed the whole Stop test on a real computer with it, not in a VM: a VM that stops takes the app and its crash guard down together. Until then practice only, and the README says so.",
-   "note": "The owner can try it in a VM (\"I can in VMs\", Larry's chat, 2026-12-30), without heat. Starts after B125. Asked by the owner in Larry's chat on 2026-12-30: \"Can you ensure there's ways for users to do this Application install for users that download the release from Github. Also - can we make it cross-platform?\" Full text and done when: install-and-platforms-larry.md in the shared notes folder."
+   "note": "The owner can try it in a VM (\"I can in VMs\", Larry's chat, 2026-12-30), without heat. Starts after B124. Asked by the owner in Larry's chat on 2026-12-30: \"Can you ensure there's ways for users to do this Application install for users that download the release from Github. Also - can we make it cross-platform?\" Full text and done when: install-and-platforms-larry.md in the shared notes folder. Plan: B125-plan-groucho.md in the notes folder. Linux first (Groucho, Larry, 2026-12-30). First step: opens and prints on the pretend printer; the rest of \"done when\" follows. Groucho builds. The owner, 2026-12-30: the virtual machines run on this Mac (so ARM); yes to the downloads for Linux on ARM (112 MB, five parts). Which Linux they have: still to hear, Ubuntu 24.04 or later."
   },
   {
    "id": "B51",
@@ -278,7 +279,7 @@ window.BACKLOG = {
    "title": "Clear a jam: the permission to heat to 225, for this job only",
    "description": "Ticket B62a of the plan. A [jam] part in limits.toml; gate.py lets the nozzle go up to 225 only while the job runs, refuses bed heat, and allows only filament moves; safety.py starts and ends the job, its 12 minutes and its two stricter rules (5 C more every 30 s below 200; more than 10 below for 20 s). No page.",
    "done_when": "A file with more than 210 for PLA is still refused, also while the job is open. No Stop test, no heat. Stop, closing, a lost cable, the time limit and a crash each turn the heat off and end the permission. No existing number or rule gets weaker. Nothing above 225 can be set.",
-   "note": "THE OWNER SAID YES on 2026-12-29 (\"Yes, for jams\"): 225 to clear a jam, PLA too, at most 12 minutes at a time; heat off after 2 minutes without a press; two tries. Built by Zeppo (93462b9b), PASSED by Shemp on 2026-12-30, fits on f74eb08. Joined together with B101, after the owner has seen the commands of the job."
+   "note": "THE OWNER SAID YES to the exact commands on 2026-12-30 (\"Add the clear jam commands\"), after seeing the table: M107, M104 S225; pushes of 3 mm; M104 S0 and M140 S0; last test M104 S190 for PLA with pushes of 5 mm; two tries, and closing the app sets the count back. In the patch of B62 version 6 (e671cda3), passed by Shemp."
   },
   {
    "id": "B101",
@@ -296,14 +297,14 @@ window.BACKLOG = {
    "title": "Clear a jam: the job itself, without a page",
    "description": "Ticket B62b of the plan. jam.py with the steps and pushes, and a pretend jam in fake_printer.py: nothing comes out until it is hot enough and pushed.",
    "done_when": "A pretend jam is cleared and flushed, and every fault, and 2 minutes without a press, turns the heat off. After two tries the job stops.",
-   "note": "Built by Zeppo (4a320037). PASSED by Shemp as a patch on 2026-12-30: at most 225, 12 minutes for every heating in the job, 2 minutes without a press. The command list (B101-commands.md, 6318c369) is checked row by row and ready for the owner in the morning. Not joined before the owner's yes. For the owner: may closing the app set the count of tries back to 0?"
+   "note": "THE OWNER SAID YES to the exact commands on 2026-12-30 (\"Add the clear jam commands\"), after seeing the table: M107, M104 S225; pushes of 3 mm; M104 S0 and M140 S0; last test M104 S190 for PLA with pushes of 5 mm; two tries, and closing the app sets the count back. In the patch of B62 version 6 (e671cda3), passed by Shemp."
   },
   {
    "id": "B62",
    "order": 106,
    "phase": "A4",
    "size": "L",
-   "status": "Blocked",
+   "status": "In progress",
    "depends": [
     "B69",
     "B101"
@@ -320,7 +321,7 @@ window.BACKLOG = {
    "title": "Clear a filament jam, as a guided job: the page and the ways in",
    "description": "A \"Clear a jam\" job for when filament will not load, unload or come out. It checks the feeder's spring screw, heats the nozzle hotter than for printing, pushes the stuck piece down and out with good filament behind it, then flushes until the colour runs clean and tests the flow at 190 C. Say early on not to yank the filament, as it can snap inside the head. It needs its own heat limit, for this job only, with its own time limit and cut-offs: the owner decides these.",
    "done_when": "On the pretend printer, a jam is cleared and flushed, and every fault or walking away turns the heat off. The higher limit cannot be used for printing. On the real printer, the owner runs it from start to finish. \"What went wrong?\" sends people with a jam to this job, instead of saying the app cannot clear one. The page says beforehand that the heat goes off by itself after 12 minutes at the latest, and nothing goes above 225. Taken along, from Larry: the message about the crash guard reads \"The app's crash guard had stopped, so the app stopped the print. The guard turns the heaters off if the app stops working, so the app does not heat without it.\" For the tester, from Larry: \"I don't know\", then every kind of end, then close the app and open it again: ABS is never chosen by itself, and PLA always asks first. Once B96's counting part is joined, the pushes of the jam job count as used filament too (recorder.used(), at most about 116 mm a try), once and never twice. The card \"Look at the feeder while it is cold\" waits as in B107.",
-   "note": "Version 6 (B62-curly-6-with-B100-B101.patch, e671cda3, on d3540f2) PASSED by Shemp on 2026-12-30, without the extra waiting. A patch, with B100 and B101. WAITS for the owner's yes to the exact commands (B101-commands.md). The owner said yes on 2026-12-29 to 225 for jams, at most 12 minutes at a time."
+   "note": "THE OWNER SAID YES to the exact commands on 2026-12-30 (\"Add the clear jam commands\"), after seeing the table: M107, M104 S225; pushes of 3 mm; M104 S0 and M140 S0; last test M104 S190 for PLA with pushes of 5 mm; two tries, and closing the app sets the count back. Version 6 (e671cda3, with B100 and B101) passed by Shemp on d3540f2 and tried on fd77b47. Curly joins it once main has moved, then a full run."
   },
   {
    "id": "B20",
@@ -497,7 +498,7 @@ window.BACKLOG = {
    "title": "Get ready to go public",
    "description": "Choose a licence that works with Printrun (GPL v3 or later) and check PySide6's terms. Rewrite the README for strangers: what it does, Mac only, how well tested, mains and heat warnings, no guarantee. Add how to report a problem or help. Search the files and the whole git history for personal details: email address, name in paths, USB serial number, logs, photos. Check that we may share the manual, firmware and model files we include or quote.",
    "done_when": "The owner has approved the licence, the README and the result of the personal-details search. Only the owner makes the repo public.",
-   "note": "Waiting for the owner. Drafted, uncommitted, in the public copy: GPL v3 or later (LICENSE), the README, and a made-up USB serial number. That copy's ticket says its search found no user name, email or home folder path; the real serial number is still in older commits. To decide: the licence and README, keep the history or start fresh, REAL_PRINTER_ALLOWED, and printer/cube_20mm.gcode (it holds this owner's old height). The README's list of finished prints is out of date. The README must name macOS 26 or later for the project folder too, not only for the download: six files of PySide6 6.12.1 need it (Larry, 2026-12-30). Older Macs: only if the owner wants it, then before the first release. NEW README by Larry, asked for by the owner on 2026-12-30: ~/Sites/vector-3/ux/readme (README.md, docs/images/print.png). It replaces README.md and the draft in the public copy. Goes in only after the owner has read it, together with LICENSE once they have said yes to GPL v3 or later (Larry asks both). Badges and download link work only once public with a release. Linux steps untried until B126, and need B124; Windows says \"not yet\" until B125. \"Works with the Mac download\" needs the owner's try first (B122). Open Anyway pictures under Install, macOS, step 4. LICENCE DECIDED by the owner in Larry's chat, 2026-12-30: asked \"May the project use the GPL v3 (or later) licence?\", they said \"Yes, use GPL v3\". Only the licence: the README's text, the history, a release and going public are still theirs to decide."
+   "note": "Waiting for the owner. Drafted, uncommitted, in the public copy: GPL v3 or later (LICENSE), the README, and a made-up USB serial number. That copy's ticket says its search found no user name, email or home folder path; the real serial number is still in older commits. To decide: the licence and README, keep the history or start fresh, REAL_PRINTER_ALLOWED, and printer/cube_20mm.gcode (it holds this owner's old height). The README's list of finished prints is out of date. The README must name macOS 26 or later for the project folder too, not only for the download: six files of PySide6 6.12.1 need it (Larry, 2026-12-30). Older Macs: only if the owner wants it, then before the first release. NEW README by Larry, asked for by the owner on 2026-12-30: ~/Sites/vector-3/ux/readme (README.md, docs/images/print.png). It replaces README.md and the draft in the public copy. Goes in only after the owner has read it, together with LICENSE once they have said yes to GPL v3 or later (Larry asks both). Badges and download link work only once public with a release. Linux steps untried until B126, and need B124; Windows says \"not yet\" until B125. \"Works with the Mac download\" needs the owner's try first (B122). Open Anyway pictures under Install, macOS, step 4. LICENCE DECIDED by the owner in Larry's chat, 2026-12-30: asked \"May the project use the GPL v3 (or later) licence?\", they said \"Yes, use GPL v3\". Only the licence: the README's text, the history, a release and going public are still theirs to decide. Also personal, though harmless (Larry, 2026-12-30): the owner's own measured bed heights in vector3/past_prints.py line 4 (a comment), tests/test_setup.py, docs/archive/backlog-done.js and printer/NOTES.md. Board paths to ../vector-3/team mean nothing to strangers."
   },
   {
    "id": "B45",
