@@ -804,6 +804,23 @@ window.BACKLOG_ARCHIVE = [
   "note": "Built: on an unmeasured printer the first corner is not turned, and the others are matched to it. A height outside 129.1-135.1 is explained at the first point. Tested on the pretend printer only."
  },
  {
+  "id": "B114",
+  "order": 100.7,
+  "phase": "A5",
+  "size": "XS",
+  "status": "Done",
+  "depends": [],
+  "read": [
+   "vector3/panels/filament.py",
+   "vector3/worker.py",
+   "../vector-3/team/reports/full-45df1b4.md"
+  ],
+  "title": "Just after connecting, \"Lift the hood\" is never said before the first reading",
+  "description": "Open the app while the nozzle is still hot from before, connect and press Load at once: for about 1 second, until the first reading, the Filament page says \"Lift the hood\". In the owner's app.",
+  "done_when": "No page sends hands under the hood before there is a reading from this connection: the Filament page (Load, Unload), the paper test and \"Level the corners\", with the nozzle hot, cold, and the sensor out. A cold start is held up by no more than that first reading. test_danger_page.py::test_the_app_connects_by_itself_as_it_says and its two sisters with \"filament\" start with a cold nozzle and are steady, 32 of 32. No safety file and nothing that is sent changes.",
+  "note": "In the owner's app since 2026-12-30 (eaf27ef): full run by Moe on exactly that commit (2873 passed, 3 skipped by name, 0 failed, 0 shaky), Larry said yes. What is sent is the same as before. Not tried on the real printer. Passed by Moe."
+ },
+ {
   "id": "B55",
   "order": 101,
   "phase": "A9",
@@ -1463,6 +1480,26 @@ window.BACKLOG_ARCHIVE = [
   "note": "In the owner's app since 2026-12-30 (e00103b): full run by Moe on exactly that commit (2556 passed, 3 skipped by name, 0 failed, 0 shaky), Larry said yes. No program of the run touched the owner's PrusaSlicer folder. A print and the Stop test send the same as before. Not tried in the real PrusaSlicer: the owner's look follows (morning.md)."
  },
  {
+  "id": "B109",
+  "order": 106,
+  "phase": "A5",
+  "size": "S",
+  "status": "Done",
+  "depends": [],
+  "read": [
+   "vector3/printjob.py",
+   "vector3/safety.py",
+   "vector3/gate.py",
+   "vector3/panels/printing.py",
+   "vector3/panels/filament.py",
+   "B60-plan-zeppo.md in the shared notes folder"
+  ],
+  "title": "The Stop test sometimes does not notice that the hood went up",
+  "description": "If the hood goes up in the Stop test while the app asks to press STOP as the bed moves, the app sometimes does not notice (3 of 16 tries on the pretend printer, for 30 s) and goes on asking. No heater is set in that step, and STOP works and leads on.",
+  "done_when": "The cause is known and written down first. Then: if the hood goes up just before the bed starts, the app stops asking for STOP as soon as the longest way must be over (about 38 s, never sooner than the bed can really need, also when it is not where the app believes, because it got stuck before), and the page says that the hood is probably up and to keep hands out when closing it, as the bed may still go down then. After giving up, the app does not trust the place of the bed. Every time in 50 tries. test_setup_pages.py::test_the_strip_never_stays_behind[lower-hood] no longer fails when 12 run at once, without being made weaker. If stop_test.py or another safety file must change, Harpo tells the owner what and why before it is built.",
+  "note": "In the owner's app since 2026-12-30 (7e37ee1): v3 passed by Moe, full run by Moe on exactly that commit (2801 passed, 3 skipped by name, 0 failed, 0 shaky), Larry said yes. The app waits 38 s for the bed everywhere, instead of 90, then says that the hood is probably up, and forgets the place of the bed. No safety file changed, nothing else is sent. Not tried on the real printer."
+ },
+ {
   "id": "B85",
   "order": 107,
   "phase": "A9",
@@ -1691,6 +1728,41 @@ window.BACKLOG_ARCHIVE = [
   "note": "In the owner's app since 2026-12-29 (4a19b9d). Passed by Moe, full run on exactly that commit, Larry said yes. Not tried on the real printer. Still asked of the owner, no hurry: which way tightens a knob (seen from above), and are there three tiny grub screws that lock the levelling bolts (manual p22)? If so, a small new ticket for a line in the guide and on the cards."
  },
  {
+  "id": "B110",
+  "order": 114.5,
+  "phase": "A5",
+  "size": "S",
+  "status": "Done",
+  "depends": [],
+  "read": [
+   "../vector-3/team/rules.md",
+   "vector3/record.py",
+   "vector3/printjob.py"
+  ],
+  "title": "Carry on with a stopped print, first part: remember it",
+  "description": "B61a of Zeppo's plan: a new module unfinished.py keeps a copy of the last print's file with a checksum, its material and bed height, the last line sent, how it ended and whether the bed was lowered; it finds the place to carry on from, or says why it cannot. No page and no button: nothing can be carried on yet.",
+  "done_when": "After every way a print can end (done, cancel, STOP, a fault, the cable, the app killed) it knows the truth or says \"not known\", never a wrong place. If a single command of the copy differs, it refuses. A slow, full or refusing disk never holds up a print or changes what is sent: what is sent is the same as before, compared with whole prints. The copy goes when the next print starts, and practice prints are not kept as real ones. Temporary folders only in tests. No safety file and no limit changes.",
+  "note": "In the owner's app since 2026-12-30 (eaf27ef): full run by Moe on exactly that commit (2873 passed, 3 skipped by name, 0 failed, 0 shaky), Larry said yes. What is sent is the same as before. Not tried on the real printer. Passed by Shemp. The app keeps a copy of the last real print's file until the next print starts. B61's page must always ask which part is on the bed and how high it is."
+ },
+ {
+  "id": "B115",
+  "order": 117.3,
+  "phase": "A2",
+  "size": "S",
+  "status": "Won't fix",
+  "depends": [
+   "B112"
+  ],
+  "read": [
+   "vector3/safety.py",
+   "../vector-3/team/reports/B112.md"
+  ],
+  "title": "Turning only the bed off, while the nozzle stays on, is checked too",
+  "description": "If only one heater is set to off and the other stays on, \"off\" is sent once and never checked. If it arrives damaged, the bed stays on until the nozzle goes off too (tried for 10 minutes of the printer's time).",
+  "done_when": "One damaged \"bed off\" or \"nozzle off\" while the other heater stays on no longer goes unnoticed. The other heater is not turned off by it, a print's line counting is never disturbed, and STOP is never later. If a safety file changes, the owner hears it first; new commands need the owner's yes.",
+  "note": "Cannot happen in the app (Groucho, from reading d8ba63f with B112, 2026-12-30; not tested; Harpo looked at every M140 in the code): outside a print, \"bed off\" always goes right after \"nozzle off\", and the check of B112 follows. In a print it goes as a numbered line with a check sum. Moe's case was sent straight to safety.Supervisor. To mind: if a later page (B60, B62, B61) ever sends \"bed off\" by itself, it must be a checked line."
+ },
+ {
   "id": "B103",
   "order": 118,
   "phase": "A5",
@@ -1704,5 +1776,27 @@ window.BACKLOG_ARCHIVE = [
   "description": "The glass starts at Y5. The app accepts a file that prints on the first 5 mm at the front of the bed, where there is no glass, and says nothing. The app's own PrusaSlicer profile starts the bed at 5 mm, so this concerns mostly files from other slicers. The file check gives a warning, in the same place and way as its other warnings.",
   "done_when": "A file whose first layer prints plastic below Y5 gets a warning that says in plain words what is wrong and that the model must be moved back in the slicer. It is a warning: it refuses nothing that is accepted today, and changes nothing that is sent. The app's own start line, and every print file in the project that is fine, give no new warning. No limit changes.",
   "note": "In the owner's app since 2026-12-30 (0bfb54e): full run by Moe on exactly that commit (2414 passed, 4 skipped by name, 0 failed, 0 shaky), Larry said yes. A print and the Stop test send the same as before. Not tried on the real printer. One wording follows (groucho-B103-words.patch)."
+ },
+ {
+  "id": "B111",
+  "order": 124,
+  "phase": "A5",
+  "size": "XS",
+  "status": "Done",
+  "depends": [
+   "B109"
+  ],
+  "read": [
+   "vector3/printjob.py",
+   "vector3/safety.py",
+   "vector3/gate.py",
+   "vector3/panels/printing.py",
+   "vector3/panels/filament.py",
+   "B60-plan-zeppo.md in the shared notes folder"
+  ],
+  "title": "The strip \"The printer does not answer\" goes away once the printer answers again",
+  "description": "After B109 the strip \"The printer does not answer. Is the hood fully down? …\" stays until somebody closes it, also when the printer has long answered again. Then it is no longer true.",
+  "done_when": "Once the printer answers again, and so has finished the move, this strip goes away by itself. As long as the printer does not answer it stays, as the warning about hands is in it. Only this one strip: all others stay until they are closed. No safety file and nothing that is sent changes.",
+  "note": "In the owner's app since 2026-12-30 (eaf27ef): full run by Moe on exactly that commit (2873 passed, 3 skipped by name, 0 failed, 0 shaky), Larry said yes. What is sent is the same as before. Not tried on the real printer. Passed by Shemp and Moe."
  }
 ];

@@ -58,7 +58,11 @@ window.BACKLOG = {
   "B106",
   "B107",
   "B108",
+  "B109",
   "B11",
+  "B110",
+  "B111",
+  "B114",
   "B12",
   "B13",
   "B14",
@@ -133,6 +137,23 @@ window.BACKLOG = {
  ],
  "activities": [
   {
+   "id": "B112",
+   "order": 100.5,
+   "phase": "A2",
+   "size": "S",
+   "status": "In progress",
+   "depends": [],
+   "read": [
+    "vector3/safety.py",
+    "vector3/link.py",
+    "tests/test_safety.py"
+   ],
+   "title": "Stop and closing the app can say \"heaters off\" while a heater is still on, if the command arrives damaged",
+   "description": "Moe, team/reports/B112.md: Stop sends M104 S0 and M140 S0 once, without a checksum. If one arrives damaged, the printer often takes it for another command and still says \"ok\" (40 of 56 one-bit damages). A nozzle left on is noticed after 31 to 61 s; a bed already at 50 or 60 is NEVER noticed. Also with two stray replies during the Stop and the hood up. Never seen in the logs (436,356 lines sent), but damage to such a line may not show there. test_safety.py::test_stop_in_the_middle_of_a_print failed once on a busy Mac: Stop said \"heaters off\" while the pretend printer still had a heater set. Curly thinks it is the test: it sends its print with Printrun's startprint, which vector3/ never uses, so the reply to a print line can be taken for the reply to \"heat off\". Not proven.",
+   "done_when": "One damaged M104 S0 or M140 S0 at any Stop, and two stray replies with the hood up, no longer leave a heater on unnoticed: tried with every one-bit damage and every lost letter from Moe's report, with nozzle and bed at every temperature the app allows, ABS included. The page says \"Heaters are off\" only when that is so. A normal Stop is not slower, and gives no new false alarm (1000 Stops, also on a busy Mac). The old test sends its print as the app does and is not made weaker. safety.py and link.py change: the owner hears it first. New after a Stop: M110 N-1, N0 M104 S0 and N1 M140 S0 with check sums, then N2 M105, also with a check sum, whose answer must have temperatures in it. They need the owner's yes before it goes into the app. The line counting is never started again while a print's lines are going. A Stop does not end in a restart more often than before. The same holds for closing the app and for Disconnect while something is hot: there nobody watches afterwards, so the guard is sent away only after the checked answer.",
+   "note": "Found by Curly, proven by Moe, 2026-12-30. Groucho writes the plan, then builds a patch; Shemp tests it. Told the owner, and asked for the yes, on 2026-12-30. Until then: after STOP look at nozzle and bed; if one does not cool, STOP again or the power switch. Plan: groucho-B112-plan.md, agreed by Harpo; the owner asked again with the exact commands. Second part by Moe: closing or Disconnect is worse than Stop, as watchdog and guard are gone then (bed 50 and nozzle 190 stayed on for 20 minutes). Shemp read the plan: good, with N2 M105 checked too (else \"off\" could still be said with the bed on, forced once); 6560 clean Stops without a needless restart. reports/B112-shemp.md."
+  },
+  {
    "id": "B46",
    "order": 101,
    "phase": "A5",
@@ -149,26 +170,6 @@ window.BACKLOG = {
    "description": "The nozzle reaches full heat with the bed at the bottom, then waits about 54 seconds while the bed climbs, and can ooze. Home first, raise the bed at F150 to about 15 mm from the nozzle while both heat, then make only the short final approach at F150 once hot. The printer lets its motors go after about 6 minutes without a move: if heating takes that long, home again before going on. While the bed climbs, say \"Raising the bed\" and about how long it takes, not \"Getting ready\".",
    "done_when": "On the pretend printer, the long climb happens while heating, a slow heat-up homes again, and the file check passes the new start. After the owner has seen the commands, a real print starts with a whole prime line and at most about 10 seconds between full heat and priming.",
    "note": "WAITS FOR ONE REAL PRINT by the owner. In their app since c59f1e9 (2026-12-29), after their yes (\"Yes, put it in\"). Shemp: only the nozzle's first M104 moves; 8 to 10 s from full heat to the start line on the pretend printer. To look at, in small PLA, beside the printer: is the first line whole from its beginning, and does it start within about 10 s of full heat? Before any ABS."
-  },
-  {
-   "id": "B109",
-   "order": 106,
-   "phase": "A5",
-   "size": "S",
-   "status": "In progress",
-   "depends": [],
-   "read": [
-    "vector3/printjob.py",
-    "vector3/safety.py",
-    "vector3/gate.py",
-    "vector3/panels/printing.py",
-    "vector3/panels/filament.py",
-    "B60-plan-zeppo.md in the shared notes folder"
-   ],
-   "title": "The Stop test sometimes does not notice that the hood went up",
-   "description": "If the hood goes up in the Stop test while the app asks to press STOP as the bed moves, the app sometimes does not notice (3 of 16 tries on the pretend printer, for 30 s) and goes on asking. No heater is set in that step, and STOP works and leads on.",
-   "done_when": "The cause is known and written down first. Then: if the hood goes up just before the bed starts, the app stops asking for STOP as soon as the longest way must be over (about 38 s, never sooner than the bed can really need, also when it is not where the app believes, because it got stuck before), and the page says that the hood is probably up and to keep hands out when closing it, as the bed may still go down then. After giving up, the app does not trust the place of the bed. Every time in 50 tries. test_setup_pages.py::test_the_strip_never_stays_behind[lower-hood] no longer fails when 12 run at once, without being made weaker. If stop_test.py or another safety file must change, Harpo tells the owner what and why before it is built.",
-   "note": "Found by Moe on 2026-12-30 in the full run on 4fd51f0 (the one shaky test; also 2 of 12 on e00103b, so it is older): team/reports/full-4fd51f0.md, script test_moe_strip.py beside it. With the nozzle hot, the app noticed the hood 6 of 6 times: only the step without heat was seen to miss it. Groucho looks for the cause first. CAUSE (Groucho, groucho-B109-cause.md): the printer cannot say that the hood is up, it only stops answering, and it never answers while the bed goes down. So \"within a few seconds\" cannot be had: the way itself takes about 11 s. Repair groucho-B109-1.patch (b88d7134), with Moe: moves.py and tests only, no safety file; it also holds for the paper test, levelling and the Bed page. Longest ever measured: 25.7 s for the whole way; it waits 38 s there. v2 (29751c7f): NOT YET (Moe): after a bed that got stuck on an earlier way down the app waits only 15 s and gives up with the hood closed. Harmless, but the words are wrong then. v3: the whole way everywhere, 38 s, without touching stop_test.py. The other two points hold: no move from a wrong place (111 moves), no heater on after giving up."
   },
   {
    "id": "B100",
@@ -344,23 +345,6 @@ window.BACKLOG = {
    "note": "Program v8 (d402b392) PASSED by Shemp as a patch on 2026-12-30: 84 of 84 sensor faults, 42 random prints, 40 random STOPs and cancels, killed app: all right; 1219 related tests. NOT joined before the owner's yes to B60-commands.md (checked against what was sent). Still to do: the new spool's amount (Zeppo, B60-new-spool-zeppo.md, words by Larry), the pages (Curly), which wait for the owner's cold test. Measure once on the real printer, hood down, before the first real use: how the nozzle cools with the fan on over a warm bed; with a broken sensor the 11 minutes could be too short there. PLA only. The new spool's amount (B60-spool-2.patch, 76933896, on top of v8) PASSED by Shemp too; joined only together with B60."
   },
   {
-   "id": "B110",
-   "order": 114.5,
-   "phase": "A5",
-   "size": "S",
-   "status": "In progress",
-   "depends": [],
-   "read": [
-    "../vector-3/team/rules.md",
-    "vector3/record.py",
-    "vector3/printjob.py"
-   ],
-   "title": "Carry on with a stopped print, first part: remember it",
-   "description": "B61a of Zeppo's plan: a new module unfinished.py keeps a copy of the last print's file with a checksum, its material and bed height, the last line sent, how it ended and whether the bed was lowered; it finds the place to carry on from, or says why it cannot. No page and no button: nothing can be carried on yet.",
-   "done_when": "After every way a print can end (done, cancel, STOP, a fault, the cable, the app killed) it knows the truth or says \"not known\", never a wrong place. If a single command of the copy differs, it refuses. A slow, full or refusing disk never holds up a print or changes what is sent: what is sent is the same as before, compared with whole prints. The copy goes when the next print starts, and practice prints are not kept as real ones. Temporary folders only in tests. No safety file and no limit changes.",
-   "note": "Made by Harpo from B61-plan-zeppo.md on 2026-12-30. Zeppo builds, Shemp tests."
-  },
-  {
    "id": "B61",
    "order": 115,
    "phase": "A5",
@@ -379,7 +363,7 @@ window.BACKLOG = {
    ],
    "title": "Carry on with a print that was stopped",
    "description": "Remember how far each print got, so one that was cancelled, stopped or cut off can carry on from a chosen layer while the part is still stuck to the bed. The bed homes at the bottom, away from the nozzle, so homing should be possible with the part in place: check that the head and part cannot touch. Let the person choose an earlier layer if the last ones came out empty, and refuse if the part has been moved.",
-   "done_when": "On the pretend printer, a print cut off partway carries on from the chosen layer without the nozzle touching the part. On the real printer, a small cube stopped halfway is finished and the join holds. Before anything moves, the person is asked whether this is the part on the bed, and how high it is: after a stuck or refusing disk the app may still remember the print before.",
+   "done_when": "On the pretend printer, a print cut off partway carries on from the chosen layer without the nozzle touching the part. On the real printer, a small cube stopped halfway is finished and the join holds. Before anything moves, the person is always asked whether this is the part on the bed, and how high it is, also when the app is sure: after a stuck or refusing disk the app may still remember the print before.",
    "note": "The join may show or be weak, and a part can come loose as the bed cools, so say so before starting. Plan by Zeppo: B61-plan-zeppo.md. In three parts: B110 (B61a, remembering), the job (needs B60 joined), the cards (need the owner's cold trial: does a part still hold on to the bed once it is cold?)."
   },
   {
@@ -416,6 +400,24 @@ window.BACKLOG = {
    "description": "After a heater that stayed on, the warning does not go away while the USB link stays alive, even when the printer has been switched off and on. Pulling the cable out and in frees it. It errs on the safe side. The words on the page are repaired in B66; this ticket is about safety.py noticing the restart by itself.",
    "done_when": "After a real restart of the printer the warning ends by itself. Without a restart it never ends by itself while the heater may still be on. No other warning or limit changes.",
    "note": "Found by Moe on 2026-12-29; older than B66, so it is in the owner's app too. WAITS FOR THE OWNER: first a look, whether the app says that the connection is lost when the real printer is switched off at its power switch. If it does, this can hardly happen, and the ticket may be closed. If not, Harpo tells the owner what changes in safety.py and why, and asks. Curly: in that state the app also sends no more \"off\" until the USB link goes. Harpo read safety.py (_watch, _still_heating): that is on purpose, as the printer has confirmed \"off\" before and heats all the same, so only the power switch helps. For the owner's look, printer/NOTES.md line 149: on 14 December the USB port did vanish when the power was cut at the mains; the printer's own switch is not known. Second small thing in safety.py, from Curly, not urgent and on the safe side: when the printer restarts by itself during a print and the person presses Carry on within about a second, they are stopped once more for the same restart, and must press it again. B66 makes the page say so properly. Third small thing, from Moe, on the safe side: heating in the first moments after the printer starts can end in a needless \"sensor is not reading\" stop. Not tried with the app's own, slower timing. Fourth, from Groucho while on B102: the heat goes on and the cable comes out within about a second, before a temperature was read with the heat on. When the cable is back, the heat goes off, but the red page \"Switch the printer off now\" stays and says that it kept getting hotter with the heat off, which is not true. Cable out and in did not clear it; not tried whether switching the printer off does. Pretend printer: wrong at 0 and 0.3 s, one run each, right at 3 s. Scripts groucho-B102-probe_quick.py and groucho-B102-probe_homing.py in the shared notes folder. The owner was told on 2026-12-30."
+  },
+  {
+   "id": "B113",
+   "order": 117.5,
+   "phase": "A2",
+   "size": "S",
+   "status": "Blocked",
+   "depends": [
+    "B112"
+   ],
+   "read": [
+    "vector3/safety.py",
+    "../vector-3/team/reports/B112.md"
+   ],
+   "title": "Notice a bed that stays warm although it was turned off",
+   "description": "After \"off\" has been confirmed, the watchdog only notices a heater that gets hotter. A bed held at 50 or 60 °C, for example by a heater switch that is broken in the printer itself, is never noticed.",
+   "done_when": "A bed that does not cool after \"off\" brings the red page with the power switch, after a time that is written down with its reason. No false alarm from a warm room, a bed that cools slowly, or a sensor that stands still, tried with the owner's real cooling logs. The numbers are the owner's.",
+   "note": "From Harpo, Groucho and Larry, 2026-12-30. WAITS FOR THE OWNER: new limits in safety.py. First B112. Somebody then proposes numbers from the logs."
   },
   {
    "id": "B87",
@@ -526,28 +528,6 @@ window.BACKLOG = {
    "description": "For checking the bed by feel, mainly after levelling. Visit the four points in any order, nudge the bed up or down by 0.05 or 0.1 mm, see the live height compared with the last measured one, and measure a point again. The guided paper test stays the default. Heaters must be off. Do the pencil check once after each homing, not at every point. Always lower the bed before moving sideways, limit every step up near the nozzle, keep the safety floor, and stay at Y15 or more (metal clip). Home again if a reading looks wrong or the motors may have let go.",
    "done_when": "On the pretend printer, all four points can be visited in any order with one pencil check, and tests show the bed is lowered before each sideways move and never passes the floor. The owner has then tried it on the real printer after seeing the commands.",
    "note": "Waiting for the owner: is this still wanted? If yes, they must first agree to fewer pencil checks, which means less protection if the bed slips at the sticky spot (B18). Idea from the original Eaglemoss calibration screen. Still to decide: how far to lower the bed between points."
-  },
-  {
-   "id": "B111",
-   "order": 124,
-   "phase": "A5",
-   "size": "XS",
-   "status": "Ready",
-   "depends": [
-    "B109"
-   ],
-   "read": [
-    "vector3/printjob.py",
-    "vector3/safety.py",
-    "vector3/gate.py",
-    "vector3/panels/printing.py",
-    "vector3/panels/filament.py",
-    "B60-plan-zeppo.md in the shared notes folder"
-   ],
-   "title": "The strip \"The printer does not answer\" goes away once the printer answers again",
-   "description": "After B109 the strip \"The printer does not answer. Is the hood fully down? …\" stays until somebody closes it, also when the printer has long answered again. Then it is no longer true.",
-   "done_when": "Once the printer answers again, and so has finished the move, this strip goes away by itself. As long as the printer does not answer it stays, as the warning about hands is in it. Only this one strip: all others stay until they are closed. No safety file and nothing that is sent changes.",
-   "note": "From Moe's question and Larry's answer, 2026-12-30. Last in the order."
   }
  ]
 };
