@@ -161,13 +161,30 @@ def test_heat_off_is_let_in_whoever_has_the_printer(connected):
 
 
 def test_nobody_gets_in_between(connected):
-    """Many threads push work in while jobs come and go."""
-    worker, log, stop = connected.worker, [], threading.Event()
+    """Many threads push work in while jobs come and go.
+
+    All pages hear of each piece of work. Pushed in faster than they can follow, Qt never comes back
+    from its events, and no time limit is ever looked at. So each time it does come back, the
+    threads may push in some more."""
+    worker, log, stop, may_push = connected.worker, [], threading.Event(), threading.Semaphore(0)
+    number = 0
 
     def others():
         while not stop.is_set():
-            worker.submit(lambda _: log.append("other"))
-            time.sleep(0.0005)
+            if may_push.acquire(timeout=0.05):
+                worker.submit(lambda _: log.append("other"))
+                time.sleep(0.0005)
+
+    def until(check):
+        def checked():
+            may_push.release(20)
+            return check()
+        try:
+            run_until(checked)
+        except AssertionError as why:
+            raise AssertionError(f"{why} in job {number}. At work: {worker._doing or 'nothing'}, "
+                                 f"waiting: {[job[1] for job in worker._jobs]}, has the printer: "
+                                 f"{worker._claim and worker._claim.name}, done: {len(log)}") from why
     threads = [threading.Thread(target=others) for _ in range(4)]
     for thread in threads:
         thread.start()
@@ -178,12 +195,12 @@ def test_nobody_gets_in_between(connected):
             assert claim is not None
             for _ in range(3):
                 job = claim.submit(lambda _, n=number: log.append(n))
-                run_until(job.done)
+                until(job.done)
             last = claim.submit(lambda _, n=number: log.append(n))
             claim.release()
-            run_until(last.done)
+            until(last.done)
             assert worker._claim is not claim
-            run_until(lambda: worker._claim is None)
+            until(lambda: worker._claim is None)
     finally:
         stop.set()
         for thread in threads:

@@ -42,6 +42,8 @@ def forget_all():
 @pytest.fixture(autouse=True)
 def app_just_opened():
     forget_all()
+    yield
+    forget_all()        # a test may end in the middle of a print: the next file must not see that
 
 
 def names():
