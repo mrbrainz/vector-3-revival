@@ -64,6 +64,8 @@ window.BACKLOG = {
   "B111",
   "B114",
   "B12",
+  "B120",
+  "B121",
   "B13",
   "B14",
   "B15",
@@ -139,44 +141,6 @@ window.BACKLOG = {
  ],
  "activities": [
   {
-   "id": "B120",
-   "order": 100.9,
-   "phase": "A5",
-   "size": "S",
-   "status": "In progress",
-   "depends": [],
-   "read": [
-    "vector3/cooling.py",
-    "vector3/worker.py",
-    "vector3/panels/filament.py",
-    "vector3/panels/paper_test.py",
-    "vector3/panels/guide.py"
-   ],
-   "title": "Take out the extra waiting: the app goes by the temperature reading alone",
-   "description": "B104 to B107 made the app wait a fixed time as well (about 11 to 12 minutes for the nozzle, and a time for the bed), in case a sensor is stuck. That was never seen on the owner's printer, where the nozzle is under 50 °C after 7 to 9 minutes. The owner decided on 2026-12-30: take it out.",
-   "done_when": "Hands may go in as soon as fresh, believable readings show the nozzle under 50 °C, and a part may come off when nozzle and bed read as cool as they had to before B104. No page or notification names or waits for a fixed number of minutes for this any more. What stays: nothing says \"Lift the hood\" without a fresh reading (cable out, just after connecting), the limit of 50 °C, every heat limit, STOP, the watchdog and the crash guard. No safety file changes and what is sent stays the same. Simpler code, not a switch: the timing code and its tests go.",
-   "note": "Owner in chat, 2026-12-30: \"Take it out\". Told that a stuck sensor could then fool the app. Curly builds, Moe tests in proportion: the related tests and one full run, no search for new faults."
-  },
-  {
-   "id": "B121",
-   "order": 100.95,
-   "phase": "A5",
-   "size": "M",
-   "status": "In progress",
-   "depends": [],
-   "read": [
-    "vector3/window.py",
-    "vector3/places.py",
-    "vector3/panels/connection.py",
-    "vector3/chosen.py",
-    "vector3/app.py"
-   ],
-   "title": "Settings, with \"Automatically connect to the printer on startup if detected\"",
-   "description": "The owner asked on 2026-12-30: \"Can you add a settings menu, please. Settings that don't often change can go in here. I want an option in here for 'automatically connect to the printer on startup if detected'\".",
-   "done_when": "Settings opens from the Mac menu (Vector 3, Settings..., Command-comma) and from a place that is easy to find in the window. It has the option \"Automatically connect to the printer on startup if detected\", off until the person turns it on, and remembered. When on, and the printer they chose before is plugged in as the app opens, the app connects just as if they had pressed \"Connect to the real printer\": the same checks and commands, no heat, no move, no print. Another or an unknown printer, or none: the app opens as today, without an error. Things that seldom change and are elsewhere now move here if Larry says so; nothing needed for daily work or safety is hidden here. No heat limit can be changed here.",
-   "note": "Larry: look, words, and which existing settings move here. Groucho builds, Shemp tests in proportion."
-  },
-  {
    "id": "B122",
    "order": 100.96000000000001,
    "phase": "A8",
@@ -193,14 +157,14 @@ window.BACKLOG = {
    "title": "A Mac download that simply works",
    "description": "A disk image, Vector 3.dmg: open it, drag Vector 3 to Applications, done. Python and all it needs are inside; no Terminal, no project folder.",
    "done_when": "Works on a Mac account without Python, Homebrew or the project, with the pretend printer. Logs go to the person's own folder. The crash guard starts from inside it and turns the heat off when the app is killed. Settings, Stop test and bed height of an earlier user are still there; the name local.vector3 stays. Licences included. One command makes it. The README shows the first opening (Open Anyway) with pictures.",
-   "note": "THE OWNER SAID YES to the downloads on 2026-12-30 (\"Yes to both\"): Python 3.12.16 from github.com/astral-sh/python-build-standalone (Apple and Intel, about 23 MB each); PySide6 Essentials 116 MB, Printrun, pyobjc-core and pyserial from pypi.org, for both kinds of Mac. Nothing else without asking. Zeppo: first the proof that the crash guard starts and turns the heat off from inside; if safety.py must change, back to Harpo with the exact lines. Plan: B122-plan-zeppo.md. Later for the owner: a second user account, macOS 26 or later only? Not given to anybody before B43. Done when: install-and-platforms-larry.md."
+   "note": "Built by Zeppo for Apple and Intel (B122-zeppo-3.patch, 512a0246, about 45 MB each), with Moe since 2026-12-30. Only the logs line in app.py changed, no safety file. The owner said yes to the downloads (\"Yes to both\", \"Yes, that too\"). Missing: licence texts of pyserial and pyobjc-core (Zeppo asks the owner), README pictures of Open Anyway, a real double-click, a real Intel Mac, macOS 26. Before anybody gets it: B43, and the owner's Stop test with the packed app. Done when: install-and-platforms-larry.md."
   },
   {
    "id": "B123",
    "order": 100.97,
    "phase": "A8",
    "size": "S",
-   "status": "Backlog",
+   "status": "In progress",
    "depends": [
     "B121"
    ],
@@ -210,7 +174,7 @@ window.BACKLOG = {
    "title": "A button in Settings that puts the app in Applications",
    "description": "For who has the project folder: a card in Settings, only if the app was not opened by its icon, that makes Vector 3.app in ~/Applications.",
    "done_when": "It uses make_mac_app.make(). Another Vector 3.app is left alone and the page says so. Not during a print or with heat on. The packed app of B122 never shows it.",
-   "note": "After B121. No safety file. Asked by the owner in Larry's chat on 2026-12-30: \"Can you ensure there's ways for users to do this Application install for users that download the release from Github. Also - can we make it cross-platform?\" Full text and done when: install-and-platforms-larry.md in the shared notes folder."
+   "note": "Curly builds, Moe tests. Never touch the owner's real ~/Applications in tests. Asked by the owner in Larry's chat on 2026-12-30. Words and done when: ticket 2 in install-and-platforms-larry.md."
   },
   {
    "id": "B124",

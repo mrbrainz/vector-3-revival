@@ -857,6 +857,44 @@ window.BACKLOG_ARCHIVE = [
   "note": "In the owner's app since 2026-12-30 (eaf27ef): full run by Moe on exactly that commit (2873 passed, 3 skipped by name, 0 failed, 0 shaky), Larry said yes. What is sent is the same as before. Not tried on the real printer. Passed by Moe."
  },
  {
+  "id": "B120",
+  "order": 100.9,
+  "phase": "A5",
+  "size": "S",
+  "status": "Done",
+  "depends": [],
+  "read": [
+   "vector3/cooling.py",
+   "vector3/worker.py",
+   "vector3/panels/filament.py",
+   "vector3/panels/paper_test.py",
+   "vector3/panels/guide.py"
+  ],
+  "title": "Take out the extra waiting: the app goes by the temperature reading alone",
+  "description": "B104 to B107 made the app wait a fixed time as well (about 11 to 12 minutes for the nozzle, and a time for the bed), in case a sensor is stuck. That was never seen on the owner's printer, where the nozzle is under 50 °C after 7 to 9 minutes. The owner decided on 2026-12-30: take it out.",
+  "done_when": "Hands may go in as soon as fresh, believable readings show the nozzle under 50 °C, and a part may come off when nozzle and bed read as cool as they had to before B104. No page or notification names or waits for a fixed number of minutes for this any more. What stays: nothing says \"Lift the hood\" without a fresh reading (cable out, just after connecting), the limit of 50 °C, every heat limit, STOP, the watchdog and the crash guard. No safety file changes and what is sent stays the same. Simpler code, not a switch: the timing code and its tests go.",
+  "note": "In the owner's app since 2026-12-30 (d3540f2): passed by Moe, full run by Moe on exactly that commit (2737 passed, 3 skipped by name, 0 failed, 0 shaky), Larry said yes. What is sent is the same as before."
+ },
+ {
+  "id": "B121",
+  "order": 100.95,
+  "phase": "A5",
+  "size": "M",
+  "status": "Done",
+  "depends": [],
+  "read": [
+   "vector3/window.py",
+   "vector3/places.py",
+   "vector3/panels/connection.py",
+   "vector3/chosen.py",
+   "vector3/app.py"
+  ],
+  "title": "Settings, with \"Automatically connect to the printer on startup if detected\"",
+  "description": "The owner asked on 2026-12-30: \"Can you add a settings menu, please. Settings that don't often change can go in here. I want an option in here for 'automatically connect to the printer on startup if detected'\".",
+  "done_when": "Settings opens from the Mac menu (Vector 3, Settings..., Command-comma) and from a place that is easy to find in the window. It has the option \"Automatically connect to the printer on startup if detected\", off until the person turns it on, and remembered. When on, and the printer they chose before is plugged in as the app opens, the app connects just as if they had pressed \"Connect to the real printer\": the same checks and commands, no heat, no move, no print. Another or an unknown printer, or none: the app opens as today, without an error. Things that seldom change and are elsewhere now move here if Larry says so; nothing needed for daily work or safety is hidden here. No heat limit can be changed here.",
+  "note": "In the owner's app since 2026-12-30 (d3540f2): passed by Shemp, full run by Moe on exactly that commit, Larry said yes. The owner still tries Command-comma and connecting on startup with the real printer."
+ },
+ {
   "id": "B55",
   "order": 101,
   "phase": "A9",
