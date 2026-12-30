@@ -50,6 +50,18 @@ def heat(window, *commands):
         done.result()
 
 
+def wait_reading(window, good):
+    """Until the app has read a temperature that is good(), and has judged it: that is done
+    when the next one comes. Right after a (re)start the printer says 2 C. And a heater that
+    was only on between two readings was, for the app, never on."""
+    seen = []
+    window.worker.reading.connect(seen.append)
+    try:
+        run_until(lambda: sum(good(each) for each in list(seen)) > 1)
+    finally:
+        window.worker.reading.disconnect(seen.append)
+
+
 def prove(key):
     """As if the Stop test had passed on this printer."""
     proof.save(key, dict.fromkeys(proof.FACTS, True), {}, practice=False)

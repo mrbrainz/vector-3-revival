@@ -387,6 +387,7 @@ def test_controls_come_back_however_it_ends(ready, monkeypatch, job, way):
         window.keep_open.click()
         run_until(lambda: not worker.close_in_progress(), limit=20)
         assert worker.link.state == L.DISCONNECTED
+        run_until(lambda: not printing.running)     # a print that failed opens the Print page
         window.connection.port.speed = 50
         connect_again(window)
     run_until(lambda: worker._claim is None

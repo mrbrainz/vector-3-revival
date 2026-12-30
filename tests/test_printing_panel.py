@@ -2,7 +2,7 @@
 import time
 
 import pytest
-from app_helpers import carry_on, choose_pla, printer, run_until
+from app_helpers import carry_on, choose_pla, printer, run_until, wait_reading
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
 from test_printjob import BODY, CUBE, END, START
@@ -110,6 +110,7 @@ def test_cancel_asks_first(ready):
     window, _ = ready
     panel = begin(ready)
     at(panel, P.WARMING["bed"])
+    wait_reading(window, lambda it: it.nozzle_target > 0)
     panel.cancel.click()
     assert panel.yes.isVisibleTo(panel) and not panel.cancel.isVisibleTo(panel)
     panel.no.click()

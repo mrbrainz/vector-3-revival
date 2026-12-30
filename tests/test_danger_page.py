@@ -2,7 +2,7 @@
 import time
 
 import pytest
-from app_helpers import asked, carry_on, go, heat, printer, run_until, where
+from app_helpers import asked, carry_on, go, heat, printer, run_until, wait_reading, where
 from PySide6.QtCore import QMimeData, QPoint, Qt, QUrl
 from PySide6.QtGui import QDragEnterEvent
 from PySide6.QtTest import QTest
@@ -37,7 +37,9 @@ def only_the_page(window):
 
 
 def cable_out_while_hot(window):
+    wait_reading(window, lambda it: it.nozzle is not None)
     heat(window, "M104 S190")
+    wait_reading(window, lambda it: it.nozzle_target == 190 and it.nozzle and it.nozzle > 50)
     window.connection.port.unplug()
     run_until(window.danger.isVisible, 20)
 
