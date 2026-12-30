@@ -498,8 +498,8 @@ class _Walk:
         """Only the first layer: higher up a part may well lean over the front."""
         if self.front and self.front[0] < GLASS_FROM - 0.01:
             self._warn(f"This file prints on the first {GLASS_FROM:g} mm at the front of the bed, where there is "
-                       "no glass to stick to. In the slicer, move the part and its brim further back, and "
-                       "slice again.", self.front[1:])
+                       "no glass to stick to. In the slicer, move the part further back, until "
+                       "everything around it is on the glass too, and slice again.", self.front[1:])
 
     def _check_brim(self):
         width, kind = _number(self.notes.get("brim_width")), self.notes.get("brim_type")

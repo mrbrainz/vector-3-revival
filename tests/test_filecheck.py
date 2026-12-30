@@ -339,7 +339,8 @@ BRIM = "G1 X20 Y20 F3000\nG1 X50 E2 F900"
     (BRIM, "G91\nG1 X-80 Y2 F3000\nG1 X30 E2 F900\nG90", 20),                         # counted from the last place
 ])
 def test_in_front_of_the_glass(old, new, line):
-    only_warning(check((old, new)), line, "first 5 mm at the front", "no glass", "further back")
+    only_warning(check((old, new)), line, "first 5 mm at the front", "no glass",
+                 "further back, until everything around it is on the glass too, and slice again")
 
 
 @pytest.mark.parametrize("old, new", [
