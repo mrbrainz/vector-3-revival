@@ -1,7 +1,8 @@
 """What the printer is doing, and the buttons that connect to one.
 
-Nothing connects by itself: only a click on one of the two buttons does. The person
-says once which USB device is their printer. Choosing it does not connect either.
+Nothing connects by itself: only a click on one of the two buttons does, or the person's own
+choice in Settings to connect as the app opens (preferences.py), which does what that click
+does. The person says once which USB device is their printer. Choosing it does not connect.
 """
 import threading
 import time
@@ -52,6 +53,7 @@ class ConnectionPanel(QGroupBox):
         self._looking = None
         self._listed = ()               # the devices in the list now
         self._choose_again = False      # asked for, though one is already chosen
+        self._at_start = False          # connect once the first look has found the printer
 
         self.heading = label("heading")
         self.detail = label()
@@ -133,7 +135,21 @@ class ConnectionPanel(QGroupBox):
         """Only one button of a place is yellow. False: it is another card's."""
         style.change_role(self.button, "main" if leads else "")
 
-    # ---- connecting, only ever from a click ------------------------------
+    # ---- connecting, from a click or as the app opens ---------------------
+    def connect_at_start(self):
+        """As the app opens: if the chosen printer is there and free, press "Connect to the real
+        printer" for the person. One look and one try. Else, or once they do something here
+        themselves, everything is as without this."""
+        self._at_start = True
+        self._maybe_at_start()
+
+    def _maybe_at_start(self):
+        if self._at_start and self._found is not None:
+            self._at_start = False
+            self._refresh()
+            if self._state == L.DISCONNECTED and not self._doing:
+                self.real_button.click()        # does nothing while it is grey
+
     def start(self):
         if self.port is None:
             try:
@@ -162,6 +178,7 @@ class ConnectionPanel(QGroupBox):
         return ""
 
     def _connect(self, port, real):
+        self._at_start = False
         if real != self._real:
             self.another_printer.emit()
         self._real, self._failure = real, ""
@@ -177,7 +194,7 @@ class ConnectionPanel(QGroupBox):
 
     # ---- choosing the real printer (never opens it) -----------------------
     def _show_list(self):
-        self._choose_again = True
+        self._choose_again, self._at_start = True, False
         self._refresh()
 
     def choose(self):
@@ -185,6 +202,7 @@ class ConnectionPanel(QGroupBox):
         device = self.devices.currentData()
         if device is None:
             return
+        self._at_start = False          # choosing does not connect
         try:
             ports.remember(device, self._listed)
         except OSError as problem:
@@ -234,6 +252,7 @@ class ConnectionPanel(QGroupBox):
         self._found = found
         self._fill_list(found.devices)
         self._refresh()
+        self._maybe_at_start()
 
     def _real_words(self):
         if self._found is None:
@@ -280,6 +299,7 @@ class ConnectionPanel(QGroupBox):
         self._refresh()
 
     def _note_failure(self, problem):
+        self._at_start = False          # STOP was pressed, for one
         if self._doing == self._worker.CONNECTING:
             self._failure = problem
             self._refresh()

@@ -128,7 +128,7 @@ def test_each_place_says_how_it_stands(window):
     says(window, places.FILAMENT, "Not chosen")
     says(window, places.BED, "Not measured")
     says(window, places.PRINTER, "Not connected")
-    assert window.places.buttons[places.HELP].status == ""
+    assert window.places.buttons[places.HELP].status == window.places.buttons[places.SETTINGS].status == ""
     ports.remember(PRINTER)
     bed_height.save(133.56, 134.1)
     window.setup.main.click()

@@ -455,4 +455,4 @@ class SlicerPanel(QGroupBox):
         style.change_role(self.main, "main" if wanted else "")
 
 
-PANEL, ORDER, PLACE = SlicerPanel, 90, places.PRINTER
+PANEL, ORDER, PLACE = SlicerPanel, 90, places.SETTINGS

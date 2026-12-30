@@ -24,7 +24,7 @@ STEPS = (
      "Download or draw one. PrusaSlicer opens STL and 3MF files. Start with something small that "
      "has a flat bottom."),
     ("2. Set up PrusaSlicer",
-     "Once: open Set up PrusaSlicer, under Printer. The app gives PrusaSlicer the settings for your "
+     "Once: open Set up PrusaSlicer, under Settings. The app gives PrusaSlicer the settings for your "
      "printer. Then open PrusaSlicer and choose the printer Vector 3 at the right."),
     ("3. Place the part",
      "Add your model and turn its flattest side down onto the bed. All of it must fit on the bed: "

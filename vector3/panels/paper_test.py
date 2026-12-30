@@ -25,7 +25,7 @@ SETTLE_SECONDS = 0.5    # a second press in a hurry must not answer a card nobod
 OLD_FILES = ("Files you have already sliced can still be printed from this app: it uses the new "
              "height, and shows it before printing. Prints sent from other programs, such as "
              "Pronterface, still use the height in the file.")
-UPDATE = ("For those, open Set up PrusaSlicer, under Printer. It gives PrusaSlicer the new height. Then slice "
+UPDATE = ("For those, open Set up PrusaSlicer, under Settings. It gives PrusaSlicer the new height. Then slice "
           "again.")
 
 # For each page: the buttons shown, as (words, name of the method it calls).

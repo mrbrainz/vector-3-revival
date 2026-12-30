@@ -4,9 +4,9 @@ Stop, the temperatures and the messages are outside the places, so they always s
 panels are found by themselves: see panels/__init__.py to add one.
 """
 from PySide6.QtCore import QEvent, QPoint, QRect, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QGuiApplication
-from PySide6.QtWidgets import (QFileDialog, QFrame, QHBoxLayout, QLabel, QMainWindow, QMessageBox,
-                               QPushButton, QScrollArea, QVBoxLayout, QWidget)
+from PySide6.QtGui import QAction, QGuiApplication, QKeySequence
+from PySide6.QtWidgets import (QFileDialog, QFrame, QHBoxLayout, QLabel, QMainWindow, QMenuBar,
+                               QMessageBox, QPushButton, QScrollArea, QVBoxLayout, QWidget)
 
 from . import link as L
 from . import chooser, places, ports, print_words, style
@@ -242,6 +242,7 @@ class MainWindow(QMainWindow):
         self.help_print.alone.connect(self.guide.setHidden)
         for asked in (self.printing.turned_out, self.past.turned_out):
             asked.help_wanted.connect(self._what_went_wrong)
+        self._make_menu()
         self.resize(760, 780)
         style.apply(self)
         self._settle_setup()
@@ -361,6 +362,20 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.practice)
         return self.bar
 
+    def _make_menu(self):
+        """The Mac puts this one in the app's own menu, where people look for it, and hides
+        the menu made here. It has no parent, so that it takes no room in the window."""
+        self.menu = QMenuBar()
+        self.open_settings = QAction("Settings...", self)
+        self.open_settings.setMenuRole(QAction.MenuRole.PreferencesRole)
+        self.open_settings.setShortcut(QKeySequence.StandardKey.Preferences)
+        self.open_settings.triggered.connect(self._open_settings)
+        self.menu.addMenu("Vector 3").addAction(self.open_settings)
+
+    def _open_settings(self):
+        if self.danger.isHidden():          # that page and STOP are all there is then
+            self._place_pressed(places.SETTINGS)
+
     def _show_practice(self, *_):
         """Only when it is certain. The Stop test lets go of the printer for a moment."""
         port = self.worker.supervisor.port
@@ -378,7 +393,7 @@ class MainWindow(QMainWindow):
 
     def _place_pressed(self, name):
         # A message or the paper test has just sent the person to that card.
-        self.open_place(name, self.slicer if name == places.PRINTER and self.slicer.called_for else None)
+        self.open_place(name, self.slicer if name == places.SETTINGS and self.slicer.called_for else None)
 
     def _go_to(self, name):
         if name == "slicer":
@@ -484,7 +499,7 @@ class MainWindow(QMainWindow):
         done = self.strip.finished
         levels = bool(self._errand and self._errand[0] == LEVEL)
         self.slicer.may_lead(not done)
-        self.connection.lead(not done and not self.slicer.called_for)
+        self.connection.lead(not done)
         self.paper_test.lead("" if done else "level" if levels else "start")
 
     def _say_strip(self):

@@ -27,6 +27,8 @@ The test shows that the app can stop this printer. It does not make it safe to l
 
 **Connecting restarts it.** When a program opens the USB connection, the printer restarts and forgets where the bed and head are. Wait until it has finished starting, usually 11 to 15 seconds, then home it before any other move. Homing means sending each part to its end switch. [One printer]
 
+The app can connect by itself when you open it: turn that on under Settings. It only connects to the printer you chose before, and nothing heats or moves.
+
 **Only one program can use it at a time.** Close other printing programs first. [One printer]
 
 **The directions are unusual.** [One printer]
@@ -93,7 +95,7 @@ The app has guided steps for levelling and for the paper test.
 
 Change the height 0.1 mm at a time. To move the nozzle **higher**, make the bed height number **smaller**. If the nozzle digs into the bed, use the power switch.
 
-**Before you slice anything:** do your own paper test in the app, with your printer chosen in the Printer panel. When you save it, close PrusaSlicer and open Set up PrusaSlicer in the app, under Printer. It shows what it will write, asks, and then gives PrusaSlicer the settings for your printer, with your bed height in them. Open PrusaSlicer and choose the printer "Vector 3" at the right, once. There is nothing to import. The same settings are also in one file, for importing by hand: `~/Library/Application Support/Vector 3/vector3_prusaslicer.ini`.
+**Before you slice anything:** do your own paper test in the app, with your printer chosen in the Printer panel. When you save it, close PrusaSlicer and open Set up PrusaSlicer in the app, under Settings. It shows what it will write, asks, and then gives PrusaSlicer the settings for your printer, with your bed height in them. Open PrusaSlicer and choose the printer "Vector 3" at the right, once. There is nothing to import. The same settings are also in one file, for importing by hand: `~/Library/Application Support/Vector 3/vector3_prusaslicer.ini`.
 
 If you change a setting in PrusaSlicer, save it under a new name, such as "Vector 3 mine". Then an update from the app never replaces it. [Our advice]
 

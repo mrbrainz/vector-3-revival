@@ -8,13 +8,13 @@ from pathlib import Path
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QApplication, QMessageBox
 
-from . import bed_height, style
+from . import bed_height, preferences, style
 from .bed_height import HeightProblem
 from .window import MainWindow
 from .worker import PrinterWorker
 
 IMPROVED = ("The app has better settings for PrusaSlicer. Your bed height in them is the same. To use them, "
-            "open Set up PrusaSlicer, under Printer.")
+            "open Set up PrusaSlicer, under Settings.")
 LOGS = Path(__file__).resolve().parents[1] / "logs"
 
 
@@ -99,6 +99,8 @@ def main():
     try:
         window.show()
         QTimer.singleShot(0, opened)
+        if preferences.connect_at_start():
+            window.connection.connect_at_start()
         return app.exec()
     finally:
         worker.finish()                 # heaters off first, if closing did not do it

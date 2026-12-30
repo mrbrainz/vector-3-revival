@@ -51,7 +51,7 @@ def measured(window, folder):
 
 def shown(window, page=None):
     """The page, once it has looked."""
-    go(window, places.PRINTER)
+    go(window, places.SETTINGS)
     return waited(window.slicer, page)
 
 
@@ -390,7 +390,7 @@ def test_own_changes_everywhere_first_without_the_tick_then_with_it_and_all_can_
 
 # ---- the one yellow button, and getting there ----------------------------------------------------
 def yellow(window):
-    return [each for each in window.pages[places.PRINTER].findChildren(QPushButton)
+    return [each for each in window.pages[places.SETTINGS].findChildren(QPushButton)
             if each.isVisible() and each.property("role") == "main"]
 
 
@@ -412,10 +412,10 @@ def test_whoever_comes_for_it_lands_on_it_and_only_one_button_is_yellow(measured
             better.write_text(bed_height.TEMPLATE.read_text().replace("brim_width = 5", "brim_width = 7"))
             monkeypatch.setattr(bed_height, "TEMPLATE", better)
             app.refresh_profile(measured)
-        go(measured, places.PRINTER)
+        go(measured, places.SETTINGS)
     waited(panel, presets.MISSING)
     if way == "by itself":
-        assert yellow(measured) == [measured.connection.button] and measured._scroll.verticalScrollBar().value() == 0
+        assert not yellow(measured) and measured._scroll.verticalScrollBar().value() == 0
         return
     run_until(lambda: area().contains(where(measured, panel.heading)) and area().contains(where(measured, panel.main)))
     assert yellow(measured) == [panel.main]
@@ -424,7 +424,7 @@ def test_whoever_comes_for_it_lands_on_it_and_only_one_button_is_yellow(measured
     panel.other.click()
     go(measured, places.HELP)
     shown(measured)
-    assert yellow(measured) == [measured.connection.button]
+    assert not yellow(measured)
 
 
 def slowly(monkeypatch, let_go):
@@ -437,7 +437,7 @@ def test_who_has_left_is_not_pulled_back_when_the_look_ends(measured, folder, mo
     let_go = threading.Event()
     slowly(monkeypatch, let_go)
     measured.setup.go_to.emit("slicer")
-    assert measured.place == places.PRINTER and measured.slicer._doing is not None
+    assert measured.place == places.SETTINGS and measured.slicer._doing is not None
     go(measured, places.PRINT)
     let_go.set()
     run_until(lambda: measured.slicer._doing is None)
@@ -467,7 +467,7 @@ def test_prusaslicer_gone_during_the_question_is_said_once(measured, folder):
 def test_the_question_has_no_yellow_button_above_it_either(measured, folder):
     """Larry: whoever presses "Set up PrusaSlicer" has come for this card."""
     panel = shown(measured, presets.MISSING)
-    assert yellow(measured) == [measured.connection.button]
+    assert not yellow(measured)
     panel.main.click()
     assert panel.asking and not yellow(measured)
     panel.other.click()
@@ -696,7 +696,7 @@ def test_a_stuck_disk_never_holds_up_the_window_or_stop(connected, folder, monke
     monkeypatch.setattr(presets, "look", lambda *a: let_go.wait(30) and real(*a))
     try:
         began = time.monotonic()
-        go(connected, places.PRINTER)
+        go(connected, places.SETTINGS)
         assert time.monotonic() - began < 2 and not connected.slicer.main.isEnabled()
         connected.stop.click()
         run_until(lambda: connected.worker.link.gate.stopped)

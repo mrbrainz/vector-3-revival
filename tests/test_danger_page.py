@@ -60,7 +60,7 @@ def test_from_every_place_and_back_to_it(connected, size):
         before, moved = connected.size(), len(printer(connected).executed)
         cable_out_while_hot(connected)
         only_the_page(connected)
-        assert connected.width() == before.width() and connected.height() <= max(before.height(), 552)
+        assert connected.width() == before.width() and connected.height() <= max(before.height(), 598)
         assert connected.danger.trying.isVisible() and not connected.danger.again.isVisible()
         back_by_itself(connected)
         assert connected.place == name and connected.pages[name].isVisible()

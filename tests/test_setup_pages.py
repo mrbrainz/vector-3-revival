@@ -450,7 +450,7 @@ def test_step_6_goes_to_set_up_prusaslicer_and_back(window, monkeypatch):
     panel.main.click()
     card = window.slicer
     run_until(lambda: card._doing is None and card.found.page == presets.MISSING)
-    assert window.place == places.PRINTER and window.strip.doing.text() == "Step 6 of 7: Set up PrusaSlicer"
+    assert window.place == places.SETTINGS and window.strip.doing.text() == "Step 6 of 7: Set up PrusaSlicer"
     assert yellow(window) == ["Set up PrusaSlicer"]
     card.main.click()
     assert yellow(window) == []                         # the question
