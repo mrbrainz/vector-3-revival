@@ -1,5 +1,5 @@
 """Choosing the plastic, which sets how hot the printer may get. The Filament page takes this in."""
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (QButtonGroup, QLabel, QPushButton, QRadioButton, QScrollArea,
                                QVBoxLayout, QWidget)
 
@@ -84,12 +84,19 @@ class MaterialPanel(QWidget):
             (self.asking if asking else self.heading).setFocus()    # on no answer, so Return does nothing
 
         if asking:
-            area = self.parentWidget()
-            while area is not None and not isinstance(area, QScrollArea):
-                area = area.parentWidget()
-            if area is not None:            # both answers in sight, also in a small window
-                area.widget().layout().activate()
-                area.ensureWidgetVisible(self.clean)
+            self._scroll_into_view()
+            QTimer.singleShot(0, self, self._scroll_into_view)      # the page may still be growing
+
+    def _scroll_into_view(self):
+        """Both answers in sight, also in a small window."""
+        if not self.clean.isVisible():
+            return                          # answered, or gone to another place
+        area = self.parentWidget()
+        while area is not None and not isinstance(area, QScrollArea):
+            area = area.parentWidget()
+        if area is not None:
+            area.widget().layout().activate()
+            area.ensureWidgetVisible(self.clean)
 
     def _stay(self):
         self._ask(False)
