@@ -115,7 +115,7 @@ def heat_work(run):
     return work
 
 
-def feed_work(run):
+def feed_work(run, goes_in=lambda plastic: None):
     clicked = time.monotonic()
 
     def work(printer):
@@ -132,6 +132,8 @@ def feed_work(run):
         link.ask("G92 E0")      # count from here: then it is 5 mm whatever came before
         if run.over:
             return
+        if run.loading:
+            goes_in(run.melt.plastic)       # before it moves: if anything ends it, some may be in
         link.ask(f"G1 E{FEED_MM if run.loading else -FEED_MM} F{FEED_SPEED}")
         # Moves are confirmed before they happen. This is confirmed after.
         link.ask("G4 P1", timeout=FEED_MM / FEED_SPEED * 60 + 8)
@@ -268,7 +270,7 @@ class FilamentPanel(QGroupBox):
         if (self.step in (self.READY, self.ASK) and not self._busy and self.settled
                 and time.monotonic() < self._deadline):     # else the heat is about to go off
             self._go(self.FEEDING, WAIT_SECONDS)
-            self._submit(feed_work(self.run), "Moving filament")
+            self._submit(feed_work(self.run, self._worker.plastic_goes_in), "Moving filament")
 
     def _good(self):
         if self.step == self.ASK:
@@ -500,8 +502,9 @@ class FilamentPanel(QGroupBox):
         going = self.run.melt if self.run and self.run.melt else MELTS.get(self._material)
         if step == self.CHOOSE:
             heading = "Load or unload"
-            words = places.not_said_yet(why_not) or ("The app heats the nozzle, moves the filament a little at a time, "
-                                "then turns the heat off.")
+            words = places.not_said_yet(why_not) or (self._choice and self._choice.to_do) or (
+                "The app heats the nozzle, moves the filament a little at a time, then turns "
+                "the heat off.")
             shown = [self.load, self.unload]
         elif step == self.PREPARE:
             heading = "Before loading" if loading else "Before unloading"

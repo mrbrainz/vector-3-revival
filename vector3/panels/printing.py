@@ -420,6 +420,7 @@ class PrintingPanel(QGroupBox):
         claim = self._worker.claim(places.THE_PRINT)
         if claim is None:
             return
+        self._worker.plastic_goes_in(self._job.material)
         self._ending = None
         self._off_late = self._cooled = self._stopped_it = False
         self._bed_up = self._tight = self._told_bed = False

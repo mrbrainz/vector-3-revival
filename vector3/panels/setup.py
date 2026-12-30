@@ -21,6 +21,7 @@ NAMES = {BEFORE: "Before you start", CONNECT: "Choose and connect your printer",
          STOP: "The Stop test", LEVEL: "Tape and level the bed", PAPER: "The paper test",
          PROFILE: "Give PrusaSlicer the profile", FILAMENT: "Load filament"}
 READY = "ready"
+HOT = ("heat", "guard")             # the parts of the Stop test that heat
 
 BE_READY = """All of this must be true:
 
@@ -323,15 +324,13 @@ class SetupPanel(QGroupBox):
             if claim is None:
                 return                              # why not is in the message at the top
             self._claim = claim
-            if step == "heat":
+            if step in HOT:
                 self._claim.submit(self._use_pla, "Changing material")
         self._run(step)
 
-    def _use_pla(self, printer):
+    def _use_pla(self, _):
         """The test stays far below these limits, but the gate wants a material."""
-        if printer.gate.material is None:
-            printer.gate.choose_material("PLA")
-            self._worker._tell_material()
+        self._worker.lend_material("PLA")
 
     def _run(self, step):
         test = self.test
@@ -375,6 +374,8 @@ class SetupPanel(QGroupBox):
                          "heat": "guard?"}[step]
             if step != "raise_bed":
                 self._claim.release()       # nothing is going on while the person reads
+            if step in HOT:                 # they can go to another page now, and heat there
+                self._worker.take_back_material()
         self._refresh()
 
     def _it_did_not_stop(self):
@@ -398,6 +399,7 @@ class SetupPanel(QGroupBox):
         self.test.cancel()
         self.test = None
         self._claim.release()
+        self._worker.take_back_material()
         self.page = self._running = ""
         self.check.setChecked(False)
         self._note = (f"The Stop test did not pass. {why}\n\nIt does not count, and starts again from the "

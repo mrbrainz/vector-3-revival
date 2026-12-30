@@ -5,7 +5,7 @@ import time
 from pathlib import Path
 
 import pytest
-from app_helpers import asked, choose_pla, go, heat, meddle, printer, run_until, where
+from app_helpers import asked, choose_pla, go, heat, meddle, nothing_in_it, printer, run_until, where
 from PySide6.QtCore import QEvent, Qt
 from PySide6.QtGui import QKeyEvent
 from PySide6.QtTest import QTest
@@ -422,6 +422,7 @@ def test_the_choice_of_plastic_is_on_top_until_it_is_made(window):
     assert where(window, pla).top() < where(window, panel.load).top()
     assert not panel.load.isEnabled() and window.worker.link.gate.material is None
     pla.click()
+    nothing_in_it(window)
     run_until(panel.load.isEnabled)
     assert window.worker.link.gate.material.name == "PLA" and pla.isChecked() and pla.isVisible()
     run_until(lambda: where(window, panel.load).top() < where(window, pla).top())
@@ -436,6 +437,9 @@ def test_space_after_choosing_the_plastic_presses_nothing(window):
     run_until(pla.isEnabled)
     pla.setFocus()
     QTest.mouseClick(pla, Qt.MouseButton.LeftButton)
+    assert window.focusWidget() is window.material.asking
+    QTest.keyClick(window.focusWidget(), Qt.Key.Key_Space)
+    QTest.mouseClick(window.material.clean, Qt.MouseButton.LeftButton)
     run_until(window.filament.load.isEnabled)
     assert window.focusWidget() is window.material.heading
     QTest.keyClick(window.focusWidget(), Qt.Key.Key_Space)

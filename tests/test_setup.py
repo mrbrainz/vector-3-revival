@@ -186,7 +186,9 @@ def test_from_nothing_to_ready_on_the_pretend_printer(fast):
     panel.other.click()
     assert panel.step() == S.FILAMENT
 
+    assert window.material.standing == "Not chosen"         # the Stop test gave its plastic back
     choose_pla(window)
+    run_until(lambda: window.material.standing == "PLA" and window.filament._material == "PLA")
     settled(window)
     load = window.filament
     load.load.click()

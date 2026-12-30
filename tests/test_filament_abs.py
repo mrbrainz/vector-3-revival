@@ -57,8 +57,7 @@ def test_both_can_be_chosen_and_neither_is_beforehand(window):
     pla, other = (window.material.buttons[name] for name in ("PLA", "ABS"))
     run_until(lambda: pla.isEnabled() and other.isEnabled())
     assert not pla.isChecked() and not other.isChecked()
-    assert "If ABS was in the printer last" in window.material.was_it_last.text()
-    assert window.material.was_it_last.isVisible()
+    assert window.material.was_it_last.isHidden() and window.material.abs_was_last.isHidden()
     assert other.text() == "ABS: nozzle up to 230 °C, bed up to 80 °C"
     run_until(lambda: window.filament.words.text() == "Choose the plastic first.")
     assert not window.filament.load.isEnabled()

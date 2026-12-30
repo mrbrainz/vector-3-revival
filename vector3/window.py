@@ -155,6 +155,8 @@ class MainWindow(QMainWindow):
         self.halted.button.clicked.connect(self._carry_on)
         self.notice = Banner("notice", "OK")
         self.notice.button.clicked.connect(self.notice.hide)
+        self.not_saved = Banner("notice", "OK")         # a strip of its own: other news never takes it away
+        self.not_saved.button.clicked.connect(self.not_saved.hide)
         self.connection = ConnectionPanel(worker, make_port, look)
         self.temperatures = Temperatures(worker)
         self.connection.another_printer.connect(self.temperatures.forget)
@@ -193,6 +195,7 @@ class MainWindow(QMainWindow):
         self.strip.back.connect(self.open_place)
         self.setAcceptDrops(True)       # print files, on the Print page only
         right = QVBoxLayout()
+        right.addWidget(self.not_saved)
         right.addWidget(self.strip)
         right.addWidget(self.leaving)
         right.addWidget(scroll, 1)
@@ -234,6 +237,7 @@ class MainWindow(QMainWindow):
         self._patience = QTimer(self, singleShot=True, interval=int(close_wait * 1000))
         self._patience.timeout.connect(self._closing_is_slow)
         worker.problem.connect(self._tell)
+        worker.not_saved.connect(self.not_saved.say)
         worker.state_changed.connect(self._state_changed)
         worker.stopping.connect(self._stopping)
         worker.stopped.connect(self._stopped)

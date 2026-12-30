@@ -15,6 +15,7 @@ from PySide6.QtCore import QObject, Signal
 from . import link as L
 from . import bed_height, ports
 from .gate import Refused
+from .last_in import STAYS, LastIn
 from .safety import Stopped, Supervisor
 
 # What the printer says about once a second while it waits to reach a temperature.
@@ -112,6 +113,7 @@ class PrinterWorker(QObject):
     busy_changed = Signal(str)          # what it is doing, "" when idle
     material_changed = Signal(str)      # the material in use, "" for none
     problem = Signal(str)               # plain words, ready to show
+    not_saved = Signal(str)             # which plastic is in the printer. Shown until the person closes it
     stopping = Signal(str)              # a stop has begun, and why
     stopped = Signal(object)            # it ended: has .heaters_off and .message
     restarted = Signal(str)             # the printer restarted by itself
@@ -132,7 +134,9 @@ class PrinterWorker(QObject):
         self._bed_trusted = False
         self._no_guard = False          # as the window last heard it
         self._close_thread = None
-        self._news = threading.Condition()      # guards the six below
+        self._lent = self._take_back = False    # see lend_material()
+        self.last_in = LastIn(on_trouble=lambda words: self._tell(self.not_saved, words))
+        self._news = threading.Condition()      # guards the six below, and what is lent
         self._jobs = deque()            # (work, doing, future, claim or None)
         self._claim = None              # at most one at a time
         self._running = None            # the claim that the job being run belongs to
@@ -237,6 +241,54 @@ class PrinterWorker(QObject):
             self._tell_material()       # the window already shows the new one
         return future
 
+    @property
+    def last_plastic(self):
+        """What was last in the nozzle of the connected printer, or else of the chosen one:
+        "ABS", "PLA", or "" if it is not known: then ask before PLA. See last_in.py."""
+        return self.last_in.read(self._port_now())
+
+    @property
+    def which_nozzle(self):
+        """Changes with the printer and with connecting: a question about one is not about the next."""
+        return self.last_in.place(self._port_now()), self.link.state == L.DISCONNECTED
+
+    def plastic_goes_in(self, plastic):
+        """Just before filament of this plastic is pushed through the nozzle. Never waits."""
+        self.last_in.going_in(plastic, self._port_now())
+
+    def came_clean(self, plastic):
+        """The person says that what was in the nozzle before is out."""
+        self.last_in.came_clean(plastic, self._port_now())
+
+    def _port_now(self):
+        return None if self.link.state == L.DISCONNECTED else self.supervisor.port
+
+    def lend_material(self, name):
+        """For a test that heats while nobody has chosen a plastic: the gate wants one. Call it
+        on the worker's thread, and take_back_material() when the test is over, however it ended."""
+        with self._news:
+            if self.link.gate.material is not None:
+                if self._lent:
+                    self._take_back = False     # still lent, as the heat was not off yet
+                return
+            self.link.gate.choose_material(name)
+            self._lent, self._take_back = True, False
+        self._tell_material()
+
+    def take_back_material(self):
+        """Nothing is chosen again, once the heat is off. What the person chose stays."""
+        self._take_back = True
+        self._settle_material()
+
+    def _settle_material(self):
+        with self._news:                        # so that a choice of this moment is not lost
+            if (not (self._lent and self._take_back) or self.link.gate.state.heating
+                    or self.supervisor.danger or self.supervisor._maybe_hot):
+                return
+            self._lent = self._take_back = False
+            self.link.gate.material = None      # so nothing can heat until the person has chosen
+        self._tell_material()
+
     def stop_printer(self, reason="Stopped by you."):
         """Heaters off now, whatever is going on. Ends with `stopped`.
 
@@ -291,6 +343,7 @@ class PrinterWorker(QObject):
             self._open = False
         self.link.disconnect()          # also ends any wait for a reply
         self._thread.join(3)
+        self.last_in.finish()
 
     # ---- worker thread ---------------------------------------------------
     def _run(self):
@@ -334,6 +387,11 @@ class PrinterWorker(QObject):
         if ports.is_real(port):
             ports.check_may_connect(port)
         bed_height.use(self.limits)         # whatever happened since the app was opened
+        chosen, last = self.link.gate.material, self.last_in.read(port)
+        if chosen and chosen.name != STAYS and last != chosen.name and (
+                last or self.limits.materials[STAYS].unlocked):
+            self.link.gate.material = None  # it was chosen for another printer: ask for this one
+            self._tell_material()
         try:
             if self._open:              # the cable came out: end the old watch first
                 self.supervisor.close()
@@ -364,7 +422,9 @@ class PrinterWorker(QObject):
 
     def _choose(self, name):
         try:
-            self.link.gate.choose_material(name)
+            with self._news:
+                self.link.gate.choose_material(name)
+                self._lent = False          # from now on it is the person's own choice
         finally:
             self._tell_material()
 
@@ -434,11 +494,13 @@ class PrinterWorker(QObject):
         if kind == "temperatures":
             self._bed_trusted = detail.bed is not None
             self._tell_reading(detail.nozzle, detail.bed)
+            self._settle_material()
             if self._no_guard != self.guard_gone:
                 self._no_guard = not self._no_guard
                 self._tell(self.state_changed, self.link.state)     # what may be done has changed
         elif kind in ("stopping", "stopped", "restarted"):
             self._tell(getattr(self, kind), detail)
+            self._settle_material()
         elif kind == "bed lowered":
             try:
                 self.bed_lowered.emit()

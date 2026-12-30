@@ -31,6 +31,14 @@ def choose_pla(window):
     button = window.material.buttons["PLA"]
     run_until(button.isEnabled)
     button.click()
+    nothing_in_it(window)
+
+
+def nothing_in_it(window):
+    """Answer the question that comes before PLA while the app does not know what was last in."""
+    panel = window.material             # it may be in a place that is not open
+    if not panel.question.isHidden() and panel.asking.text() == "Could there be ABS in the nozzle?":
+        panel.clean.click()
 
 
 def where(window, widget):

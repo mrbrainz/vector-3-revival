@@ -8,7 +8,7 @@ import time
 from pathlib import Path
 
 import pytest
-from app_helpers import asked, go, heat, printer, run_until, slow_heat
+from app_helpers import asked, choose_pla, go, heat, printer, run_until, slow_heat
 from PySide6.QtCore import QTimer
 
 from vector3 import link as L
@@ -290,7 +290,7 @@ import os, sys, time, traceback
 sys.excepthook = lambda *problem: (traceback.print_exception(*problem), os._exit(1))
 sys.path.insert(0, "tests")
 import no_real_ports
-from app_helpers import printer, run_until
+from app_helpers import choose_pla, printer, run_until
 from PySide6.QtCore import QTimer
 from vector3 import app
 from vector3.fake_printer import FakePort
@@ -309,7 +309,7 @@ def begin():
     w.connection.button.click()
     run_until(lambda: w.connection.heading.text() == "Connected"
               and w.material.buttons["PLA"].isEnabled(), 20)
-    w.material.buttons["PLA"].click()
+    choose_pla(w)
     run_until(lambda: w.worker.link.gate.material)
     printer(w).bed.temp, printer(w).nozzle.temp = 47, 55
     panel.load(sys.argv[2])

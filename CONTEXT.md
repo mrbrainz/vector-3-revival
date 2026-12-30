@@ -16,6 +16,7 @@ Mac desktop app for an Eaglemoss Vector 3 3D printer. Python 3.12, PySide6 (Qt) 
 - `vector3/stop_test.py` — the Stop test, and `proof.py` its record: no heat or print on a real printer until it passed there. `panels/setup.py` — first-time setup.
 - `vector3/moves.py` — careful bed and head moves for panels. Its `home()` tells the app once the printer has confirmed that the bed is down (`worker.bed_lowered`). `vector3/bed_height.py` — the measured bed height, one per printer, kept in the settings folder with the finished slicer profile. `vector3/file_height.py` — puts the current height in each print as it is sent.
 - `vector3/past_prints.py` — the list of past prints, one small file each. It waits for the disk, so the app only uses it through `vector3/record.py`, which has a thread of its own and records each print; the page is `panels/past.py`, and `panels/turned_out.py` asks how a print turned out.
+- `vector3/last_in.py` — which plastic was last in the nozzle, for each printer. PLA never goes over ABS by itself.
 - `vector3/filament_left.py` — how much filament is left on the spool, or "not known".
 - `vector3/went_wrong.py` — the words for "What went wrong": problems, fixes and where each tip comes from. `panels/help_print.py` shows them, one step at a time, with the drawings of `panels/wrong_pictures.py`.
 - `vector3/fake_printer.py` — pretend printer. Tests: `.venv/bin/python tools/test.py` (side by side, under 2 min; add file names while working, run all before updating main).
