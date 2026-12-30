@@ -182,7 +182,7 @@ def test_from_nothing_to_ready_on_the_pretend_printer(fast):
     assert panel.step() == S.PROFILE
     picture(window, "12_profile")
     panel.main.click()
-    run_until(lambda: window.guide.is_open)
+    run_until(lambda: window.guide.isVisible())
     panel.other.click()
     assert panel.step() == S.FILAMENT
 

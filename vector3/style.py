@@ -1,7 +1,7 @@
 """How the app looks: a maker's workbench. All colours, type and icons are here.
 
 Widgets say what they are with role(widget, "heading") and so on, and never set
-their own fonts or colours. Roles: heading, subheading, number, strong (labels),
+their own fonts or colours. Roles: heading, subheading, number, strong (labels), small,
 reading (a temperature in the top bar), line (small words there), main (the button a
 person most likely wants next) and answer (one of the numbered answers on a card).
 
@@ -86,6 +86,7 @@ def sheet(c):
     QLabel[role="subheading"] {{ font-family: "{TITLE_FONT}"; font-size: 22px; font-weight: bold; }}
     QLabel[role="number"] {{ font-family: "{TITLE_FONT}"; font-size: 48px; font-weight: bold; }}
     QLabel[role="strong"] {{ font-weight: bold; }}
+    QLabel[role="small"] {{ font-size: 11px; }}
 
     QPushButton {{ background: {c['panel']}; border: 1px solid {c['edge']}; border-radius: 6px;
         padding: 6px 13px; font-weight: 600; }}

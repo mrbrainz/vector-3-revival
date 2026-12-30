@@ -18,20 +18,15 @@ def at_guide(window):
 
 
 def test_opens_without_a_printer_and_leaves_stop_in_sight(window):
-    guide = window.guide
-    assert not guide.is_open and guide.toggle.isEnabled()
-    window.show_panel(guide)
-    guide.toggle.click()
-    assert guide.is_open and guide.inside.isVisibleTo(window)
-    guide.toggle.click()
-    assert not guide.is_open
-    for button in (window.places.buttons[places.HELP], window.printing.how):
-        guide.open(False)
-        go(window, places.PRINT)
-        QApplication.processEvents()
-        window._scroll.verticalScrollBar().setValue(0)
-        button.click()
-        run_until(lambda: guide.is_open and at_guide(window))
+    assert "Close the guide" not in {each.text() for each in window.findChildren(QPushButton)}
+    window.places.buttons[places.HELP].click()
+    assert window.guide.inside.isVisible()              # under "What went wrong?"
+    assert where(window, window.help_print).top() < where(window, window.guide).top()
+    go(window, places.PRINT)
+    QApplication.processEvents()
+    window._scroll.verticalScrollBar().setValue(0)
+    window.printing.how.click()
+    run_until(lambda: at_guide(window))
     window._halt("The printer is stopped.")
     QApplication.processEvents()
     whole = window.centralWidget().rect()
@@ -50,9 +45,9 @@ def test_opens_while_a_job_has_the_printer(connected, monkeypatch, tmp_path):
     try:
         run_until(lambda: not connected.printing.choose.isEnabled())
         assert connected.printing.how.isEnabled()
-        go(connected, places.HELP)
-        run_until(lambda: connected.guide.is_open and at_guide(connected))
-        assert connected.guide.toggle.isEnabled() and connected.guide.copy.isEnabled()
+        connected.show_guide()
+        run_until(lambda: at_guide(connected))
+        assert connected.guide.copy.isEnabled()
     finally:
         claim.release()
 
@@ -79,7 +74,7 @@ def test_the_profile_is_the_one_the_app_uses(window, monkeypatch, tmp_path):
     profile = tmp_path / "moved.ini"
     monkeypatch.setattr(bed_height, "PROFILE", profile)
     guide = window.guide
-    guide.open()
+    go(window, places.HELP)
     assert guide.place.text() == G.MISSING
     assert not guide.copy.isEnabled() and not guide.find.isEnabled()
     profile.write_text("")

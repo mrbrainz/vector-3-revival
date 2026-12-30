@@ -89,11 +89,6 @@ class GuidePanel(QGroupBox):
         limits = worker.limits
         self.about = words("How to get from a model to a finished print, and what to do again "
                            "after a change.")
-        self.toggle = QPushButton()
-        self.toggle.clicked.connect(lambda: self.open(not self.is_open))
-        top = QHBoxLayout()
-        top.addWidget(self.about, 1)
-        top.addWidget(self.toggle, 0, Qt.AlignmentFlag.AlignTop)
 
         self.place = words("")
         self.copy = QPushButton("Copy its location")
@@ -125,19 +120,14 @@ class GuidePanel(QGroupBox):
             add(heading, text)
 
         whole = QVBoxLayout(self)
-        whole.addLayout(top)
+        whole.addWidget(self.about)
         whole.addWidget(self.inside)
         worker.busy_changed.connect(self._refresh)      # a paper test may have made the profile
-        self.open(False)
-
-    @property
-    def is_open(self):
-        return not self.inside.isHidden()
-
-    def open(self, wanted=True):
         self._refresh()
-        self.inside.setVisible(wanted)
-        self.toggle.setText("Close the guide" if wanted else "Open the guide")
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self._refresh()
 
     def _refresh(self, *_):
         there = bed_height.is_measured() and bed_height.PROFILE.exists()

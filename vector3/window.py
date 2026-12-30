@@ -211,6 +211,13 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(whole)
         self.printing.record_with(self.past.recorder)
         self.printing.past_wanted.connect(self._open_past)
+        self.help_print.listen_to(self.past.recorder)
+        self.help_print.print_wanted.connect(self._open_past)
+        self.help_print.place_wanted.connect(self.open_place)
+        self.help_print.guide_wanted.connect(self.show_guide)
+        self.help_print.alone.connect(self.guide.setHidden)
+        for asked in (self.printing.turned_out, self.past.turned_out):
+            asked.help_wanted.connect(self._what_went_wrong)
         self.resize(760, 780)
         style.apply(self)
         self._settle_setup()
@@ -301,13 +308,15 @@ class MainWindow(QMainWindow):
         return next(name for name, page in self.pages.items() if page.isAncestorOf(panel))
 
     def _place_pressed(self, name):
-        if name == places.HELP:
-            self.guide.open()
         self.open_place(name)
 
     def _open_past(self, key):
         self.past.open(key)
         self.open_place(places.PAST)
+
+    def _what_went_wrong(self, key):
+        self.help_print.open(key)
+        self.show_panel(self.help_print)
 
     def open_place(self, name, panel=None):
         """The one way to another place, as leaving a hot filament job ends it."""
@@ -445,7 +454,7 @@ class MainWindow(QMainWindow):
 
     def show_guide(self):
         """Always allowed. Stop and the messages are outside the part that scrolls."""
-        self.guide.open()
+        self.help_print.show_list()             # the guide hides while a problem is open
         self.show_panel(self.guide)
 
     def show_panel(self, panel):

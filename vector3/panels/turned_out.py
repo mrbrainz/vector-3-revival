@@ -17,6 +17,7 @@ NOT_SAVED = "That could not be saved. Check that this Mac's disk is not full, th
 
 class TurnedOut(QWidget):
     answered = Signal(str)          # GOOD, NOT_RIGHT or NO_ANSWER, as pressed
+    help_wanted = Signal(str)       # the key of a print that is not right
     failed = Signal()               # something about this print could not be saved after all
 
     def __init__(self, recorder, neither="No answer"):
@@ -39,6 +40,8 @@ class TurnedOut(QWidget):
             button.clicked.connect(lambda _=False, answer=answer: self._answer(answer))
             row.addWidget(button)
         row.addStretch(1)
+        self.what_wrong = QPushButton("What went wrong?")
+        self.what_wrong.clicked.connect(lambda: self.help_wanted.emit(self.key))
         self.heading = style.role(QLabel("Your note"), "strong")
         self.line = QLineEdit()
         self.line.setMaxLength(LONGEST)
@@ -59,6 +62,7 @@ class TurnedOut(QWidget):
         whole.setContentsMargins(0, 0, 0, 0)
         whole.addWidget(self.question)
         whole.addLayout(row)
+        whole.addWidget(self.what_wrong, 0, Qt.AlignmentFlag.AlignLeft)
         whole.addWidget(self.heading)
         whole.addLayout(note)
         whole.addWidget(self.said)
@@ -178,6 +182,8 @@ class TurnedOut(QWidget):
                 style.role(button, wanted)
                 button.style().unpolish(button)
                 button.style().polish(button)
+        # Never by itself: after a print the part may still be hot, and that comes first.
+        self.what_wrong.setVisible(self.turned_out == past_prints.NOT_RIGHT)
         self.keep.setEnabled(self.unsaved)
 
     def showEvent(self, event):
