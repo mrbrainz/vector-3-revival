@@ -447,6 +447,7 @@ def test_the_choice_of_plastic_is_on_top_until_it_is_made(window):
     pla = material.buttons["PLA"]
     go(window, places.FILAMENT)
     window.connection.button.click()
+    run_until(lambda: window.worker.link.state == L.READY and not window.worker.doing)     # else it is not asked
     run_until(pla.isEnabled)
     assert pla.isVisible() and not pla.isChecked()
     assert where(window, pla).top() < where(window, panel.load).top()

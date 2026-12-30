@@ -17,6 +17,7 @@ from .. import link as L
 from ..cooling import HANDS_MINUTES
 from ..levelling import CORNERS, Levelling
 from ..paper_test import (DRAGS, LOOSE, POINTS, STUCK, UNEVEN, GiveUp, PaperTest, nudge, save)
+from ..worker import FIRST_READING
 from .bed_pictures import (HOOD_DOWN, HOOD_UP, KNOB, PAPER, PENCIL, SHEETS, BedMap, Feels, Picture)
 
 COOL = 50           # C: cool enough to have fingers near the nozzle
@@ -581,8 +582,9 @@ class PaperTestPanel(QGroupBox):
         self._show()
 
     def _state_changed(self, state):
-        if state in (L.DISCONNECTED, L.STARTING):
+        if state in (L.DISCONNECTED, L.STARTING, L.NOT_ANSWERING):
             self._reading = None
+        if state in (L.DISCONNECTED, L.STARTING):
             self._cut_off(f"The printer was disconnected. {self._name} has ended.{self._unsaved}")
         self._show()
 
@@ -707,14 +709,15 @@ class PaperTestPanel(QGroupBox):
             return "The printer is not answering. Is the hood fully down?"
         if self._worker.in_the_way():
             return self._worker.in_the_way()
-        if self._reading is None:
-            return "Waiting for a temperature reading."
+        too_soon = self._worker.too_soon_for_hands()
+        if too_soon == FIRST_READING or self._reading is None:
+            return "Waiting for a temperature reading." if too_soon in (FIRST_READING, "") else too_soon
         if link.gate.state.heating or max(each or 0 for each in self._reading) >= COOL:
             off = not (link.gate.state.heating or self._worker.supervisor.danger)
             first = "Wait" if off else "Turn the heaters off and wait"
             return (f"{first} until the nozzle and bed are under {COOL} °C, and at least "
                     f"{HANDS_MINUTES} minutes.")
-        return self._worker.too_soon_for_hands()
+        return too_soon
 
     def _start_text(self):
         if self._note:

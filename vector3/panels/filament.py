@@ -20,7 +20,7 @@ from .. import notify, places, plastics, ports, proof, style
 from ..cooling import HANDS_MINUTES, NOZZLE_COOL
 from ..gate import Refused
 from ..safety import too_warm
-from ..worker import GUARD_GONE, about_guard, in_plain_words
+from ..worker import FIRST_READING, GUARD_GONE, NO_READING, about_guard, in_plain_words
 
 
 class Melt(NamedTuple):
@@ -61,7 +61,6 @@ NOT_PULLING = ("If the filament goes the wrong way, or does not move, press \"St
 WHILE_COLD = (f"Do this while the nozzle is cold: under {NOZZLE_COOL} °C, and at least {HANDS_MINUTES} "
               "minutes after it was last hot.")
 HOOD_DOWN = ", and keep the hood down until then"
-NO_READING = "The app cannot read the nozzle now. Treat it as hot."
 NEEDS_TIME = "Not yet: the nozzle needs more time"
 BEFORE = {
     True: f"""{WHILE_COLD}
@@ -99,6 +98,16 @@ POOR = {
     False: "The heat is off. Do not try a hotter nozzle, and do not pull hard. "
            f"{COOL_FIRST}. Then check that nothing is holding the filament.",
 }
+
+
+def not_yet(too_soon):
+    """(heading, words) in place of steps that send hands to the nozzle. `too_soon`:
+    too_soon_for_hands(HOOD_DOWN)."""
+    if too_soon == FIRST_READING:
+        return "Reading the temperature", f"{too_soon} This page then shows what to do next."
+    then = ("This page then shows what to do next." if HOOD_DOWN in too_soon else
+            "Keep the hood down. Once it has cooled, this page shows what to do next.")
+    return NEEDS_TIME, f"{too_soon} {then}"
 
 
 class Run:
@@ -245,7 +254,7 @@ class FilamentPanel(QGroupBox):
         worker.stopping.connect(self._stopping)
         worker.stopped.connect(self._stopped)
         worker.restarted.connect(self._stopping)
-        self._minutes = QTimer(self, interval=5000)      # no readings come with the cable out
+        self._minutes = QTimer(self, interval=1000)      # no readings come with the cable out
         self._minutes.timeout.connect(self._refresh)
         self._clock = QTimer(self, interval=200)
         self._clock.timeout.connect(self._tick)
@@ -413,7 +422,7 @@ class FilamentPanel(QGroupBox):
             self._refresh()
 
     def _show_state(self, state):
-        if state in (L.DISCONNECTED, L.STARTING):
+        if state in (L.DISCONNECTED, L.STARTING, L.NOT_ANSWERING):
             self._nozzle = None
         if state == L.DISCONNECTED and self.step in (*self.HOT, self.COOLING):
             # Not left to the watchdog: if "heat off" was lost on the way, the
@@ -560,12 +569,9 @@ class FilamentPanel(QGroupBox):
             heading = "Before loading" if loading else "Before unloading"
             words, note = BEFORE[loading], places.not_said_yet(why_not)
             if too_soon:
-                heading = NEEDS_TIME
-                then = ("This page then shows what to do next." if HOOD_DOWN in too_soon else
-                        "Keep the hood down. Once it has cooled, this page shows what to do next.")
-                words = f"{too_soon} {then}"
+                heading, words = not_yet(too_soon)
                 note = "" if why_not == too_soon else note
-                self._waited = True
+                self._waited = self._waited or too_soon not in (FIRST_READING, NO_READING)   # that is no waiting to cool
             elif self._waited and not why_not:
                 self._waited = False
                 notify.tell("The nozzle has cooled",
