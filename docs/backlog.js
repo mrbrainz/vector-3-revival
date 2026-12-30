@@ -219,7 +219,7 @@ window.BACKLOG = {
     "vector3/app.py",
     "vector3/notify.py",
     "vector3/style.py",
-    "../vector-3/ux/plan.md"
+    "docs/design/plan.md"
    ],
    "title": "Make it a proper Mac app",
    "description": "Open Vector 3 from the Dock or Applications with its own icon and no Terminal window, and show notifications as \"Vector 3\". Keep the crash guard, the log folder and the one-app-at-a-time lock working. Python may still need installing in the first version; say so plainly if it is missing.",

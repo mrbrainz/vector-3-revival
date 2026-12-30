@@ -941,8 +941,8 @@ window.BACKLOG_ARCHIVE = [
    "vector3/window.py",
    "vector3/style.py",
    "vector3/panels/setup.py",
-   "../vector-3/ux/plan.md",
-   "../vector-3/ux/wireframes.html"
+   "docs/design/plan.md",
+   "docs/design/wireframes.html"
   ],
   "title": "Redesign the app around one thing at a time",
   "description": "The owner finds the app crowded: every panel is on one long page, with a lot of text. Research good design for this kind of app, propose wireframes, and let the owner choose before anything is built. Cover first-time setup, the everyday print, bed care, filament, faults and cooling down. Stop, temperatures and danger messages must always be in view, and no safety step may be lost to make a screen simpler.",
@@ -963,7 +963,7 @@ window.BACKLOG_ARCHIVE = [
    "vector3/panels/temperatures.py",
    "vector3/panels/filament.py",
    "vector3/panels/setup.py",
-   "../vector-3/ux/plan.md"
+   "docs/design/plan.md"
   ],
   "title": "New frame: a list of places, with STOP on top",
   "description": "Replace the one long page with a list of places down the side (Print, Filament, Bed, Help, Printer) and one page at a time. Set up comes first in the list until it is done, then moves inside Printer. A fixed top bar holds STOP, both temperatures and the power switch line. Today's panels move in as they are, and danger, stopped and notice strips show above every page. A place is listed only once it has something in it. Each place shows one short line on how it stands, using only what the app knows. If the list does not fit at the side in a window as narrow as today's smallest, it becomes a row along the top.",
@@ -1128,7 +1128,7 @@ window.BACKLOG_ARCHIVE = [
   "read": [
    "vector3/filecheck.py",
    "tests/test_filecheck.py",
-   "../vector-3/ux/plan.md"
+   "docs/design/plan.md"
   ],
   "title": "Preview, picture half: draw the part from the print file",
   "description": "The part of B65 behind the pages. filecheck.py keeps the printing lines as it reads the file, and a new preview.py turns them into a picture on a thread of its own, never the window's or the printer's. It takes a checked file and gives back a picture, whole or filled up to a given point with the rest faint, in light or dark colours, or a plain \"no picture\". One fixed angle, real size and place on the bed; the part yellow, and brim, supports and other extra lines grey. Fine detail is dropped for very big files. No turning, zooming or layer slider.",
@@ -1146,7 +1146,7 @@ window.BACKLOG_ARCHIVE = [
    "vector3/chosen.py",
    "vector3/bed_height.py",
    "tests/test_own_settings.py",
-   "../vector-3/ux/plan.md"
+   "docs/design/plan.md"
   ],
   "title": "Past prints, storage half: keep the list of prints safely",
   "description": "The part of B52 behind the pages: a new module that keeps one entry for each print in the settings folder on this Mac: file, printer, start, time taken, bed height used, temperatures, how it ended, how it turned out (Good, Not right or no answer) and a note. It can add, list, answer, note and delete. It takes plain values, so no other file needs to change yet: printjob.py, filecheck.py and panels/ are left alone. It also keeps the filament used, as an estimate or \"not known\". An entry can be opened when a print starts and closed when it ends; if nothing closes it, its ending reads \"not known\", never \"finished\".",
@@ -1185,7 +1185,7 @@ window.BACKLOG_ARCHIVE = [
    "vector3/panels/setup.py",
    "vector3/stop_test.py",
    "vector3/panels/connection.py",
-   "../vector-3/ux/plan.md",
+   "docs/design/plan.md",
    "B67-plan-curly.md in the shared notes folder"
   ],
   "title": "Setup and the Stop test, one step at a time",
@@ -1268,7 +1268,7 @@ window.BACKLOG_ARCHIVE = [
   "read": [
    "vector3/preview.py",
    "vector3/panels/printing.py",
-   "../vector-3/ux/plan.md"
+   "docs/design/plan.md"
   ],
   "title": "Show a preview of the part on the bed (page half)",
   "description": "Put the picture from B71 on \"Checking a file\" and \"Printing\". The page shows at once and the picture arrives when it is ready. While printing, the picture fills in and the rest is faint; the page says this is an estimate, from the lines sent. If there is no picture, it says \"No preview for this file\" and everything else works as usual.",
@@ -1326,7 +1326,7 @@ window.BACKLOG_ARCHIVE = [
    "vector3/printjob.py",
    "tests/test_start_and_end.py",
    "vector3/panels/temperatures.py",
-   "../vector-3/ux/plan.md",
+   "docs/design/plan.md",
    "../vector-3/team/reports/joined-d2514a1.md"
   ],
   "title": "Clear pages for danger, stopped and \"cannot tell\"",
@@ -1385,7 +1385,7 @@ window.BACKLOG_ARCHIVE = [
   "size": "S",
   "read": [
    "vector3/chosen.py",
-   "../vector-3/ux/plan.md"
+   "docs/design/plan.md"
   ],
   "title": "Filament left, counting half: keep the estimate",
   "description": "The part of B53 behind the pages: a new module that keeps how much filament is left on the spool, in the settings folder. Plain values in, an estimate out: the spool's size, what a print or a loading used, and a correction by the person. No other file changes yet.",
@@ -1405,7 +1405,7 @@ window.BACKLOG_ARCHIVE = [
    "vector3/panels/printing.py",
    "vector3/window.py",
    "../vector-3/team/reports/changed-file.md",
-   "../vector-3/ux/plan.md"
+   "docs/design/plan.md"
   ],
   "title": "Print page: check, print and cool down, one page at a time",
   "description": "Split the Print panel into Ready, Checking a file, Printing, Cooling down and Finished. The time left is the biggest thing while printing. During a print the other places can be read but not used: one sentence says why, and a strip leads back to the print. The printing code (printjob.py) stays as it is. A print file can be chosen or dragged onto the page. The time left also shows in the list. Only the newest file check is ever shown: a result from an older one is ignored. A long file name is shortened in the middle, so its start and ending show; the full name is under \"All the details\". While the bed warms before the first layer, the page says: \"Warming up the bed to 50 °C. Then the nozzle heats up, and printing starts.\" If something other than the file stops a print, the Print page says so before a file is chosen.",
@@ -1463,7 +1463,7 @@ window.BACKLOG_ARCHIVE = [
    "vector3/panels/printing.py",
    "vector3/chosen.py",
    "../vector-3/team/reports/B72.md",
-   "../vector-3/ux/plan.md"
+   "docs/design/plan.md"
   ],
   "title": "Keep a history of prints (page half)",
   "description": "Record each print by itself: file, printer, start, time taken, bed height used, temperatures and how it ended. After a print, ask \"How did it turn out?\" (Good, Not right or Skip) and offer a note. Show the list as its own place, Past prints, where entries can be deleted. It is kept only on this Mac, in the settings folder, and a fault in it must never disturb a print. The page opens an entry when a print starts and closes it when it ends.",
@@ -1539,7 +1539,7 @@ window.BACKLOG_ARCHIVE = [
    "vector3/filecheck.py",
    "vector3/panels/filament.py",
    "vector3/panels/printing.py",
-   "../vector-3/ux/plan.md",
+   "docs/design/plan.md",
    "groucho-B53-plan.md in the shared notes folder"
   ],
   "title": "Filament left on the spool: the pages",
@@ -1751,7 +1751,7 @@ window.BACKLOG_ARCHIVE = [
   "read": [
    "vector3/panels/filament.py",
    "vector3/panels/material.py",
-   "../vector-3/ux/plan.md"
+   "docs/design/plan.md"
   ],
   "title": "Filament page: loading and unloading as cards",
   "description": "Put the plastic choice and loading on one page, then one card for each push: \"Is plastic coming out?\" Not yet, Yes or Badly. The time until the heat goes off by itself is always shown. Keys 1, 2 and 3 answer.",
@@ -1785,8 +1785,8 @@ window.BACKLOG_ARCHIVE = [
   "read": [
    "docs/guide.md",
    "vector3/limits.toml",
-   "../vector-3/ux/plan.md",
-   "../vector-3/ux/words.md"
+   "docs/design/plan.md",
+   "docs/design/words.md"
   ],
   "title": "What went wrong, content half: the problems and what to try",
   "description": "The part of B54 behind the page: a new module with the list of print problems, such as stringing, not sticking, an unreadable bottom or gaps, and for each the things to try, one at a time and in order. Each tip says what to change in the slicer and why, as the owner wants to learn the fixes, and how well it is known. No page and no photos yet.",
@@ -1807,7 +1807,7 @@ window.BACKLOG_ARCHIVE = [
   "read": [
    "docs/guide.md",
    "vector3/panels/guide.py",
-   "../vector-3/ux/plan.md"
+   "docs/design/plan.md"
   ],
   "title": "Help with a print that went wrong",
   "description": "Pick what the print looks like from a short list with pictures, such as stringing, not sticking, an unreadable bottom or gaps, and get one thing to try at a time, in order. Only suggest settings inside the app's limits. Say how well each tip is known, as the guide does. \"Not right\" in Past prints and after a print leads here: this ticket builds that link, and B52 only saves the answer. Six problems show first, the rest under \"More problems\", and \"None of these\" is always there. A step that uses the app has a button that goes to that place. \"Close the guide\" goes, as Help now has its own page.",
@@ -1865,7 +1865,7 @@ window.BACKLOG_ARCHIVE = [
   "read": [
    "vector3/panels/paper_test.py",
    "vector3/panels/bed.py",
-   "../vector-3/ux/plan.md"
+   "docs/design/plan.md"
   ],
   "title": "Bed page: paper test and levelling as cards with pictures",
   "description": "One action on each card, with a drawing of the nozzle, paper and bed or a map of the corners. Keys 1, 2, 3 and space answer. Moving the bed by hand and fine-tuning sit below, less prominent. The steps and moves behind them stay the same. While the pretend printer is connected, Bed in the list says \"Practice only\", before and after a practice paper test.",
