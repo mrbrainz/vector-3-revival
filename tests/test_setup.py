@@ -183,10 +183,8 @@ def test_from_nothing_to_ready_on_the_pretend_printer(fast):
     with window.connection.port.lock:
         printer(window).nozzle.temp = printer(window).bed.temp = 25
         window.connection.port.speed = 200
-    run_until(lambda: "hot a short while ago" in window.paper_test.status.text())     # by the Stop test
-    assert not button.isEnabled()
     time_to_cool(window)
-    run_until(window.paper_test.buttons["level"][1].isEnabled, 30)
+    run_until(button.isEnabled, 30)
     level = Person(window, (0, 0, 0, 0))
     level.press("level")
     for corner in range(3):

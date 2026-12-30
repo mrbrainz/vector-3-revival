@@ -33,7 +33,6 @@ GUARD_GONE = (f"{NO_GUARD} {WHY_GUARD} Go to Printer, press Disconnect, then con
 FIRST_READING = "Keep the hood down for a moment."          # normal just after connecting, but not for longer
 FIRST_READING_SECONDS = 10
 NO_READING = "The app cannot read the nozzle now. Treat it as hot."
-MEANWHILE = "The heat is off, so you can do something else meanwhile."     # only when that is sure
 # What the same words become once the person has done the first and then the second half of it.
 GUARD_HAD = "The app's crash guard had stopped."
 GUARD_NEXT = f"{GUARD_HAD} {WHY_GUARD} Now go to Printer and connect again."
@@ -142,9 +141,9 @@ class PrinterWorker(QObject):
         self._close_thread = None
         self._lent = self._take_back = False    # see lend_material()
         self.last_in = LastIn(on_trouble=lambda words: self._tell(self.not_saved, words))
-        self._nozzle = cooling.Nozzle()         # since the app was opened, whatever heated it
-        self._nozzle_was_read = False           # since the printer was connected
-        self._ready_at = None                   # when it was, to wait for the first reading
+        self._nozzle = cooling.Nozzle()
+        self._nozzle_lock = threading.Lock()    # it is read on one thread and asked for on another
+        self._ready_at = None                   # since when it answers, to wait for the first reading
         self.clock = cooling.clock
         self._news = threading.Condition()      # guards the six below, and what is lent
         self._jobs = deque()            # (work, doing, future, claim or None)
@@ -223,24 +222,20 @@ class PrinterWorker(QObject):
 
     def too_soon_for_hands(self, hood=""):
         """Why nobody should reach near the nozzle yet, in plain words, or "". For a page that is
-        about to ask for it, and can wait. After a cold start only until the first reading.
+        about to ask for it, and can wait. It goes by a fresh reading, never without one.
         `hood`: more words about it."""
         nozzle = self._nozzle
         if self.link.gate.state.nozzle_target > 0:
             return "The nozzle is being heated."
-        if left := nozzle.seconds_left(self.clock()):
-            safe = self.link.state == L.READY and not (
-                nozzle.odd or self.link.gate.state.heating or self.supervisor.danger
-                or self.supervisor._maybe_hot)
-            return ("The nozzle was hot a short while ago, and a sensor can be wrong. Wait about "
-                    f"{cooling.in_minutes(left)} more{hood}." + (f" {MEANWHILE}" if safe else ""))
-        if not self._nozzle_was_read:           # it can still be hot from before
+        with self._nozzle_lock:
+            heard, odd, degrees = nozzle.heard(self.clock()), nozzle.odd, nozzle.degrees
+        if self.link.state != L.READY or not heard:         # it can be hot
             ready_at = self._ready_at
             soon = ready_at is not None and self.clock() - ready_at < FIRST_READING_SECONDS
             return FIRST_READING if soon and self.link.state == L.READY else NO_READING
-        if nozzle.odd:
+        if odd:
             return "The nozzle reading does not look right. Treat the nozzle as hot."
-        if nozzle.degrees is not None and nozzle.degrees >= cooling.NOZZLE_COOL:
+        if degrees >= cooling.NOZZLE_COOL:
             return f"Wait until the nozzle is under {cooling.NOZZLE_COOL} °C{hood}."
         return ""
 
@@ -564,8 +559,11 @@ class PrinterWorker(QObject):
             self._tell(self.state_changed, self.link.state)     # what may be done has changed
 
     def _state(self, state):
+        if state != L.READY:
+            with self._nozzle_lock:
+                self._nozzle.forget()   # what it read before says nothing afterwards
+            self._ready_at = None
         if state in (L.DISCONNECTED, L.STARTING):
-            self._nozzle_was_read, self._ready_at = False, None
             self._end_claim()           # its waiting work fails by itself, and says why
         elif state == L.READY and self._ready_at is None:
             self._ready_at = self.clock()
@@ -641,11 +639,11 @@ class PrinterWorker(QObject):
     # ---- inside ----------------------------------------------------------
     def _tell_reading(self, nozzle, bed):
         state = self.link.gate.state
-        self._nozzle.read(nozzle, self.clock(), state.nozzle_target)
         if self.link.settling and not state.heating:
             # Not a broken sensor, only one that is not ready yet.
             nozzle, bed = (each if each is None or each >= 5 else None for each in (nozzle, bed))
-        self._nozzle_was_read = self._nozzle_was_read or nozzle is not None
+        with self._nozzle_lock:
+            self._nozzle.read(nozzle, self.clock())
         self._tell(self.reading, Reading(nozzle, bed, state.nozzle_target, state.bed_target,
                                          homed=state.homed >= set("XYZ")))
 

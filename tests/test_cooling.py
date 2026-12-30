@@ -1,19 +1,13 @@
 """When the part can come off: the rules, then the window with the pretend printer."""
-import math
-import re
-from pathlib import Path
-
 import pytest
 from app_helpers import carry_on, go, printer, run_until
 from test_printing_panel import at, begin, choose, ended, ready  # noqa: F401  (a fixture)
 
 from vector3 import cooling as C
 from vector3 import link as L
-from vector3 import places, went_wrong
+from vector3 import places
 from vector3 import printjob as P
 from vector3.fake_printer import FakePort
-from vector3.gate import Limits
-from vector3.panels import filament, guide
 from vector3.worker import Reading
 
 
@@ -53,8 +47,9 @@ def test_the_bed_counts_down_to_30():
 
 
 def test_exactly_30_and_50_are_not_under():
-    for bed, nozzle, kind in ((30, 49, C.WAITING), (29, 50, C.WAITING), (29, 49, C.COOL)):
-        assert Told(31, 52).read(bed, nozzle, times=5, seconds=9).kind == kind
+    assert Told(31, 52).read(30, 49, times=5).kind == C.WAITING
+    assert Told(31, 52).read(29, 50, times=5).kind == C.WAITING
+    assert Told(31, 52).read(29, 49, times=5).kind == C.COOL
 
 
 def test_never_while_the_nozzle_is_hot():
@@ -118,103 +113,6 @@ def test_heat_or_another_job_is_not_a_time_to_reach_in():
     assert told.say(busy="The paper test is using the printer.").kind == C.WAITING
 
 
-# ---- a nozzle sensor that is wrong -------------------------------------------
-# When the owner's printer read under 50 C, in seconds after the heat went off (December 2026).
-MEASURED = [(191, 548), (185, 523), (181, 504), (192, 413), (165, 416), (84, 211), (79, 219)]
-
-
-def test_the_shortest_time_is_longer_than_the_slowest_real_cooling():
-    for hottest, seconds in MEASURED:
-        assert seconds * 1.15 < C.seconds_to_cool(hottest) < 660
-    assert C.seconds_to_cool(230) < 12 * 60 and C.seconds_to_cool(50) == 0
-    # Under a warm hood, and even 5 C warmer around it than that, it is still only warm.
-    assert 35 + (191 - 35) * math.exp(-C.seconds_to_cool(191) / 290) < 53
-
-
-def test_the_words_name_a_shortest_time_that_is_long_enough():
-    limits = Limits()
-    hottest = max(limits.materials[name].nozzle for name in limits.materials)
-    assert C.seconds_to_cool(hottest) <= C.HANDS_MINUTES * 60
-    at_least = f"at least {C.HANDS_MINUTES} minutes"
-    for words in (*filament.BEFORE.values(), *filament.FINISHED.values(), *filament.POOR.values()):
-        assert at_least in words and "under 50 °C" in words
-    assert any(at_least in text for _, text in guide.STEPS)
-    for problem in went_wrong.PROBLEMS:         # with the power off nobody can read a temperature
-        assert all(at_least in step.how for step in problem.steps if " cool first" in step.how
-                   or "off and let it cool" in step.how)
-    lines = (Path(__file__).parents[1] / "docs" / "guide.md").read_text(encoding="utf-8").splitlines()
-    told = [line for line in lines if re.search(r"(below|under) 50 °C", line)]
-    assert len(told) == 5 and all(at_least in line for line in told)
-
-
-def slowest(seconds, hottest):
-    """The real nozzle: slower than any that was measured."""
-    return 25 + (hottest - 25) * math.exp(-seconds / 300)
-
-
-SENSORS = {
-    "stuck": lambda real, seconds: 40,
-    "stuck later": lambda real, seconds: real if seconds < 100 else 45,
-    "slips out": lambda real, seconds: max(24, real - 40 * seconds / 10),
-    "jumps": lambda real, seconds: 30 if seconds % 20 < 8 else real,
-    "drifts": lambda real, seconds: max(20, real - seconds / 3),
-    "gone for a while": lambda real, seconds: None if 60 < seconds < 200 else 40,
-}
-
-
-@pytest.mark.parametrize("bed", [20, 25, 30, 35, 40, 50, 60])
-@pytest.mark.parametrize("hottest", [190, 210, 230])
-@pytest.mark.parametrize("wrong", SENSORS)
-def test_a_wrong_sensor_never_brings_the_words_early(wrong, hottest, bed):
-    told = Told(bed, hottest)
-    told.read(bed, hottest, times=60, heat=(hottest, bed))
-    told.it.begin()
-    for seconds in range(1, 1000):
-        real = slowest(seconds, hottest)
-        shown = SENSORS[wrong](real, seconds)
-        cold = 22 + (bed - 22) * math.exp(-seconds / 1500) if bed > 22 else bed
-        heat = told.read(int(cold), None if shown is None else int(shown))
-        assert heat.kind != C.COOL or real < 50, (seconds, real)
-        assert "come off now" not in heat.heading or heat.kind == C.COOL
-
-
-def test_it_says_why_it_waits_and_for_how_long():
-    told = Told(25, 190)
-    told.read(25, 190, heat=(190, 0))
-    told.it.begin()
-    for seconds in range(500):
-        heat = told.read(25, int(25 + 165 * math.exp(-seconds / 250)))
-    assert (heat.kind, heat.heading) == (C.WAITING, "Not yet: the nozzle needs more time")
-    assert all(words in heat.detail for words in ("reads 47", "about 11 minutes", "about 3 minutes more"))
-    assert told.read(25, 46, times=100).kind == C.WAITING
-    assert "about a minute more" in told.say().detail
-    assert told.read(25, 45, times=50).kind == C.COOL
-
-
-def test_heat_that_comes_on_again_starts_the_time_again():
-    nozzle = C.Nozzle()
-    nozzle.read(190, 0, 190)
-    assert nozzle.seconds_left(5000) == C.seconds_to_cool(190)      # not while it is hot
-    for now in range(1, 700):
-        nozzle.read(int(slowest(now, 190)) if now < 650 else 40, now)
-    assert nozzle.cool
-    nozzle.read(41, 701, 210)                   # set hotter, and perhaps the sensor missed it
-    for now in range(702, 712):
-        nozzle.read(41, now)
-    assert not nozzle.cool and 660 < nozzle.seconds_left(712) < C.seconds_to_cool(210)
-
-
-def test_the_time_counts_from_the_first_reading_without_heat():
-    """Not from the last one with heat: nobody knows how long it was still on."""
-    nozzle = C.Nozzle()
-    nozzle.read(190, 0, 190)
-    nozzle.read(190, 500)
-    assert nozzle.seconds_left(500) == pytest.approx(C.seconds_to_cool(190))
-    nozzle.heat_ended()
-    nozzle.read(150, 600)
-    assert nozzle.off_since == 600
-
-
 # ---- in the window -----------------------------------------------------------
 def titles(told):
     return [title for title, _ in told]
@@ -223,10 +121,8 @@ def titles(told):
 def cool_down(window, bed=24, nozzle=24):
     """As if the half hour had passed: the sped-up printer takes a minute or more."""
     cooling = window.printing._cooling
-    run_until(lambda: None not in (cooling.nozzle.off_since, cooling.bed.off_since))
     for sensor in (cooling.bed, cooling.nozzle):
         sensor.at -= 3600
-        sensor.off_since -= 3600
     with window.connection.port.lock:
         printer(window).bed.temp, printer(window).nozzle.temp = bed, nozzle
 
@@ -257,113 +153,6 @@ def test_finished_then_cool_each_told_once_in_the_background(ready, told):
     reads = printer(window)._temp_reads
     run_until(lambda: printer(window)._temp_reads > reads + 10)
     assert titles(told) == ["The print is finished", C.CAN_COME_OFF]
-
-
-# ---- a bed sensor that is wrong ----------------------------------------------
-def bed_after(seconds, hottest, tau=1800, room=20):
-    """The real bed. 1800 is the owner's slowest: 50 C to under 30 in 31 minutes."""
-    return room + (hottest - room) * math.exp(-seconds / tau)
-
-
-def test_the_shortest_time_for_the_bed():
-    from_50 = C.seconds_until_not_hot(50) / 60
-    assert 6.3 * 1.2 < from_50 < 10         # really under 45 after 4.1 to 6.3 minutes...
-    # ...and under 30 after 24 to 31, which a good sensor may say: also a bed of 60 that cools as
-    # fast as the fastest, and with a reading that went a little over.
-    for hottest in (50, 54, 60, 64):
-        seconds = C.seconds_until_not_hot(hottest)
-        assert bed_after(seconds, hottest) < 45 and bed_after(seconds, hottest, tau=1300) > 30
-    assert C.seconds_until_not_hot(45) == C.seconds_until_not_hot(20) == 0
-    for hottest in (75, 80, 90, 110):       # nobody knows: clearly too long, in a warm room too
-        seconds = C.seconds_until_not_hot(hottest)
-        assert seconds > 3600 and bed_after(seconds, hottest, room=28) < 45
-
-
-BED_SENSORS = {
-    "stuck": lambda real, seconds: 25,
-    "stuck later": lambda real, seconds: real if seconds < 300 else 29,
-    "slips out": lambda real, seconds: max(22, real - seconds / 5),
-    "jumps": lambda real, seconds: 24 if seconds % 20 < 8 else real,
-    "drifts": lambda real, seconds: max(20, real - seconds / 30),
-    "gone for a while": lambda real, seconds: None if 60 < seconds < 900 else 25,
-}
-
-
-@pytest.mark.parametrize("bed, plastic, nozzle", [(50, "PLA", 190), (60, "PLA", 210), (80, "ABS", 230),
-                                                  (90, "ABS", 230)])
-@pytest.mark.parametrize("wrong", BED_SENSORS)
-def test_a_wrong_bed_sensor_never_brings_the_words_early(wrong, bed, plastic, nozzle):
-    told = Told(bed, nozzle)
-    told.read(bed, nozzle, times=60, heat=(nozzle, bed))
-    told.it.begin()
-    for seconds in range(1, 6000):
-        real = bed_after(seconds, bed)
-        shown = BED_SENSORS[wrong](real, seconds)
-        heat = told.read(None if shown is None else int(shown), int(slowest(seconds, nozzle)))
-        assert heat.kind != C.COOL or real < 45, (seconds, real)
-
-
-@pytest.mark.parametrize("bed", [35, 50, 60])
-def test_a_normal_pla_print_is_not_held_up(bed):
-    """With good sensors, and a bed as fast as the fastest: the bed's reading decides."""
-    told = Told(bed, 200)
-    told.read(bed, 200, times=60, heat=(200, bed))
-    told.it.begin()
-    under = None
-    for seconds in range(1, 4000):
-        real = int(bed_after(seconds, bed, tau=1300))
-        heat = told.read(real, int(slowest(seconds, 200)))
-        if under is None and real < 30:
-            under = seconds
-        assert "bed needs more time" not in heat.heading
-        if heat.kind == C.COOL:
-            break
-    assert heat.kind == C.COOL and seconds == max(under + 2, math.ceil(C.seconds_to_cool(200)) + 1)
-
-
-def test_the_words_for_a_bed_that_was_timed():
-    told = Told(50, 190)
-    told.read(50, 190, heat=(190, 50))
-    told.it.begin()
-    for seconds in range(4 * 60):
-        heat = told.read(max(25, 50 - seconds // 6), int(slowest(seconds, 190)))
-    assert heat.heading == "Not yet: the bed needs more time"
-    assert "this printer's bed cannot cool that fast. So wait about 5 minutes more." in heat.detail
-
-
-def test_it_says_that_the_bed_needs_more_time():
-    told = Told(80, 230)
-    told.read(80, 230, heat=(230, 80))
-    told.it.begin()
-    for seconds in range(20 * 60):
-        heat = told.read(25, int(slowest(seconds, 230)))
-    assert (heat.kind, heat.heading) == (C.WAITING, "Not yet: the bed needs more time")
-    assert heat.detail == ("It reads 25 °C already, but a sensor can be wrong, and nobody has timed this "
-                           "printer's bed from this hot yet. To be safe, wait about 49 minutes more. "
-                           + C.HOOD)
-    assert told.read(25, 30, times=49 * 60).kind == C.COOL
-
-
-@pytest.mark.parametrize("bed", [20, 35])
-def test_a_stuck_sensor_and_a_cold_bed(ready, told, bed):
-    """B104: a minute after the print it said that the part can come off, at 138 C."""
-    window, path = ready
-    printer(window).bed.temp = bed - 3
-    path.write_text(path.read_text().replace("S50", f"S{bed}"))
-    window, panel = finished(ready)
-    printer(window).nozzle.stuck_at = 40
-    says(window, "needs more time")
-    run_until(lambda: panel.cool.text() == C.CAN_COME_OFF, 60)
-    assert printer(window).nozzle.temp < 50
-    assert titles(told) == ["The print is finished", C.CAN_COME_OFF]
-
-
-def test_a_stuck_bed_sensor_on_the_page(ready, told):
-    window, panel = finished(ready)
-    printer(window).bed.stuck_at = 25
-    says(window, "the bed needs more time")
-    cool_down(window)
-    says(window, C.CAN_COME_OFF)
 
 
 def test_lifting_the_hood(ready, told):

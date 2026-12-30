@@ -58,14 +58,18 @@ def heat(window, *commands):
         done.result()
 
 
-def time_to_cool(window, minutes=15):
-    """As if so long had passed since the heat went off, and the nozzle is cold now."""
+def time_to_cool(window):
+    """As if the nozzle had had time to cool. On a busy Mac a hot reading from before may still
+    come after that, and then the cold ones would look impossible."""
     nozzle = window.worker._nozzle
-    run_until(lambda: nozzle.off_since is not None)
     with window.connection.port.lock:
         printer(window).nozzle.temp = 24
-        nozzle.at -= minutes * 60
-        nozzle.off_since -= minutes * 60
+
+    def cold():
+        if nozzle.odd or (nozzle.degrees or 0) >= 50:
+            nozzle.at -= 15 * 60
+        return window.worker.too_soon_for_hands() == ""
+    run_until(cold)
     wait_reading(window, lambda reading: reading.nozzle is not None and reading.nozzle < 50)
 
 
