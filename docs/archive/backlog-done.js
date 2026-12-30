@@ -900,6 +900,46 @@ window.BACKLOG_ARCHIVE = [
   "note": "In the owner's app since 2026-12-30 (f74eb08), full run by Shemp on exactly that commit, Larry and the owner said yes. Only rule B: part fan off, 6 or more below for 60 s, with 120 s of waiting after turning down. DO NOT BUILD RULE A LATER AS A \"FIX\": the owner chose to leave it out, because it would stop good prints while the fan is on. With the fan on, a sensor stuck up to 14 below is not noticed."
  },
  {
+  "id": "B104",
+  "order": 102,
+  "phase": "A5",
+  "size": "S",
+  "status": "Done",
+  "depends": [],
+  "read": [
+   "vector3/printjob.py",
+   "vector3/safety.py",
+   "vector3/gate.py",
+   "vector3/panels/printing.py",
+   "vector3/panels/filament.py",
+   "B60-plan-zeppo.md in the shared notes folder"
+  ],
+  "title": "Never say \"The part can come off now\" on the word of one sensor",
+  "description": "After a print with a bed of 35 C or less, or an unheated one, only the nozzle's sensor decides about \"The part can come off now\". If that sensor sticks at 40 when the cooling begins, the page says it with the nozzle at about 134 C. With a bed of 40 or warmer the bed cools slowly enough to be safe.",
+  "done_when": "The page never says it before a shortest cooling time has passed since the heat was last on, taken from this printer's real cooling with room to spare, whatever the sensor says. A stuck, jumping, slipped-out or slowly drifting nozzle sensor never brings the words early, with every bed setting the app accepts. A normal print says it no later than today, or only a little. The same check is used by B60's \"lift the hood\". No limit and nothing that is sent changes.",
+  "note": "In the owner's app since 2026-12-30 (4fd51f0): passed by Shemp, full run by Moe on exactly that commit (2719 passed, 3 skipped by name, 1 shaky that is now B109, none failed for good), Larry said yes. What is sent is the same as before. Not tried on the real printer."
+ },
+ {
+  "id": "B108",
+  "order": 102,
+  "phase": "A5",
+  "size": "XS",
+  "status": "Done",
+  "depends": [],
+  "read": [
+   "vector3/printjob.py",
+   "vector3/safety.py",
+   "vector3/gate.py",
+   "vector3/panels/printing.py",
+   "vector3/panels/filament.py",
+   "B60-plan-zeppo.md in the shared notes folder"
+  ],
+  "title": "PLA clicked in the same moment as Connect skips the question about ABS",
+  "description": "If PLA is clicked in the same moment as Connect, PLA stays chosen after connecting and \"Load filament\" can be pressed, but the app never asks \"Could there be ABS in the nozzle?\", though it does not know. PLA's limits hold; the nozzle could block.",
+  "done_when": "PLA chosen before connecting counts after it only if PLA is known to have been last in that printer, however busy the Mac is; otherwise nothing is chosen, and the next click on PLA asks. ABS that the person chose stays chosen, as before. test_filament.py::test_space_after_choosing_the_plastic_presses_nothing no longer fails when 24 run at once, without being made weaker. No safety file and nothing that is sent changes.",
+  "note": "In the owner's app since 2026-12-30 (f53a378): passed by Moe, full run on exactly that commit (2784 passed, 3 skipped by name, 0 failed, 0 shaky), Larry said yes. What is sent is the same as before. Not tried on the real printer."
+ },
+ {
   "id": "B56",
   "order": 103,
   "phase": "A5",
@@ -990,6 +1030,28 @@ window.BACKLOG_ARCHIVE = [
   "description": "Show the setup list with the next step on top, then one step on each page, with very large words when it is time to press STOP. Steps lead to the right place and back. What the Stop test does and proves (stop_test.py, proof.py) stays the same. The Printer page gets the new words (words.md 3, 4 and 5), and \"Homed: yes\" is no longer shown: the app speaks up only when the person must act. For the first STOP the person watches the bed, and a press before it moves does not count: the strip above every page says \"Watch the bed. Press STOP as soon as you see it move.\", and Set up in the list says \"Watch the bed\", with no seconds and never \"now\". For the second STOP, with heat, the strip says to press STOP now with the seconds left, and the list says \"Press STOP now\". The strip is not red, and the app does not change the page by itself. \"Hide the steps\" goes, as Set up now has its own page.",
   "done_when": "All seven steps can be done on the pretend printer, and a person can stop part way and return. A real printer stays locked until the same proofs exist. The Printer page uses the new words (words.md 3, 4 and 5) and does not show \"Homed: yes\". It still says when the person must act. On any page, the person is told to press STOP in time. \"Now\" and the seconds are never shown for the first STOP. Disconnect can always be pressed when the crash guard is gone or the state of the printer is unknown. The strip goes when STOP is pressed or the time is up, and then says what happened. If the pretend printer cannot start, the Printer page says so and what to do, instead of showing nothing.",
   "note": "In the owner's app since 2026-12-30 (0bfb54e): full run by Moe on exactly that commit (2414 passed, 4 skipped by name, 0 failed, 0 shaky), Larry said yes. A print and the Stop test send the same as before. Not tried on the real printer."
+ },
+ {
+  "id": "B105",
+  "order": 103,
+  "phase": "A5",
+  "size": "S",
+  "status": "Done",
+  "depends": [
+   "B104"
+  ],
+  "read": [
+   "vector3/printjob.py",
+   "vector3/safety.py",
+   "vector3/gate.py",
+   "vector3/panels/printing.py",
+   "vector3/panels/filament.py",
+   "B60-plan-zeppo.md in the shared notes folder"
+  ],
+  "title": "The bed's own sensor is still believed alone when a part may come off",
+  "description": "B104 stops the page from believing the nozzle's sensor alone. The bed's sensor is still believed alone. With PLA there is little danger; with ABS the bed may be at 80 C.",
+  "done_when": "A bed sensor that sticks or slips out as the cooling begins never brings \"The part can come off now\" while the bed may still be hot, also with a bed of 80 C. The shortest time comes from real cooling of this bed with room to spare, or is clearly too long until there is one. A normal PLA print is not held up. No limit and nothing that is sent changes.",
+  "note": "In the owner's app since 2026-12-30 (4fd51f0): passed by Shemp, full run by Moe on exactly that commit (2719 passed, 3 skipped by name, 1 shaky that is now B109, none failed for good), Larry said yes. What is sent is the same as before. Not tried on the real printer. The time for a bed over 70 C (68 minutes from 80) is too long on purpose: one timed ABS cooling can shorten it."
  },
  {
   "id": "B76",
@@ -1103,6 +1165,28 @@ window.BACKLOG_ARCHIVE = [
   "description": "test_from_every_place_and_back_to_it, test_controls_come_back_however_it_ends and test_cancel_asks_first sometimes fail on a busy Mac. The test is at fault each time, not the app. Moe's report says how to repair each.",
   "done_when": "Each passes 100 times under load. No test is weaker, and nothing in the app changes.",
   "note": "Joined as cd94ced on 2026-12-30, built by Groucho, passed by Moe: under heavy load 28 of 85 runs failed before, none after. Tests only; reaches the owner's copy with the next version."
+ },
+ {
+  "id": "B106",
+  "order": 104,
+  "phase": "A5",
+  "size": "XS",
+  "status": "Done",
+  "depends": [
+   "B104"
+  ],
+  "read": [
+   "vector3/printjob.py",
+   "vector3/safety.py",
+   "vector3/gate.py",
+   "vector3/panels/printing.py",
+   "vector3/panels/filament.py",
+   "B60-plan-zeppo.md in the shared notes folder"
+  ],
+  "title": "Say a shortest time too, wherever the app says to wait before lifting the hood",
+  "description": "After loading, unloading and the paper test, and later the jam job (B62), the app says \"Wait until it reads under 50 °C before you lift the hood\". That trusts one sensor, and people then reach in with tweezers. Words only: \"Wait until it reads under 50 °C, and at least 12 minutes, before you lift the hood.\"",
+  "done_when": "Every place that sends hands to the nozzle after heat, the guide included, names both the reading and a shortest time. The time fits the real cooling from the hottest setting used there, with room to spare; the number is written in one place. Words only: nothing that is sent and no limit changes.",
+  "note": "In the owner's app since 2026-12-30 (4fd51f0): passed by Shemp, full run by Moe on exactly that commit (2719 passed, 3 skipped by name, 1 shaky that is now B109, none failed for good), Larry said yes. What is sent is the same as before. Not tried on the real printer."
  },
  {
   "id": "B64",
@@ -1234,6 +1318,31 @@ window.BACKLOG_ARCHIVE = [
   "description": "The part of B58 behind the page: a new module that turns our template into printer, print and PLA filament presets, writes them into a given PrusaSlicer settings folder, says whether they are missing, up to date or out of date, and moves old Vector copies to a backup folder when told to. It uses whatever the template says, so B57 can change that later. It says plainly if PrusaSlicer is not found or is open, as an open PrusaSlicer may overwrite the files.",
   "done_when": "All on temporary folders, never the owner's: the real PrusaSlicer, run with such a folder, slices a cube with the presets and the app accepts the file. A changed template is seen as out of date and updated. The person's other presets and settings stay byte for byte the same. Nothing is deleted: old copies are moved to a backup that can be put back. A full disk, a read-only folder or being killed while writing never leaves a half-written preset. The presets carry the person's own measured bed height. If it has not been measured, no preset is written, and it says to do the paper test first. A new paper test makes them out of date.",
   "note": "In the owner's app since 2026-12-30 (e00103b): full run by Moe on exactly that commit (2556 passed, 3 skipped by name, 0 failed, 0 shaky), Larry said yes. No program of the run touched the owner's PrusaSlicer folder. A print and the Stop test send the same as before. Not tried in the real PrusaSlicer: the owner's look follows (morning.md)."
+ },
+ {
+  "id": "B53",
+  "order": 105,
+  "phase": "A5",
+  "size": "M",
+  "depends": [
+   "B52",
+   "B69",
+   "B73",
+   "B81",
+   "B96"
+  ],
+  "read": [
+   "vector3/filecheck.py",
+   "vector3/panels/filament.py",
+   "vector3/panels/printing.py",
+   "../vector-3/ux/plan.md",
+   "groucho-B53-plan.md in the shared notes folder"
+  ],
+  "title": "Filament left on the spool: the pages",
+  "description": "Keep a running estimate of what is left: the person enters the spool's size once, and each print and each loading takes its share off. Warn before a print that needs more than is left, without blocking it. Always call it an estimate, as the feeder can slip.",
+  "done_when": "Finished and part-finished prints take off the right length, a print that needs more than is left gives a warning first, and the person can correct the amount. Practice on the pretend printer never takes anything off. Each print and each loading is taken off once, never twice. If the app was closed or died during a print, the next start says the estimate may be too high and asks the person to look at the spool. Not known gives no warning before a print, but the page says it cannot tell if there is enough. Past prints shows how much filament a cancelled, stopped or failed print used (PrintRun.fed_mm, from B81), instead of \"not known\". When a new spool goes in during a pause (B60), the count goes on with the new spool.",
+  "note": "In the owner's app since 2026-12-30 (f53a378): passed by Moe, full run on exactly that commit (2784 passed, 3 skipped by name, 0 failed, 0 shaky), Larry said yes. What is sent is the same as before. Not tried on the real printer.",
+  "status": "Done"
  },
  {
   "id": "B84",

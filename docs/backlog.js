@@ -53,6 +53,10 @@ window.BACKLOG = {
   "B10",
   "B102",
   "B103",
+  "B104",
+  "B105",
+  "B106",
+  "B108",
   "B11",
   "B12",
   "B13",
@@ -88,6 +92,7 @@ window.BACKLOG = {
   "B49",
   "B50",
   "B52",
+  "B53",
   "B54",
   "B55",
   "B56",
@@ -144,118 +149,11 @@ window.BACKLOG = {
    "note": "WAITS FOR ONE REAL PRINT by the owner. In their app since c59f1e9 (2026-12-29), after their yes (\"Yes, put it in\"). Shemp: only the nozzle's first M104 moves; 8 to 10 s from full heat to the start line on the pretend printer. To look at, in small PLA, beside the printer: is the first line whole from its beginning, and does it start within about 10 s of full heat? Before any ABS."
   },
   {
-   "id": "B104",
-   "order": 102,
-   "phase": "A5",
-   "size": "S",
-   "status": "In progress",
-   "depends": [],
-   "read": [
-    "vector3/printjob.py",
-    "vector3/safety.py",
-    "vector3/gate.py",
-    "vector3/panels/printing.py",
-    "vector3/panels/filament.py",
-    "B60-plan-zeppo.md in the shared notes folder"
-   ],
-   "title": "Never say \"The part can come off now\" on the word of one sensor",
-   "description": "After a print with a bed of 35 C or less, or an unheated one, only the nozzle's sensor decides about \"The part can come off now\". If that sensor sticks at 40 when the cooling begins, the page says it with the nozzle at about 134 C. With a bed of 40 or warmer the bed cools slowly enough to be safe.",
-   "done_when": "The page never says it before a shortest cooling time has passed since the heat was last on, taken from this printer's real cooling with room to spare, whatever the sensor says. A stuck, jumping, slipped-out or slowly drifting nozzle sensor never brings the words early, with every bed setting the app accepts. A normal print says it no later than today, or only a little. The same check is used by B60's \"lift the hood\". No limit and nothing that is sent changes.",
-   "note": "Found by Shemp on 2026-12-30 while testing B60, in the owner's app too. Groucho tried it on the page: it is real, about a minute after a print on a cold bed it said so with the nozzle at 138 C. Repair built by Groucho (groucho-B104-1.patch, 3a6eaad1), with Shemp; new words with Larry. The shortest time is from the owner's own logs, about 11 minutes from 190 C. Zeppo uses the same check in B60. The owner was told: until it is in their app, wait 30 minutes after a print with a bed of 35 or less."
-  },
-  {
-   "id": "B105",
+   "id": "B107",
    "order": 103,
    "phase": "A5",
    "size": "S",
    "status": "In progress",
-   "depends": [
-    "B104"
-   ],
-   "read": [
-    "vector3/printjob.py",
-    "vector3/safety.py",
-    "vector3/gate.py",
-    "vector3/panels/printing.py",
-    "vector3/panels/filament.py",
-    "B60-plan-zeppo.md in the shared notes folder"
-   ],
-   "title": "The bed's own sensor is still believed alone when a part may come off",
-   "description": "B104 stops the page from believing the nozzle's sensor alone. The bed's sensor is still believed alone. With PLA there is little danger; with ABS the bed may be at 80 C.",
-   "done_when": "A bed sensor that sticks or slips out as the cooling begins never brings \"The part can come off now\" while the bed may still be hot, also with a bed of 80 C. The shortest time comes from real cooling of this bed with room to spare, or is clearly too long until there is one. A normal PLA print is not held up. No limit and nothing that is sent changes.",
-   "note": "From Groucho, 2026-12-30. Built by Groucho (07ee56f1), with Shemp; words with Larry. Without it a bed sensor stuck at 25 brought the words about 12 minutes after an 80 C print, with the bed at about 60. Now at least 68 minutes from 80, too long on purpose: one timed ABS cooling can shorten it. The owner's real PLA prints, replayed, give the same minutes as before. Wanted before the first real ABS print. Larry said yes; for a bed that was over 70 C he wants other words: \"It reads 25 °C already, but a sensor can be wrong, and nobody has timed this printer's bed from this hot yet. To be safe, wait about 49 minutes more. Keep the hood down until then: ...\""
-  },
-  {
-   "id": "B106",
-   "order": 104,
-   "phase": "A5",
-   "size": "XS",
-   "status": "In progress",
-   "depends": [
-    "B104"
-   ],
-   "read": [
-    "vector3/printjob.py",
-    "vector3/safety.py",
-    "vector3/gate.py",
-    "vector3/panels/printing.py",
-    "vector3/panels/filament.py",
-    "B60-plan-zeppo.md in the shared notes folder"
-   ],
-   "title": "Say a shortest time too, wherever the app says to wait before lifting the hood",
-   "description": "After loading, unloading and the paper test, and later the jam job (B62), the app says \"Wait until it reads under 50 °C before you lift the hood\". That trusts one sensor, and people then reach in with tweezers. Words only: \"Wait until it reads under 50 °C, and at least 12 minutes, before you lift the hood.\"",
-   "done_when": "Every place that sends hands to the nozzle after heat, the guide included, names both the reading and a shortest time. The time fits the real cooling from the hottest setting used there, with room to spare; the number is written in one place. Words only: nothing that is sent and no limit changes.",
-   "note": "From Larry, 2026-12-30. Built by Groucho (bd39fb9c), with Shemp; words with Larry. 12 minutes is right also from 230 C: the room to spare is in it. Asked of Larry: should the paper test's Start button wait too (a ticket of its own)? Larry said yes to all places and words. The Start button is B107."
-  },
-  {
-   "id": "B73",
-   "status": "In progress",
-   "depends": [
-    "B72"
-   ],
-   "order": 108,
-   "phase": "A5",
-   "size": "S",
-   "read": [
-    "vector3/chosen.py",
-    "../vector-3/ux/plan.md"
-   ],
-   "title": "Filament left, counting half: keep the estimate",
-   "description": "The part of B53 behind the pages: a new module that keeps how much filament is left on the spool, in the settings folder. Plain values in, an estimate out: the spool's size, what a print or a loading used, and a correction by the person. No other file changes yet.",
-   "done_when": "A finished print, a part-finished print and a loading each take off only what was used. The person can correct the amount, and it survives a restart. With no spool size entered it says \"not known\", never 0. A damaged file never raises into the caller. Tests use a temporary settings folder only.",
-   "note": "Counting half by Zeppo, in the app since earlier. Its use, B96's counting part, is joined as fa1229e, passed by both testers. Larry judges B53 and B73 together."
-  },
-  {
-   "id": "B53",
-   "order": 109,
-   "phase": "A5",
-   "size": "M",
-   "depends": [
-    "B52",
-    "B69",
-    "B73",
-    "B81",
-    "B96"
-   ],
-   "read": [
-    "vector3/filecheck.py",
-    "vector3/panels/filament.py",
-    "vector3/panels/printing.py",
-    "../vector-3/ux/plan.md",
-    "groucho-B53-plan.md in the shared notes folder"
-   ],
-   "title": "Filament left on the spool: the pages",
-   "description": "Keep a running estimate of what is left: the person enters the spool's size once, and each print and each loading takes its share off. Warn before a print that needs more than is left, without blocking it. Always call it an estimate, as the feeder can slip.",
-   "done_when": "Finished and part-finished prints take off the right length, a print that needs more than is left gives a warning first, and the person can correct the amount. Practice on the pretend printer never takes anything off. Each print and each loading is taken off once, never twice. If the app was closed or died during a print, the next start says the estimate may be too high and asks the person to look at the spool. Not known gives no warning before a print, but the page says it cannot tell if there is enough. Past prints shows how much filament a cancelled, stopped or failed print used (PrintRun.fed_mm, from B81), instead of \"not known\". When a new spool goes in during a pause (B60), the count goes on with the new spool.",
-   "note": "The spool holds 100 g of 1.75 mm filament (manual, p5). A print was lost to a short spool on 2026-12-23, which this warning would have caught before it started. Step 9 of the design plan: the amount shows on the Filament page and in the list. One estimate, whatever printer is chosen, as the spool belongs to the person (Larry). Two printers can be its own ticket if anybody needs it. See B73-handover.md in the shared notes. Split on 2026-12-29: B96 is the half behind the pages (Groucho); this one is the pages (Curly).",
-   "status": "Backlog"
-  },
-  {
-   "id": "B107",
-   "order": 110,
-   "phase": "A5",
-   "size": "S",
-   "status": "Backlog",
    "depends": [
     "B104",
     "B106",
@@ -270,13 +168,51 @@ window.BACKLOG = {
     "B60-plan-zeppo.md in the shared notes folder"
    ],
    "title": "Start buttons that bring hands near the nozzle wait until it has had time to cool",
-   "description": "The Start button of the paper test, and \"Level the corners\", go by the nozzle's reading alone. After heat they also wait for the shortest cooling time of B104 (seconds_left). The Filament page shows \"Lift the hood\" for loading as soon as the nozzle reads under 100 °C: it waits in the same way.",
+   "description": "The Start button of the paper test, and \"Level the corners\", go by the nozzle's reading alone. After heat they also wait for the shortest cooling time of B104 (seconds_left). The Filament page shows \"Lift the hood\" for loading as soon as the nozzle reads under 100 °C: it waits in the same way. It also lets the heating start at up to 99 °C, while the card says under 50 °C and 12 minutes: the button waits for what the card says.",
    "done_when": "It counts only if the nozzle was heated, or read 50 °C or more, since the app was opened: a cold start is not held up. Beside the button it says \"The nozzle was hot a short while ago, and a sensor can be wrong. Wait about 7 minutes more.\"; the minutes count down and the button comes alive by itself. If the app can tell that the last session ended while the nozzle was hot, it counts from then; if not, the words from B106 do. No limit and nothing that is sent changes.",
-   "note": "From Groucho's question and Larry's answer, 2026-12-30. After B53."
+   "note": "From Groucho's question and Larry's answer, 2026-12-30. Built by Groucho; Larry said yes to the waits (11 minutes between two reels, up to 7 before \"Level the corners\") and asked for other words: v2 (0adba5dc), with Larry and Shemp. The heat button also waits for what the card says. Joined after B53."
+  },
+  {
+   "id": "B73",
+   "status": "In progress",
+   "depends": [
+    "B72"
+   ],
+   "order": 104,
+   "phase": "A5",
+   "size": "S",
+   "read": [
+    "vector3/chosen.py",
+    "../vector-3/ux/plan.md"
+   ],
+   "title": "Filament left, counting half: keep the estimate",
+   "description": "The part of B53 behind the pages: a new module that keeps how much filament is left on the spool, in the settings folder. Plain values in, an estimate out: the spool's size, what a print or a loading used, and a correction by the person. No other file changes yet.",
+   "done_when": "A finished print, a part-finished print and a loading each take off only what was used. The person can correct the amount, and it survives a restart. With no spool size entered it says \"not known\", never 0. A damaged file never raises into the caller. Tests use a temporary settings folder only.",
+   "note": "Counting half by Zeppo, in the app since earlier. Its use, B96's counting part, is joined as fa1229e, passed by both testers. Larry judges B53 and B73 together."
+  },
+  {
+   "id": "B109",
+   "order": 106,
+   "phase": "A5",
+   "size": "S",
+   "status": "Ready",
+   "depends": [],
+   "read": [
+    "vector3/printjob.py",
+    "vector3/safety.py",
+    "vector3/gate.py",
+    "vector3/panels/printing.py",
+    "vector3/panels/filament.py",
+    "B60-plan-zeppo.md in the shared notes folder"
+   ],
+   "title": "The Stop test sometimes does not notice that the hood went up",
+   "description": "If the hood goes up in the Stop test while the app asks to press STOP as the bed moves, the app sometimes does not notice (3 of 16 tries on the pretend printer, for 30 s) and goes on asking. No heater is set in that step, and STOP works and leads on.",
+   "done_when": "The cause is known and written down first. Then: the app notices the hood within a few seconds every time in 50 tries, or, if the printer cannot tell it in that step, the page says what to do. test_setup_pages.py::test_the_strip_never_stays_behind[lower-hood] no longer fails when 12 run at once, without being made weaker. If stop_test.py or another safety file must change, Harpo tells the owner what and why before it is built.",
+   "note": "Found by Moe on 2026-12-30 in the full run on 4fd51f0 (the one shaky test; also 2 of 12 on e00103b, so it is older): team/reports/full-4fd51f0.md, script test_moe_strip.py beside it. With the nozzle hot, the app noticed the hood 6 of 6 times: only the step without heat was seen to miss it. Groucho looks for the cause first."
   },
   {
    "id": "B100",
-   "order": 111,
+   "order": 107,
    "phase": "A4",
    "size": "S",
    "status": "In progress",
@@ -297,7 +233,7 @@ window.BACKLOG = {
   },
   {
    "id": "B101",
-   "order": 112,
+   "order": 108,
    "phase": "A4",
    "size": "S",
    "status": "In progress",
@@ -315,7 +251,7 @@ window.BACKLOG = {
   },
   {
    "id": "B62",
-   "order": 113,
+   "order": 109,
    "phase": "A4",
    "size": "L",
    "status": "In progress",
@@ -335,11 +271,11 @@ window.BACKLOG = {
    "title": "Clear a filament jam, as a guided job: the page and the ways in",
    "description": "A \"Clear a jam\" job for when filament will not load, unload or come out. It checks the feeder's spring screw, heats the nozzle hotter than for printing, pushes the stuck piece down and out with good filament behind it, then flushes until the colour runs clean and tests the flow at 190 C. Say early on not to yank the filament, as it can snap inside the head. It needs its own heat limit, for this job only, with its own time limit and cut-offs: the owner decides these.",
    "done_when": "On the pretend printer, a jam is cleared and flushed, and every fault or walking away turns the heat off. The higher limit cannot be used for printing. On the real printer, the owner runs it from start to finish. \"What went wrong?\" sends people with a jam to this job, instead of saying the app cannot clear one. The page says beforehand that the heat goes off by itself after 12 minutes at the latest, and nothing goes above 225. Taken along, from Larry: the message about the crash guard reads \"The app's crash guard had stopped, so the app stopped the print. The guard turns the heaters off if the app stops working, so the app does not heat without it.\" For the tester, from Larry: \"I don't know\", then every kind of end, then close the app and open it again: ABS is never chosen by itself, and PLA always asks first. Once B96's counting part is joined, the pushes of the jam job count as used filament too (recorder.used(), at most about 116 mm a try), once and never twice. The card \"Look at the feeder while it is cold\" waits as in B107.",
-   "note": "Page built by Curly (B62-curly-1, on top of B58, B100 and B101). To change first: for \"I don't know\" which plastic is stuck, the app must not leave ABS chosen (230 and 80), as the owner's yes was for 225 and for the jam only. The plastic is held for the job, then nothing is chosen and the person is asked; that it may have been ABS stays remembered. The step to 240 is NOT allowed (the lining is unknown). The owner sees the commands (B101-commands.md) before B100, B101 and B62 go into their app. Not known: whether 225 clears a real jam."
+   "note": "Page by Curly. v3 with B100 and B101 (b6bcdcbe) PASSED by Shemp as a patch on 2026-12-30: 6 whole runs sent only commands on the owner's list, no fault found in any fault, STOP, disk or closing trial. Curly moves it over to B106's words and the 12 minutes, then Shemp looks again. Never ABS chosen by itself after \"I don't know\". NOT joined before the owner's yes to the commands (B101-commands.md). The step to 240 is NOT allowed (the lining is unknown). Not known: whether 225 clears a real jam."
   },
   {
    "id": "B20",
-   "order": 114,
+   "order": 110,
    "phase": "A7",
    "size": "S",
    "status": "In progress",
@@ -363,7 +299,7 @@ window.BACKLOG = {
    "id": "B75",
    "status": "In progress",
    "depends": [],
-   "order": 115,
+   "order": 111,
    "phase": "A8",
    "size": "S",
    "read": [
@@ -378,7 +314,7 @@ window.BACKLOG = {
   },
   {
    "id": "B51",
-   "order": 116,
+   "order": 112,
    "phase": "A8",
    "size": "M",
    "status": "In progress",
@@ -406,7 +342,7 @@ window.BACKLOG = {
   },
   {
    "id": "B88",
-   "order": 117,
+   "order": 113,
    "phase": "A5",
    "size": "S",
    "status": "In progress",
@@ -423,7 +359,7 @@ window.BACKLOG = {
   },
   {
    "id": "B60",
-   "order": 118,
+   "order": 114,
    "phase": "A5",
    "size": "L",
    "status": "In progress",
@@ -449,7 +385,7 @@ window.BACKLOG = {
   },
   {
    "id": "B61",
-   "order": 119,
+   "order": 115,
    "phase": "A5",
    "size": "L",
    "status": "Backlog",
@@ -470,7 +406,7 @@ window.BACKLOG = {
   },
   {
    "id": "B59",
-   "order": 120,
+   "order": 116,
    "phase": "A5",
    "size": "S",
    "status": "In progress",
@@ -487,7 +423,7 @@ window.BACKLOG = {
   },
   {
    "id": "B98",
-   "order": 121,
+   "order": 117,
    "phase": "A2",
    "size": "S",
    "status": "Blocked",
@@ -505,7 +441,7 @@ window.BACKLOG = {
   },
   {
    "id": "B87",
-   "order": 122,
+   "order": 118,
    "phase": "A2",
    "size": "S",
    "status": "Blocked",
@@ -517,11 +453,11 @@ window.BACKLOG = {
    "title": "Rare false alarm after Stop: \"could not confirm the heaters are off\"",
    "description": "The heat is off, but about 14 seconds after Stop the app says that it could not confirm it, and to use the power switch. It errs on the safe side. The watchdog had no good reading while the heat was on, so it does not know that the nozzle was only just switched off and may still climb a little. Seen 3 of 3 times when a print starts right after connecting and Stop is pressed 22 s after homing began; 0 of 10 when the app had been connected for 4 to 5 s. B46 avoids it for files with our start.",
    "done_when": "The case above gives no false alarm in 20 tries, and a nozzle that really keeps heating after Stop still gives the alarm, as fast as today. No limit changes, and no check or test is weakened.",
-   "note": "WAITS FOR THE OWNER, after B46 is decided, as B46 avoids most of it. Plan by Groucho, 2026-12-29 (groucho-B87-plan.md in the shared notes folder): about five lines in safety.py; no limit, number or command changes. The price: in this rare case, a heater that is really stuck on is noticed after 20 to 50 s, as after every ordinary Stop, instead of often within 10 s. So the 'as fast as today' in done_when is only true compared with an ordinary Stop. Until then the app stays on the safe side, with a rare false alarm. Groucho, 2026-12-29: it can also come after Cancel; the print is then called \"failed\" instead of \"cancelled\". 5 of 192 runs on a very busy Mac. It makes one test in test_cooling.py shaky now and then."
+   "note": "WAITS FOR THE OWNER, after B46 is decided, as B46 avoids most of it. Plan by Groucho, 2026-12-29 (groucho-B87-plan.md in the shared notes folder): about five lines in safety.py; no limit, number or command changes. The price: in this rare case, a heater that is really stuck on is noticed after 20 to 50 s, as after every ordinary Stop, instead of often within 10 s. So the 'as fast as today' in done_when is only true compared with an ordinary Stop. Until then the app stays on the safe side, with a rare false alarm. Groucho, 2026-12-29: it can also come after Cancel; the print is then called \"failed\" instead of \"cancelled\". 5 of 192 runs on a very busy Mac. It makes one test in test_cooling.py shaky now and then. Shemp, 2026-12-30: test_cancelled_before_any_plastic is shaky for this very reason, about 1 of 40."
   },
   {
    "id": "B83",
-   "order": 123,
+   "order": 119,
    "phase": "A5",
    "size": "XS",
    "status": "Blocked",
@@ -538,7 +474,7 @@ window.BACKLOG = {
   },
   {
    "id": "B31",
-   "order": 124,
+   "order": 120,
    "phase": "A6",
    "size": "S",
    "status": "Blocked",
@@ -554,7 +490,7 @@ window.BACKLOG = {
   },
   {
    "id": "B18",
-   "order": 125,
+   "order": 121,
    "phase": "A6",
    "size": "S",
    "status": "Blocked",
@@ -570,7 +506,7 @@ window.BACKLOG = {
   },
   {
    "id": "B43",
-   "order": 126,
+   "order": 122,
    "phase": "A8",
    "size": "S",
    "status": "Blocked",
@@ -594,7 +530,7 @@ window.BACKLOG = {
   },
   {
    "id": "B45",
-   "order": 127,
+   "order": 123,
    "phase": "A4",
    "size": "M",
    "status": "Blocked",
