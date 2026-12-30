@@ -3,7 +3,7 @@ whether a file may be printed, or when."""
 import re
 from itertools import takewhile
 
-from . import printjob
+from . import filament_left, printjob
 
 LONG_WORD = re.compile(r"\S{16,}")
 NO_BRIM = "This file has no brim"               # how filecheck.py begins these two warnings
@@ -76,6 +76,43 @@ def warming(heating):
     if len(rest) == 1:
         return f"{now} Then the {rest[0][0]} heats up, and printing starts."
     return f"{now} There is more to warm up after that, and then printing starts."
+
+
+TOO_HIGH = {
+    filament_left.DIED: "This may be too high. The app stopped during a print and could not count all of it. "
+                        "Look at the spool and correct the amount.",
+    filament_left.NOT_COUNTED: "This may be too high. The last print or loading could not be counted. Look at "
+                               "the spool and correct the amount.",
+}
+NOT_KNOWN_LEFT = "The app does not know how much filament is left. Look at the spool first."
+
+
+def weight(grams):
+    return "under 1 g" if grams < 1 else f"about {grams:.0f} g"
+
+
+def metres(mm):
+    return f"{'Under 0.1' if mm < 100 else f'About {mm / 1000:.1f}'} m."
+
+
+def enough_left(left, mm):
+    """Is there enough filament for this print? (what to say about that, how sure it is that there is not)"""
+    answer = filament_left.enough(left, mm)
+    if answer == filament_left.CANNOT_TELL:
+        return NOT_KNOWN_LEFT, answer
+    if answer == filament_left.ENOUGH:
+        return "", answer
+    needs = filament_left.grams(mm, left.plastic)
+    rest = ("nothing should be left" if not left.grams else
+            "that is about all that should be left" if weight(needs) == weight(left.grams) else
+            f"{weight(left.grams)} should be left")
+    amounts = f"This print needs {weight(needs)}, and {rest}."
+    if answer == filament_left.NOT_ENOUGH:
+        return f"There is probably not enough filament. {amounts} A print that runs out cannot be carried on.", answer
+    if filament_left.enough(left._replace(too_high=""), mm) == filament_left.ENOUGH:
+        return (f"Look at the spool first. This print needs {weight(needs)}. The app counted {weight(left.grams)} left, "
+                "but that may be too high."), answer
+    return f"There may not be enough filament. {amounts}", answer
 
 
 def facts(summary):

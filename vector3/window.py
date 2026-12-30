@@ -169,6 +169,7 @@ class MainWindow(QMainWindow):
         self.notice.button.clicked.connect(self.notice.hide)
         self.not_saved = Banner("notice", "OK")         # a strip of its own: other news never takes it away
         self.not_saved.button.clicked.connect(self.not_saved.hide)
+        self.not_kept = Banner("notice", "OK")          # and one for how much filament is left
         self.connection = ConnectionPanel(worker, make_port, look)
         self.temperatures = Temperatures(worker)
         self.connection.another_printer.connect(self.temperatures.forget)
@@ -210,6 +211,7 @@ class MainWindow(QMainWindow):
         self.setAcceptDrops(True)       # print files, on the Print page only
         right = QVBoxLayout()
         right.addWidget(self.not_saved)
+        right.addWidget(self.not_kept)
         right.addWidget(self.strip)
         right.addWidget(self.leaving)
         right.addWidget(scroll, 1)
@@ -228,6 +230,9 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(whole)
         self.printing.record_with(self.past.recorder)
         self.filament.used.connect(self.past.recorder.used)
+        self.spool.record_with(self.past.recorder)
+        self.filament.loaded.connect(self._ask_which_spool)
+        self.filament.job_changed.connect(lambda: self.spool.stay_away(self.filament.under_way))
         self.printing.past_wanted.connect(self._open_past)
         self.help_print.listen_to(self.past.recorder)
         self.help_print.print_wanted.connect(self._open_past)
@@ -253,6 +258,9 @@ class MainWindow(QMainWindow):
         self._patience.timeout.connect(self._closing_is_slow)
         worker.problem.connect(self._tell)
         worker.not_saved.connect(self.not_saved.say)
+        self.spool.not_kept.connect(lambda words: self.not_kept.say(words) if words else self.not_kept.hide())
+        self.not_kept.button.clicked.connect(self.not_kept.hide)
+        self.not_kept.button.clicked.connect(self.spool.was_read)
         worker.state_changed.connect(self._state_changed)
         worker.stopping.connect(self._stopping)
         worker.stopped.connect(self._stopped)
@@ -281,7 +289,7 @@ class MainWindow(QMainWindow):
         self._status_soon.timeout.connect(self._show_statuses)
         for news in (worker.reading, worker.state_changed, worker.busy_changed, worker.claimed,
                      worker.material_changed, worker.stopping, worker.stopped, worker.restarted,
-                     worker.closed, self.setup.progressed, self.printing.progressed, self.past.standing_changed,
+                     worker.closed, self.setup.progressed, self.printing.progressed, self.past.standing_changed, self.past.recorder.left,
                      self.paper_test.job_changed):
             news.connect(self._statuses_changed)
         self._show_statuses()
@@ -459,7 +467,7 @@ class MainWindow(QMainWindow):
     def _show_statuses(self):
         """How each place stands. Only what the app knows. Help has nothing to say."""
         for name, status in ((places.SET_UP, self.setup.standing), (places.PRINT, self.printing.standing),
-                             (places.FILAMENT, self.material.standing),
+                             (places.FILAMENT, self.spool.standing(self.material.standing)),
                              (places.BED, self.paper_test.standing),
                              (places.PAST, self.past.standing), (places.PRINTER, self.connection.standing)):
             self.places.buttons[name].say(status)
@@ -541,6 +549,10 @@ class MainWindow(QMainWindow):
         """The job may end by itself, or by Stop, while the question is there."""
         if self._wanted is not None and not self.filament.hot:
             self._stay()
+
+    def _ask_which_spool(self):
+        if self.filament.run.real:              # practice uses none, and nothing was put on
+            self.spool.which_spool(self.filament.run.melt.plastic)
 
     def show_guide(self):
         """Always allowed. Stop and the messages are outside the part that scrolls."""

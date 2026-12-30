@@ -99,6 +99,8 @@ def filament(mm, nozzle=None, plastic=""):
     """Grams only if the plastic is known. Older prints do not say it, but PLA is never this hot."""
     if mm is None:
         return "Filament used: not known"
+    if not mm:
+        return "No filament used"
     metres = f"{mm / 1000:.1f}"
     if not plastic and (nozzle is None or nozzle <= PLA_NOZZLE):
         plastic = "PLA"

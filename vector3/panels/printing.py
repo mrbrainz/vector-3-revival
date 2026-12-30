@@ -11,8 +11,8 @@ from PySide6.QtWidgets import (QCheckBox, QFileDialog, QFrame, QGroupBox, QHBoxL
                                QProgressBar, QPushButton, QVBoxLayout, QWidget)
 
 from .. import link as L
-from .. import (bed_height, cooling, notify, places, plastics, print_words, printjob, proof, record,
-                style)
+from .. import (bed_height, cooling, filament_left, notify, places, plastics, ports, print_words, printjob,
+                proof, record, style)
 from ..print_words import breakable, raising_left, short, time_left
 from ..safety import too_warm
 from ..worker import GUARD_AND_PRINT, GUARD_GONE, GUARD_HAD, NO_GUARD, about_guard
@@ -167,9 +167,10 @@ class PrintingPanel(QGroupBox):
         self.no_picture = label()
         self.file_bed = label("strong")
         self.fumes = label()
+        self.filament = label("strong")     # is there enough? It only tells, and blocks nothing
         self.before = group(self.verdict, self.file, self.facts, self.findings, self.height,
                             self.seen, self.no_picture, self.accept, self.clear_bed, self.file_bed,
-                            self.fumes, (self.print, self.why_not),
+                            self.fumes, self.filament, (self.print, self.why_not),
                             (self.other, self.more, None), self.details)
         for box in (self.accept, self.clear_bed):
             box.toggled.connect(self._refresh)
@@ -253,6 +254,7 @@ class PrintingPanel(QGroupBox):
         self.turned_out.answered.connect(self._answered)
         self.turned_out.failed.connect(self._not_kept)
         recorder.listed.connect(self._follow)
+        recorder.left.connect(self._show_filament)
         self.asked.addWidget(self.turned_out)
         self._show_asked()
 
@@ -847,6 +849,19 @@ class PrintingPanel(QGroupBox):
                 style.role(widget, role)
                 widget.style().polish(widget)
 
+    def _show_filament(self, *_):
+        """Asked again each time, as the amount can change while the file is open."""
+        words, answer, job = "", "", self._job
+        left = self._recorder.spools.get(job.material) if self._recorder and job else None
+        port = self._worker.supervisor.port
+        practice = bool(port) and not ports.is_real(port)       # which uses none
+        if left is not None and job.check.ok and not practice:
+            words, answer = print_words.enough_left(left, job.check.summary.filament_mm)
+        style.change_role(self.filament, "" if answer == filament_left.CANNOT_TELL else "strong")
+        self.filament.setText(words.replace(" g", "\N{NO-BREAK SPACE}g"))
+        self.filament.setVisible(bool(words))
+        self.print.setText("Print anyway" if answer == filament_left.NOT_ENOUGH else "Print")
+
     def _show_picture(self):
         """Only words and pictures: whether a file may be printed never depends on this."""
         ok = bool(self._job and self._job.check.ok)
@@ -894,6 +909,7 @@ class PrintingPanel(QGroupBox):
         self.details.setText(print_words.details(job.name, job.check) if job else "")
         if not job:
             self._show_details(False)
+        self._show_filament()
         why_not = self._why_not()
         self.print.setEnabled(not why_not)
         self.why_not.setText(why_not)

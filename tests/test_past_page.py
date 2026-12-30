@@ -134,7 +134,7 @@ def test_a_print_going_on_has_no_reason(opened):
 
 
 @pytest.mark.parametrize("mm, words", [(200, "Under 1 g of filament (0.2 m)"),
-                                       (49, "Under 1 g of filament"), (0, "Under 1 g of filament")])
+                                       (49, "Under 1 g of filament"), (0, "No filament used")])
 def test_a_little_filament(mm, words):
     assert past.filament(mm) == words
 

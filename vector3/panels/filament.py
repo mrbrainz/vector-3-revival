@@ -375,6 +375,10 @@ class FilamentPanel(QGroupBox):
         self._go(self.ENDED)
 
     @property
+    def under_way(self):
+        return self.step not in (self.CHOOSE, self.ENDED)
+
+    @property
     def hot(self):
         """Leaving now would end the job: hideEvent turns the heat off."""
         return self.step in self.HOT

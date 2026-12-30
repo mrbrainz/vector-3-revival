@@ -36,7 +36,8 @@ STEPS = (
      "Connect under Printer. Choose PLA under Filament. Then open Print and choose your file. The "
      "app checks it and shows the bed height it will use. Read any warnings."),
     ("6. Load the filament",
-     "If none is loaded, use Load filament, under Filament. It takes you through it."),
+     "If none is loaded, use Load filament, under Filament. It takes you through it. Say there how much "
+     "is on the spool: the app then keeps count, and tells you before a print if it may not be enough."),
     ("7. Print, and watch the first layer",
      "Clear the bed, close the hood and press Print. Stay beside the printer. The first lines "
      "should be lightly squashed and stuck down. If they come loose, or the nozzle scrapes, press "
