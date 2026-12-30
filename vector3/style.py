@@ -48,6 +48,14 @@ def role(widget, name):
     return widget
 
 
+def change_role(widget, name):
+    """The same for one that is on the screen already."""
+    if (widget.property("role") or "") != name:
+        role(widget, name)
+        widget.style().unpolish(widget)
+        widget.style().polish(widget)
+
+
 def apply(window):
     """Style the window and everything in it, and keep up with light and dark mode."""
     restyle(window)

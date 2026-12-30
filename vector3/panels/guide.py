@@ -4,9 +4,7 @@ Only words, so it opens at any time: without a printer, or during a print. It is
 the window, not a box of its own, so it never covers Stop or a message.
 """
 from PySide6.QtCore import QProcess, Qt
-from PySide6.QtGui import QGuiApplication
-from PySide6.QtWidgets import (QGroupBox, QHBoxLayout, QLabel, QPushButton, QVBoxLayout,
-                               QWidget)
+from PySide6.QtWidgets import QGroupBox, QLabel, QVBoxLayout, QWidget
 
 from .. import bed_height, places, style
 
@@ -17,17 +15,16 @@ STEPS = (
      "It proves that STOP works on your printer; "
      "until then the app will not heat it. Then you tape and level the bed and do the paper test. That "
      "finds the bed height and "
-     "puts it in the profile: the settings PrusaSlicer needs for this printer."),
+     "puts it in the settings that PrusaSlicer needs for this printer."),
     ("What STOP does",
      "STOP turns the heaters and motors off. It can take 15 seconds or more. In an emergency, use the "
      "printer's own power switch: nothing in this app can replace it."),
     ("1. Get a model",
      "Download or draw one. PrusaSlicer opens STL and 3MF files. Start with something small that "
      "has a flat bottom."),
-    ("2. Import the profile into PrusaSlicer",
-     "Choose File, Import, Import Config, and pick the file below. The quick way: press Copy its "
-     "location, then in PrusaSlicer's file window press Command+Shift+G, paste, and press Return. "
-     "The end of this guide says when to do it again."),
+    ("2. Set up PrusaSlicer",
+     "Once: open Set up PrusaSlicer, under Printer. The app gives PrusaSlicer the settings for your "
+     "printer. Then open PrusaSlicer and choose the printer Vector 3 at the right."),
     ("3. Place the part",
      "Add your model and turn its flattest side down onto the bed. All of it must fit on the bed: "
      "{width:g} mm wide, {depth:g} mm deep, and no more than 120 mm high."),
@@ -53,13 +50,23 @@ CHANGES = (
     ("New bed height, or the nozzle set higher or lower",
      "For prints sent from this app: nothing. It puts its current height in as it sends the file, "
      "and tells you if it could not. Other programs, such as Pronterface, use the height in the "
-     "file: for those, import the profile, slice and export again."),
-    ("The profile changed in any other way",
-     "Import it, slice and export again. Files you made earlier keep the old settings."),
+     "file: for those, open Set up PrusaSlicer again, then slice and export again."),
+    ("The app has better settings for PrusaSlicer",
+     "It tells you when it opens. Open Set up PrusaSlicer again, then slice and export again. Files you "
+     "made earlier keep the old settings."),
+    ("You want to print ABS",
+     "The app's settings are for PLA. In PrusaSlicer, start from Vector 3 PLA and change these in Filament "
+     "Settings: type ABS, nozzle 230 °C and bed 60 °C, both in both boxes. Under Cooling, switch off Enable "
+     "auto cooling and set Bridges fan speed to 0. Save it under a new name, such as Vector 3 ABS. Slice "
+     "again, and choose ABS under Filament."),
     ("You changed settings inside PrusaSlicer",
      "Slice and export again. Your changes stay in PrusaSlicer and do not come back to the "
-     "app's profile. Save them there under a name of your own, as importing the profile again brings "
-     "back its settings."),
+     "app. Save them there under a name of your own, not under Vector 3."),
+    ("You want your old PrusaSlicer settings back",
+     "Close PrusaSlicer. In Finder choose Go, Go to Folder, and type ~/Library/Application Support/PrusaSlicer. "
+     "Open Vector 3 backup there, and in it the folder with the date you want. It has up to three folders: "
+     "printer, print and filament. Copy the files in each to the folder of the same name in PrusaSlicer. If "
+     "Finder asks, choose Replace."),
     ("New tape, or the bed levelled",
      "Do the paper test again. Then it is the same as a new bed height."),
 )
@@ -68,7 +75,6 @@ Z_OFFSET = (
     "It can move the nozzle too low before the first line. Use the buttons Nozzle {step:g} mm higher "
     "and Nozzle {step:g} mm lower under Bed, Paper test instead, after the print, with the "
     "heaters off.")
-MISSING = "The profile is not there yet. Do the paper test first."
 
 
 def words(text, role=""):
@@ -90,16 +96,6 @@ class GuidePanel(QGroupBox):
         self.about = words("How to get from a model to a finished print, and what to do again "
                            "after a change.")
 
-        self.place = words("")
-        self.copy = QPushButton("Copy its location")
-        self.copy.clicked.connect(self._copy)
-        self.find = QPushButton("Show it in Finder")
-        self.find.clicked.connect(lambda: show_in_finder(bed_height.PROFILE))
-        buttons = QHBoxLayout()
-        buttons.addWidget(self.copy)
-        buttons.addWidget(self.find)
-        buttons.addStretch(1)
-
         self.inside = QWidget()
         column = QVBoxLayout(self.inside)
         column.setContentsMargins(0, 0, 0, 0)
@@ -111,9 +107,6 @@ class GuidePanel(QGroupBox):
                                                step=bed_height.STEP)))
         for heading, text in STEPS:
             add(heading, text)
-            if "Import Config" in text:
-                column.addWidget(self.place)
-                column.addLayout(buttons)
         column.addSpacing(12)
         column.addWidget(words("What to do again after a change", "subheading"))
         for heading, text in (*CHANGES, Z_OFFSET):
@@ -122,24 +115,6 @@ class GuidePanel(QGroupBox):
         whole = QVBoxLayout(self)
         whole.addWidget(self.about)
         whole.addWidget(self.inside)
-        worker.busy_changed.connect(self._refresh)      # a paper test may have made the profile
-        self._refresh()
-
-    def showEvent(self, event):
-        super().showEvent(event)
-        self._refresh()
-
-    def _refresh(self, *_):
-        there = bed_height.is_measured() and bed_height.PROFILE.exists()
-        # The invisible spaces let a long path go on to the next line.
-        self.place.setText(str(bed_height.PROFILE).replace("/", "/​") if there else MISSING)
-        self.copy.setEnabled(there)
-        self.find.setEnabled(there)
-        self.copy.setText("Copy its location")
-
-    def _copy(self):
-        QGuiApplication.clipboard().setText(str(bed_height.PROFILE))
-        self.copy.setText("Copied")
 
 
 PANEL, ORDER, PLACE = GuidePanel, 70, places.HELP

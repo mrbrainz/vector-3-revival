@@ -28,7 +28,7 @@ def test_without_the_printer(measured):
     panel = measured.paper_test
     press(measured, panel.higher)
     assert measured.worker.limits.z_bottom == Limits().z_bottom == bed_height.in_profile() == 133.46
-    assert "from 133.56 to 133.46" in panel.text.text() and "Import Config" in panel.text.text()
+    assert "from 133.56 to 133.46" in panel.text.text() and "Set up PrusaSlicer" in panel.text.text()
     assert "0.1 mm higher than" in panel.tuned.text()
     for _ in range(2):
         press(measured, panel.lower)

@@ -156,8 +156,8 @@ def test_a_better_template_reaches_people_with_their_height_kept(files, window, 
     better.write_text(bed_height.TEMPLATE.read_text().replace("brim_width = 5", "brim_width = 7"))
     monkeypatch.setattr(bed_height, "TEMPLATE", better)
     app.refresh_profile(window)
-    assert "has been improved" in window.notice.label.text()
-    assert str(files) in window.notice.label.text()
+    assert "better settings for PrusaSlicer" in window.notice.label.text()
+    assert "Set up PrusaSlicer" in window.notice.label.text()
     assert "brim_width = 7" in files.read_text() and bed_height.in_profile() == 133.46
     assert bed_height.raised(USUAL) == 0.1
     better.write_text("rubbish")
@@ -194,7 +194,7 @@ def test_using_the_app_changes_no_project_file(person, monkeypatch):  # noqa: F8
     monkeypatch.setattr(fake_printer, "BED_BOTTOM", 133.5)
     result = person.run()
     person.press("save")
-    assert bed_height.in_profile() == result.height and str(bed_height.PROFILE) in person.panel.text.text()
+    assert bed_height.in_profile() == result.height and "Set up PrusaSlicer" in person.panel.text.text()
     bed_height.nudge(0.1, USUAL)
     bed_height.save_practice(133.9, USUAL)
     assert project() == before

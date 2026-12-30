@@ -93,11 +93,15 @@ The app has guided steps for levelling and for the paper test.
 
 Change the height 0.1 mm at a time. To move the nozzle **higher**, make the bed height number **smaller**. If the nozzle digs into the bed, use the power switch.
 
-**Before you slice anything:** do your own paper test in the app, with your printer chosen in the Printer panel. When you save it, the app makes a finished slicer profile with your bed height in it, in your own settings folder: `~/Library/Application Support/Vector 3/vector3_prusaslicer.ini`. Import that one in PrusaSlicer (File, Import, Import Config). The folder is hidden, so press Command, Shift and G together and paste the line above.
+**Before you slice anything:** do your own paper test in the app, with your printer chosen in the Printer panel. When you save it, close PrusaSlicer and open Set up PrusaSlicer in the app, under Printer. It shows what it will write, asks, and then gives PrusaSlicer the settings for your printer, with your bed height in them. Open PrusaSlicer and choose the printer "Vector 3" at the right, once. There is nothing to import. The same settings are also in one file, for importing by hand: `~/Library/Application Support/Vector 3/vector3_prusaslicer.ini`.
+
+If you change a setting in PrusaSlicer, save it under a new name, such as "Vector 3 mine". Then an update from the app never replaces it. [Our advice]
+
+**To get your old PrusaSlicer settings back** after the app replaced or moved them: close PrusaSlicer. In Finder choose Go, Go to Folder, and type `~/Library/Application Support/PrusaSlicer`. Open "Vector 3 backup" there, and in it the folder with the date you want. It has up to three folders: printer, print and filament. Copy the files in each to the folder of the same name in PrusaSlicer. If Finder asks, choose Replace.
 
 Do not import `printer/vector3_template_do_not_import.ini` from this project. It is the pattern the app works from and has no bed height, so PrusaSlicer will not export a print with it.
 
-The app keeps a height for each printer you choose, and will not print on a real printer until it has been measured there. It puts the current height in every print it sends. Files printed from other programs keep the height they were sliced with, so import the profile and slice those again after a new paper test.
+The app keeps a height for each printer you choose, and will not print on a real printer until it has been measured there. It puts the current height in every print it sends. Files printed from other programs keep the height they were sliced with, so open Set up PrusaSlicer and slice those again after a new paper test.
 
 **Start and end.** Every print needs a start (find the bed, warm up, draw a line) and an end (heat off, bed down). The app's slicer profile has both, so there is nothing to do if you use it. If you use other settings, set the bed size, the nozzle size and the temperatures for the Vector 3, leave the "Start G-code" and "End G-code" boxes both empty, and the app adds its own when it prints. It refuses a file with only one of the two, or with another printer's start. Print a file with empty boxes only with this app. On its own it does not find the bed, so another program could start it in the wrong place.
 

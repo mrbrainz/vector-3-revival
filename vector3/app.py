@@ -10,12 +10,11 @@ from PySide6.QtWidgets import QApplication, QMessageBox
 
 from . import bed_height, style
 from .bed_height import HeightProblem
-from .panels.paper_test import HOW
 from .window import MainWindow
 from .worker import PrinterWorker
 
-IMPROVED = ("The slicer profile has been improved. Your bed height in it is the same. To use the new "
-            "one, import it again. {how}")
+IMPROVED = ("The app has better settings for PrusaSlicer. Your bed height in them is the same. To use them, "
+            "open Set up PrusaSlicer, under Printer.")
 LOGS = Path(__file__).resolve().parents[1] / "logs"
 
 
@@ -63,7 +62,8 @@ def refresh_profile(window):
     """The project may have a better template since last time. The app works without it."""
     try:
         if bed_height.refresh_profile(window.worker.limits.usual_z_bottom):
-            window.notice.say(IMPROVED.format(how=HOW.format(path=bed_height.PROFILE)))
+            window.notice.say(IMPROVED)
+            window.slicer.call_for()
     except (HeightProblem, OSError) as problem:
         window.notice.say(f"The slicer profile could not be made: {problem}")
 

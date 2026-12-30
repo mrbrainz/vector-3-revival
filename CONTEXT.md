@@ -18,6 +18,7 @@ Mac desktop app for an Eaglemoss Vector 3 3D printer. Python 3.12, PySide6 (Qt) 
 - `vector3/past_prints.py` — the list of past prints, one small file each. It waits for the disk, so the app only uses it through `vector3/record.py`, which has a thread of its own and records each print; the page is `panels/past.py`, and `panels/turned_out.py` asks how a print turned out.
 - `vector3/last_in.py` — which plastic was last in the nozzle, for each printer. PLA never goes over ABS by itself.
 - `vector3/filament_left.py` — how much filament is left, for PLA and ABS apart, or "not known". Each print and loading on the real printer comes off once, through `vector3/record.py`.
+- `vector3/slicer_presets.py` — puts our settings into PrusaSlicer's own folder, never without asking; `panels/slicer.py` is its page. Only the app with the person's own settings folder finds the real one: see `slicer_folder()`.
 - `vector3/went_wrong.py` — the words for "What went wrong": problems, fixes and where each tip comes from. `panels/help_print.py` shows them, one step at a time, with the drawings of `panels/wrong_pictures.py`.
 - `vector3/fake_printer.py` — pretend printer. Tests: `.venv/bin/python tools/test.py` (side by side, under 2 min; add file names while working, run all before updating main).
 - `printer/` — slicer profile TEMPLATE (no height in it; never import it), and one printer's diary (`NOTES.md`) and old checklist. `docs/guide.md` is the guide for any owner.

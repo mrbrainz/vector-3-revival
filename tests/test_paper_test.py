@@ -173,7 +173,7 @@ def test_full_run_saves_a_height_everywhere(person, files, for_real):  # noqa: F
     limits = window.worker.limits
     assert limits.z_bottom == Limits().z_bottom == bed_height.in_profile() == result.height
     assert "still use the height in the file" in window.paper_test.text.text()
-    assert "Import Config" in window.paper_test.text.text()
+    assert "Set up PrusaSlicer" in window.paper_test.text.text()
     assert safe(window) and min(person.lowest) > -0.06
     heated = [c for c in fake.executed if c[:4] in ("M104", "M109", "M140", "M190") and " S0" not in c]
     assert not heated

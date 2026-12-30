@@ -3,6 +3,7 @@ import errno
 import os
 import shutil
 import signal
+import stat
 import subprocess
 import sys
 import textwrap
@@ -72,7 +73,7 @@ def test_it_also_works_before_there_is_any_preset(tmp_path):
 
 def test_when_up_to_date_nothing_is_written(folder, monkeypatch):
     presets.write(folder, PROFILE)
-    monkeypatch.setattr(presets, "_write", None)
+    monkeypatch.setattr(presets, "_beside", None)
     assert presets.write(folder, PROFILE) is None
 
 
@@ -410,7 +411,7 @@ def test_a_full_disk_at_any_step_loses_nothing(folder, monkeypatch, name, step):
                 said += 1
         whole(before, everything(copy), name, new)
         assert not [file for file in everything(copy) if "/." in file]      # no leftovers
-        if name == "move_old" and said == nth:
+        if said == nth:
             assert everything(copy) == before                               # all or none
         if calls < nth:
             break
@@ -418,6 +419,243 @@ def test_a_full_disk_at_any_step_loses_nothing(folder, monkeypatch, name, step):
     unused = {("move_old", "fsync"), ("move_old", "replace"), ("write", "rename"),
               ("put_back", "rename")}
     assert (said == 0) == ((name, step) in unused)
+
+
+@pytest.mark.parametrize("name", ("write", "put_back"))
+@pytest.mark.parametrize("nth", (1, 2, 3))
+def test_if_undoing_fails_too_it_says_exactly_what_was_changed(folder, monkeypatch, name, nth):
+    """The nth file cannot be put in its place, and after that nothing can."""
+    for file in FILES:                              # all three are the person's own
+        (folder / file).write_text(f"mine, {file}")
+    if name == "put_back":
+        presets.write(folder, PROFILE)
+    before, backups = everything(folder), set((folder / presets.BACKUPS).glob("*"))
+    real, calls = os.replace, 0
+
+    def fail(from_, to):
+        nonlocal calls
+        if presets.BACKUPS not in str(to):
+            calls += 1
+            if calls >= nth:
+                raise OSError(errno.EIO, "Input/output error")
+        return real(from_, to)
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "replace", fail)
+        with pytest.raises(presets.SlicerProblem) as said:
+            do(name, folder)
+    now = everything(folder)
+    changed = {file.removesuffix(".ini") for file in FILES if now[file] != before[file]}
+    assert len(changed) == nth - 1 and not [file for file in now if "/." in file]
+    if nth == 1:                                    # nothing was changed, so nothing is told
+        assert type(said.value) is presets.SlicerProblem and "as it was" in str(said.value)
+        assert set((folder / presets.BACKUPS).glob("*")) == backups and now == before
+        return
+    assert isinstance(said.value, presets.HalfDone) and set(said.value.files) == changed
+    assert all(file in str(said.value) for file in changed)
+    assert str(said.value.backup) in str(said.value)
+    backup, = set((folder / presets.BACKUPS).glob("*")) - backups
+    assert backup == said.value.backup
+    assert everything(backup) == {file: before[file] for file in FILES}
+    presets.put_back(folder, backup)                # and that undoes it
+    assert ours(folder) == {file: before[file] for file in FILES}
+
+
+@pytest.mark.parametrize("name", ("write", "put_back"))
+@pytest.mark.parametrize("theirs", (True, False))
+def test_two_that_were_replaced_are_both_undone(folder, monkeypatch, name, theirs):
+    for file in FILES if theirs or name == "put_back" else ():
+        (folder / file).write_text(f"mine, {file}")
+    if name == "put_back":
+        presets.write(folder, PROFILE)
+    before, real, calls = everything(folder), os.replace, 0
+
+    def fail(from_, to):
+        nonlocal calls
+        calls += presets.BACKUPS not in str(to)
+        if calls == 3:
+            calls += 1
+            raise OSError(errno.ENOSPC, "No space left on device")
+        return real(from_, to)
+    monkeypatch.setattr(os, "replace", fail)
+    with pytest.raises(presets.SlicerProblem, match="Everything is as it was"):
+        do(name, folder)
+    assert calls > 3 or not theirs
+    assert everything(folder) == before
+
+
+def fails_at(monkeypatch, step, *when):
+    """Let these calls of os.`step` fail, counted from 1. Those for the backup do not count."""
+    real, calls = getattr(os, step), []
+
+    def fail(from_, to):
+        if step == "rename" or presets.BACKUPS not in str(to):
+            calls.append(to)
+            if len(calls) in when:
+                raise OSError(errno.EIO, "Input/output error")
+        return real(from_, to)
+    monkeypatch.setattr(os, step, fail)
+
+
+def test_after_undoing_only_some_it_names_only_the_rest(folder, monkeypatch):
+    for file in FILES:
+        (folder / file).write_text(f"mine, {file}")
+    with monkeypatch.context() as patch:
+        fails_at(patch, "replace", 3, 5)                # the third, and the second undoing
+        with pytest.raises(presets.HalfDone) as said:
+            presets.write(folder, PROFILE)
+    assert said.value.files == ("filament/Vector 3 PLA",)
+    assert [(folder / file).read_text().startswith("mine") for file in FILES] == [False, True, True]
+    names = ("printer/Vector Three.ini", "print/Vector Three.ini", "filament/Vector Three.ini")
+    for file in names:
+        (folder / file).write_text("old")
+    fails_at(monkeypatch, "rename", 3, 5)
+    with pytest.raises(presets.HalfDone) as said:
+        presets.move_old(folder, presets.OLD_NAMES)
+    assert list(said.value.files) == [file.removesuffix(".ini") for file in names
+                                      if not (folder / file).exists()]
+    assert len(said.value.files) == 1
+
+
+@pytest.mark.parametrize("name", CHANGES)
+@pytest.mark.parametrize("theirs", (True, False), ids=("theirs", "ours"))
+@pytest.mark.parametrize("which", (0, 1, 2, "folder"))
+def test_one_locked_in_finder_changes_nothing_and_leaves_nothing(folder, name, theirs, which):
+    presets.write(folder, PROFILE)
+    for file in FILES:                              # all three have to be replaced
+        text = (folder / file).read_bytes()
+        body = text.split(b"\n", 1)[1] + b"older = 1\n"
+        (folder / file).write_bytes(b"mine = 1\n" if theirs else presets.MARK.encode()
+                                    + presets._sum(body).encode() + b"\n" + body)
+        (folder / file).with_name("Vector Three.ini").write_text("old")
+    assert set(presets.look(folder, NEWER).files.values()) == {
+        presets.CHANGED if theirs else presets.OUT_OF_DATE}
+    if name == "put_back":
+        shutil.copytree(folder, folder / presets.BACKUPS / "one", ignore=shutil.ignore_patterns(
+            "Prusa*", "vendor", presets.BACKUPS, "Mine*", "0.2*", "*mine*", "Vector Three*"))
+    locked = folder / (FILES[which] if which != "folder" else "print")
+    if name == "move_old" and which != "folder":
+        locked = locked.with_name("Vector Three.ini")
+    before = everything(folder)
+    places = {str(place) for place in folder.rglob("*")}
+    os.chflags(locked, stat.UF_IMMUTABLE)
+    try:
+        for _ in range(3):
+            with pytest.raises(presets.SlicerProblem, match="is locked. Nothing was changed") as said:
+                do(name, folder)
+            assert f'"{locked.name}"' in str(said.value) and said.value.locked == locked
+        assert everything(folder) == before
+        left = {str(place) for place in folder.rglob("*")} - places
+        assert left <= {str(folder / presets.BACKUPS)}
+    finally:
+        for each in folder.rglob("*"):      # also what a fault leaves: pytest has to tidy up
+            os.chflags(each, 0, follow_symlinks=False)
+    do(name, folder)                                # and unlocked it works
+
+
+def test_a_folder_it_cannot_look_into_leaves_no_backup(folder, monkeypatch):
+    save_theirs(folder)
+    real, calls = os.listdir, 0
+
+    def fail(place):
+        nonlocal calls
+        calls += 1
+        if calls == nth:
+            raise PermissionError(errno.EACCES, "Permission denied")
+        return real(place)
+    before = everything(folder)
+    for nth in range(1, 30):
+        calls = 0
+        with monkeypatch.context() as patch:
+            patch.setattr(os, "listdir", fail)
+            try:
+                presets.write(folder, PROFILE)
+            except presets.SlicerProblem:
+                assert everything(folder) == before
+        if calls < nth:
+            break
+        assert everything(folder) == before
+    assert 6 <= nth < 29
+
+
+def test_who_may_read_it_and_its_date_are_kept(folder):
+    file = folder / FILES[1]
+    file.write_text("mine")
+    file.chmod(0o640)
+    os.utime(file, (1_000_000_000, 1_000_000_000))
+    kept = presets.write(folder, PROFILE) / FILES[1]
+    assert kept.stat().st_mtime == 1_000_000_000 and kept.stat().st_mode & 0o777 == 0o640
+    assert file.stat().st_mode & 0o777 == 0o640
+
+
+def test_half_done_names_no_backup_if_nothing_of_the_persons_was_replaced(folder, monkeypatch):
+    real = os.replace
+
+    def fail(from_, to):
+        if "printer" in str(to):
+            raise OSError(errno.ENOSPC, "No space left on device")
+        return real(from_, to)
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "replace", fail)
+        patch.setattr(presets.Path, "unlink", fail_always)
+        with pytest.raises(presets.HalfDone) as said:
+            presets.write(folder, PROFILE)
+    assert said.value.backup is None and "backup" not in str(said.value)
+    assert said.value.files == ("filament/Vector 3 PLA", "print/Vector 3")
+    assert presets.write(folder, PROFILE) is None and len(ours(folder)) == 3
+
+
+def fail_always(*_, **__):
+    raise OSError(errno.EIO, "Input/output error")
+
+
+# ---- something else than the person was asked about --------------------------------------
+def save_theirs(folder):
+    (folder / FILES[1]).write_text("mine = 1\n")
+
+
+@pytest.mark.parametrize("before, meanwhile", (
+    (lambda folder: None, save_theirs),
+    (lambda folder: presets.write(folder, PROFILE), save_theirs),
+    (save_theirs, lambda folder: (folder / FILES[1]).write_text("mine = 2\n")),
+    (save_theirs, lambda folder: (folder / FILES[1]).unlink()),
+    (save_theirs, lambda folder: (folder / FILES[0]).write_text("mine too")),
+    (lambda folder: presets.write(folder, PROFILE), lambda folder: (folder / FILES[2]).unlink()),
+    (lambda folder: (folder / FILES[1]).symlink_to("/nowhere/a"),
+     lambda folder: ((folder / FILES[1]).unlink(), (folder / FILES[1]).symlink_to("/nowhere/b"))),
+), ids=("new", "over ours", "again", "gone", "another", "ours gone", "link"))
+def test_what_changed_since_the_question_is_not_replaced(folder, before, meanwhile):
+    before(folder)
+    seen = presets.look(folder, NEWER)
+    meanwhile(folder)
+    now, links = everything(folder), os.path.islink(folder / FILES[1])
+    with pytest.raises(presets.ChangedMeanwhile, match="nothing was changed") as said:
+        presets.write(folder, NEWER, seen)
+    assert everything(folder) == now and os.path.islink(folder / FILES[1]) == links
+    assert said.value.now == presets.look(folder, NEWER) != seen
+    presets.write(folder, NEWER, said.value.now)                # asked again, with yes
+    assert presets.status(folder, NEWER) == presets.UP_TO_DATE
+
+
+def test_another_bed_height_since_the_question_is_not_written(folder):
+    seen = presets.look(folder, PROFILE)
+    with pytest.raises(presets.ChangedMeanwhile):
+        presets.write(folder, finished(132.9), seen)
+    assert everything(folder) == OTHERS
+
+
+def test_other_changes_since_the_question_do_not_matter(folder):
+    seen = presets.look(folder, PROFILE)
+    (folder / "print/Mine too.ini").write_text("x")
+    presets.write(folder, PROFILE, seen)
+    assert presets.status(folder, PROFILE) == presets.UP_TO_DATE
+
+
+def test_it_says_which_files_it_would_change(folder):
+    presets.write(folder, PROFILE)
+    seen = presets.look(folder, finished(132.9))
+    assert seen.state == presets.OUT_OF_DATE
+    assert seen.files == {"filament": presets.UP_TO_DATE, "print": presets.UP_TO_DATE,
+                          "printer": presets.OUT_OF_DATE}
 
 
 def test_if_moving_and_undoing_both_fail_it_says_where_the_copies_are(folder, monkeypatch):
@@ -436,6 +674,8 @@ def test_if_moving_and_undoing_both_fail_it_says_where_the_copies_are(folder, mo
             presets.move_old(folder, presets.OLD_NAMES)
     backup, = set((folder / presets.BACKUPS).iterdir()) - backups
     assert str(backup) in str(said.value) and len(everything(backup)) == 1
+    assert isinstance(said.value, presets.HalfDone) and said.value.backup == backup
+    assert [f"{file}.ini" for file in said.value.files] == list(everything(backup))
     assert sorted(everything(folder).values()) == sorted(before.values())
     presets.put_back(folder, backup)                    # and that undoes it
     assert everything(folder) == before
@@ -559,6 +799,32 @@ def cube(path, size=20):
             out += ["vertex {} {} {}".format(*corners[each]) for each in three]
             out += ["endloop", "endfacet"]
     path.write_text("\n".join([*out, "endsolid cube", ""]))
+
+
+@pytest.mark.skipif(not PRUSASLICER.exists(), reason="PrusaSlicer is not on this Mac")
+@pytest.mark.parametrize("inherits", ["", "Vector 3"])
+def test_the_real_prusaslicer_keeps_settings_under_another_name_after_an_update(tmp_path, inherits):
+    """As PrusaSlicer saves "Vector 3 mine": every setting in it, with or without where it came from."""
+    folder, model, out = tmp_path / "settings", tmp_path / "cube.stl", tmp_path / "cube.gcode"
+    folder.mkdir()
+    (folder / "PrusaSlicer.ini").write_text("version = 2.9.8\n")
+    usual = Limits().usual_z_bottom
+    presets.write(folder, paper_test(usual - 0.37, usual))
+    file = folder / "print" / "Vector 3.ini"
+    lines = [line for line in file.read_text().splitlines() if not line.startswith(("brim_width", "inherits"))]
+    mine = file.with_name("Vector 3 mine.ini")
+    mine.write_text("\n".join([*lines, "brim_width = 9", f"inherits = {inherits}", ""]))
+    kept = mine.read_bytes()
+    presets.write(folder, paper_test(usual - 0.47, usual).replace("brim_width = 5", "brim_width = 7"))
+    assert "brim_width = 7" in file.read_text() and mine.read_bytes() == kept
+    cube(model)
+    for name, brim in (("Vector 3 mine", 9), ("Vector 3", 7)):
+        run = subprocess.run(
+            [PRUSASLICER, "--datadir", folder, "--printer-profile", "Vector 3", "--print-profile", name,
+             "--material-profile", "Vector 3 PLA", "--center", "70,72.5", "-g", "-o", out, model],
+            capture_output=True, text=True, timeout=120)
+        assert run.returncode == 0, run.stdout + run.stderr
+        assert f"\n; brim_width = {brim}\n" in out.read_text()
 
 
 @pytest.mark.skipif(not PRUSASLICER.exists(), reason="PrusaSlicer is not on this Mac")

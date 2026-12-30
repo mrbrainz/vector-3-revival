@@ -3,43 +3,52 @@
     from . import slicer_presets as presets
     # The finished one, which holds the person's own bed height. None if it is not there.
     profile = bed_height.PROFILE.read_text(encoding="utf-8")
-    presets.status(folder, profile)         # MISSING, OUT_OF_DATE, CHANGED or UP_TO_DATE
-    backup = presets.write(folder, profile)             # None if nothing had to be kept
+    seen = presets.look(folder, profile)
+    seen.state                              # MISSING, OUT_OF_DATE, CHANGED or UP_TO_DATE
+    seen.files                              # the same for each file: {"printer": MISSING, ...}
+    backup = presets.write(folder, profile, seen)       # None if nothing had to be kept
     names = presets.old_copies(folder)                  # show these, and ask first
     backup = presets.move_old(folder, names)
     presets.put_back(folder, backup)
 
 - `folder` is PrusaSlicer's settings folder. It is always given, never guessed here, so that no
   test can reach a person's own. PrusaSlicer shows it under Help, Show Configuration Folder.
-- Without a measured bed height there is no preset: status() and write() then raise, with words
+- Without a measured bed height there is no preset: look() and write() then raise, with words
   that send the person to the paper test. No height is ever filled in here. After a new paper
   test the presets are OUT_OF_DATE.
+- Give write() what the person was shown. If a preset or the bed height is not the same any more,
+  it writes nothing and raises ChangedMeanwhile, with the new answer in `now`: ask again.
 - CHANGED: the person has saved their own settings under one of our names. write() keeps theirs
   in the backup, but ask before calling it. The other three states need no question.
 - A preset of the person's own can have our name in other letters, such as "vector 3". The Mac
   takes the two for the same file. Everything here then says that the name is in the way, and
   leaves theirs alone.
-- All of them raise SlicerProblem, with words fit to show. All but status() and old_copies() do
-  so if PrusaSlicer is open, as it could write its own copy over ours when it closes.
+- All of them raise SlicerProblem, with words fit to show. All but look(), status() and
+  old_copies() do so if PrusaSlicer is open: it could write its own copy over ours when it closes.
+- If a change fails half-way it is undone, and the words say that all is as it was. If undoing
+  fails too, HalfDone is raised: it says what was changed (`files`) and where the backup is
+  (`backup`, None if nothing of the person's was replaced).
 - PrusaSlicer sees the presets the next time it is opened. The person then chooses the printer
   "Vector 3" there, once: which one is chosen is PrusaSlicer's own setting, and left alone.
 
 Three files are written: printer/Vector 3.ini, print/Vector 3.ini and filament/Vector 3 PLA.ini.
-Each is written whole or not at all. Nothing is deleted: what has to make way goes to a folder of
-its own in "Vector 3 backup", beside them, and only our own untouched presets are replaced
-without one. Nothing else in the folder is ever changed.
+Each is written whole or not at all. Nothing of the person's is deleted: what has to make way goes
+to a folder of its own in "Vector 3 backup", beside them, and only our own untouched presets are
+replaced without one. Nothing else in the folder is ever changed.
 """
+import contextlib
 import datetime as dt
 import hashlib
 import os
 import re
 import shutil
+import stat
 import subprocess
 import tempfile
 from pathlib import Path
+from typing import NamedTuple
 
 from .bed_height import G92, MEASURE_FIRST, UNFILLED, HeightProblem, check
-from .chosen import write as _write
 from .gate import LIMITS_FILE, Limits
 
 MISSING, OUT_OF_DATE, CHANGED, UP_TO_DATE = "missing", "out of date", "changed", "up to date"
@@ -77,12 +86,40 @@ OURS = re.compile(re.escape(MARK).encode() + rb"([0-9a-f]{16})\n")
 NOT_FOUND = ("PrusaSlicer's settings were not found. Install PrusaSlicer, open it once and close "
              "it. Then try again.")
 CLOSE_IT = "Close PrusaSlicer first, then try again. While it is open it can undo this."
+UNLOCK = ("Press Show it in Finder, choose File, Get Info, and take away the tick at Locked. Then try "
+          "again.")
 CANNOT_TELL = ("The app could not tell whether PrusaSlicer is open, so nothing was changed. Close "
                "PrusaSlicer, then try again.")
 
 
 class SlicerProblem(ValueError):
     """It could not be done, in plain words."""
+    locked = None                       # the file or folder that is, if that is why
+
+
+class ChangedMeanwhile(SlicerProblem):
+    """Not what the person was asked about any more. Nothing was changed."""
+
+    def __init__(self, now):
+        super().__init__("PrusaSlicer's settings or your bed height changed after the app had "
+                         "asked, so nothing was changed. Look at it again.")
+        self.now = now                  # what look() says now
+
+
+class HalfDone(SlicerProblem):
+    """Some of it was changed, and could not be undone. Nothing was lost."""
+
+    def __init__(self, words, files, backup):
+        super().__init__(words)
+        self.files, self.backup = files, backup     # such as ("print/Vector 3",)
+
+
+class Seen(NamedTuple):
+    """How things are, and what write() would do about it."""
+    state: str          # of our presets taken together
+    files: dict         # of each: write() changes those that are not UP_TO_DATE
+    there: dict         # what is in each now, as a sum
+    wanted: dict        # and what belongs there
 
 
 def contents(profile):
@@ -119,31 +156,43 @@ def contents(profile):
     return made
 
 
-def status(folder, profile):
-    """How our presets in there are, taken together."""
+def look(folder, profile):
+    """How our presets in there are. Only reads."""
     folder, wanted = _found(folder), contents(profile)
-    states = {_state(_file(folder, kind), wanted[kind]) for kind in NAMES}
-    return next(each for each in (CHANGED, MISSING, OUT_OF_DATE, UP_TO_DATE) if each in states)
+    files, there = {}, {}
+    for kind in NAMES:
+        files[kind], there[kind] = _state(_file(folder, kind), wanted[kind])
+    state = next(each for each in (CHANGED, MISSING, OUT_OF_DATE, UP_TO_DATE)
+                 if each in files.values())
+    return Seen(state, files, there, {kind: _sum(wanted[kind]) for kind in NAMES})
 
 
-def write(folder, profile):
-    """Write what is missing or not up to date. Returns the backup, if something had to go."""
+def heights(folder, profile):
+    """The bed height in PrusaSlicer's own file and in ours, as they are written there."""
+    try:
+        there = _file(folder, PRINTER).read_bytes().decode("utf-8", "replace")
+    except OSError:
+        there = ""
+    return tuple([found[1] for found in G92.findall(text)] for text in (there, profile))
+
+
+def status(folder, profile):
+    """How they are, taken together."""
+    return look(folder, profile).state
+
+
+def write(folder, profile, seen=None):
+    """Write what is missing or not up to date. Returns the backup, if something had to go.
+    `seen`: what look() said when the person was asked."""
     folder, wanted = _found(folder), contents(profile)
     _must_be_closed()
-    states = {kind: _state(_file(folder, kind), wanted[kind]) for kind in NAMES}
-    backup = None
-    try:
-        changed = [kind for kind in NAMES if states[kind] == CHANGED]
-        if changed:
-            backup = _new_backup(folder)
-            for kind in changed:                    # all of them safe before any is replaced
-                _copy(_file(folder, kind), backup / kind / _file(folder, kind).name)
-        for kind in NAMES:                          # the printer last: the others belong to it
-            if states[kind] != UP_TO_DATE:
-                _write(_file(folder, kind), wanted[kind].decode())
-    except OSError as problem:
-        raise _could_not(problem) from problem
-    return backup
+    now = look(folder, profile)
+    if seen is not None and seen != now:
+        raise ChangedMeanwhile(now)
+    # The printer last: the others belong to it.
+    return _put(folder, {_file(folder, kind): wanted[kind] for kind in NAMES
+                         if now.files[kind] != UP_TO_DATE},
+                [_file(folder, kind) for kind in NAMES if now.files[kind] == CHANGED])
 
 
 def old_copies(folder):
@@ -163,7 +212,7 @@ def move_old(folder, names):
              if _is_there(file := folder / kind / f"{name}.ini")]
     if not files:
         return None
-    moved = []
+    backup, moved = None, []
     try:
         backup = _new_backup(folder)
         for file in files:
@@ -176,10 +225,15 @@ def move_old(folder, names):
             for file, to in moved:                  # all or none
                 os.rename(to, file)
         except OSError:
-            raise SlicerProblem(
+            raise HalfDone(
                 f"Only some of the old copies could be moved ({problem.strerror}). Nothing was "
-                f"lost. The ones that were moved are in {backup}") from problem
-        raise _could_not(problem) from problem
+                f"lost. The ones that were moved are in {backup}",
+                tuple(_name(file) for file, to in moved if not os.path.lexists(file)),
+                backup) from problem
+        for place in (*(backup / kind for kind in NAMES), backup) if backup else ():
+            with contextlib.suppress(OSError):
+                place.rmdir()                       # only if it is empty
+        raise _could_not(problem, files) from problem
     return backup
 
 
@@ -191,22 +245,15 @@ def put_back(folder, backup):
     if backup.parent != folder / BACKUPS or not files:
         raise SlicerProblem("There is nothing in that backup to put back.")
     _must_be_closed()
-    places = [(file, folder / file.parent.name / file.name) for file in files]
-    there = {place for _, place in places if _is_there(place)}
-    for _, place in places:
+    places = {folder / file.parent.name / file.name: file for file in files}
+    there = [place for place in places if _is_there(place)]
+    for place in places:
         if place not in there:
             _must_be_free(place)
-    newer = None
-    try:
-        for file, place in places:
-            if place in there:
-                newer = newer or _new_backup(folder)
-                _copy(place, newer / file.parent.name / file.name)
-        for file, place in places:
-            place.parent.mkdir(exist_ok=True)
-            os.replace(file, place)
-    except OSError as problem:
-        raise _could_not(problem) from problem
+    newer = _put(folder, places, there)
+    for file in files:                              # it is back in its place
+        with contextlib.suppress(OSError):
+            file.unlink()
     return newer
 
 
@@ -244,6 +291,11 @@ def _kind(setting):
     return KINDS.get(setting)
 
 
+def _name(file):
+    """As PrusaSlicer shows it, with the folder it is in."""
+    return f"{file.parent.name}/{file.stem}"
+
+
 def _is_there(file):
     """Whether it is there under exactly this name. The Mac itself does not mind other letters."""
     try:
@@ -266,19 +318,21 @@ def _must_be_free(file):
 
 
 def _state(file, wanted):
+    """How it is, and a sum of what is in it."""
     if not _is_there(file):
         _must_be_free(file)
     try:
         there = file.read_bytes()
     except FileNotFoundError:
         # A link that leads nowhere is somebody's, and must not be lost.
-        return CHANGED if file.is_symlink() else MISSING
+        return (CHANGED, os.readlink(file)) if file.is_symlink() else (MISSING, "")
     except OSError as problem:
         raise _could_not_read(file, problem) from problem
     if there == wanted:
-        return UP_TO_DATE
+        return UP_TO_DATE, _sum(there)
     ours = OURS.match(there)
-    return OUT_OF_DATE if ours and ours[1].decode() == _sum(there[ours.end():]) else CHANGED
+    untouched = ours and ours[1].decode() == _sum(there[ours.end():])
+    return OUT_OF_DATE if untouched else CHANGED, _sum(there)
 
 
 def _sum(body):
@@ -298,23 +352,97 @@ def _new_backup(folder):
             number += 1
 
 
+def _put(folder, wanted, keep):
+    """Put each in its place: all or none. `wanted` is {place: bytes, or a file to copy}. What
+    is at the places in `keep` goes to a new backup first, which is returned.
+
+    All that needs room on the disk is done before the first one is replaced.
+    """
+    there = [place for place in wanted if _is_there(place)]
+    backup, ready, before, done = None, {}, {}, []
+    try:
+        try:
+            if keep:
+                backup = _new_backup(folder)
+                for place in keep:
+                    _copy(place, backup / place.parent.name / place.name)
+            for place, what in wanted.items():
+                ready[place] = _beside(place, what)
+                if place in there:
+                    before[place] = _beside(place, place)
+            for place in wanted:
+                os.replace(ready[place], place)
+                done.append(place)
+        except OSError as problem:
+            _undo(done, before, backup, problem)
+            if backup:                              # only copies of what is still in its place
+                shutil.rmtree(backup, ignore_errors=True)
+            raise _could_not(problem, wanted) from problem
+    finally:
+        for temporary in (*ready.values(), *before.values()):
+            with contextlib.suppress(OSError):
+                temporary.unlink(missing_ok=True)
+    return backup
+
+
+def _undo(done, before, backup, problem):
+    done = list(done)
+    try:
+        while done:
+            place = done[-1]
+            if place in before:
+                os.replace(before[place], place)
+            else:
+                place.unlink()                      # there was none, and this one is the app's
+            done.pop()
+    except OSError:
+        files = tuple(_name(place) for place in done)
+        raise HalfDone(
+            f"Only some of PrusaSlicer's settings were changed ({problem.strerror}): "
+            f"{', '.join(files)}. Nothing was lost."
+            + (f" What you had saved is in {backup}" if backup else ""), files, backup) from problem
+
+
 def _copy(file, to):
     """All or nothing, and on the disk before this returns."""
-    to.parent.mkdir(exist_ok=True)
-    if file.is_symlink():
-        os.symlink(os.readlink(file), to)
-        return
-    handle, temporary = tempfile.mkstemp(dir=to.parent, prefix=f".{to.name}.")
+    temporary = _beside(to, file)
     try:
-        with open(handle, "wb") as copy, open(file, "rb") as original:
-            shutil.copyfileobj(original, copy)
-            copy.flush()
-            os.fsync(copy.fileno())
-        shutil.copystat(file, temporary)
         os.replace(temporary, to)
     except BaseException:
         os.unlink(temporary)
         raise
+
+
+def _beside(place, what):
+    """A file next to `place`, whole and on the disk, with these bytes or a copy of this file.
+    PrusaSlicer does not see it: its name does not end in .ini."""
+    place.parent.mkdir(exist_ok=True)
+    handle, temporary = tempfile.mkstemp(dir=place.parent, prefix=f".{place.name}.")
+    temporary = Path(temporary)
+    try:
+        with open(handle, "wb") as new:
+            if isinstance(what, bytes):
+                new.write(what)
+            elif not what.is_symlink():
+                with open(what, "rb") as original:
+                    shutil.copyfileobj(original, new)
+            new.flush()
+            os.fsync(new.fileno())
+        if isinstance(what, bytes):
+            if place.exists():
+                shutil.copymode(place, temporary)
+        elif what.is_symlink():                     # a link is kept as a link
+            temporary.unlink()
+            os.symlink(os.readlink(what), temporary)
+        else:
+            # Not copystat: a file locked in Finder would give a copy nobody can move or delete.
+            shutil.copymode(what, temporary)
+            date = what.stat()
+            os.utime(temporary, ns=(date.st_atime_ns, date.st_mtime_ns))
+    except BaseException:
+        temporary.unlink(missing_ok=True)
+        raise
+    return temporary
 
 
 def _could_not_read(file, problem):
@@ -322,7 +450,24 @@ def _could_not_read(file, problem):
                          f"({problem.strerror}). Nothing was changed.")
 
 
-def _could_not(problem):
+def _is_locked(file):
+    """In Finder: Get Info, Locked."""
+    try:
+        return bool(os.lstat(file).st_flags & stat.UF_IMMUTABLE)
+    except OSError:
+        return False
+
+
+def _could_not(problem, files):
+    places = [each for file in files for each in (file, file.parent, file.parent.parent / BACKUPS,
+                                                  file.parent.parent)]
+    locked = next(filter(_is_locked, places), None)
+    if locked:
+        what = "file" if locked.suffix == ".ini" else "folder"
+        why = SlicerProblem(f'PrusaSlicer\'s settings could not be changed, as the {what} "{locked.name}" is '
+                            f"locked. Nothing was changed. {UNLOCK}")
+        why.locked = locked
+        return why
     return SlicerProblem(f"PrusaSlicer's settings could not be changed ({problem.strerror}). "
-                         "Nothing was lost. Check that the disk is not full and the folder is not "
-                         "read-only, then try again.")
+                         "Everything is as it was. Nothing was lost. Check that the disk is not "
+                         "full and the folder is not read-only, then try again.")

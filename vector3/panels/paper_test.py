@@ -23,9 +23,8 @@ SETTLE_SECONDS = 0.5    # a second press in a hurry must not answer a card nobod
 OLD_FILES = ("Files you have already sliced can still be printed from this app: it uses the new "
              "height, and shows it before printing. Prints sent from other programs, such as "
              "Pronterface, still use the height in the file.")
-HOW = ("In PrusaSlicer, choose File, Import, Import Config. The file is in a hidden folder, so press "
-       "Command, Shift and G together, paste this line and press Return:\n{path}")
-IMPORT = f"For those, import the profile the app has made and slice again. {HOW}"
+UPDATE = ("For those, open Set up PrusaSlicer, under Printer. It gives PrusaSlicer the new height. Then slice "
+          "again.")
 
 # For each page: the buttons shown, as (words, name of the method it calls).
 BUTTONS = {
@@ -56,6 +55,7 @@ class Step(NamedTuple):
 class PaperTestPanel(QGroupBox):
     _ended = Signal(object, object)         # (run, what to do next), from the worker's thread
     levelled = Signal()                     # all three corners drag
+    slicer_needed = Signal()                # the text now sends the person to Set up PrusaSlicer
     job_changed = Signal()                  # look at `standing` and `going_on` again
     _nudged = Signal(object, float)         # the same, for fine-tuning: (its future, mm)
 
@@ -188,6 +188,11 @@ class PaperTestPanel(QGroupBox):
                                                          f"{self._name} has ended.{self._unsaved}"))
         worker.stopped.connect(lambda _: self._show())
         self._show()
+
+    def lead(self, name):
+        """Which button of the first page is yellow, "" for none: another one leads then."""
+        for each in ("start", "level"):
+            style.change_role(self.buttons[each][1], "main" if each == name else "")
 
     @property
     def running(self):
@@ -422,14 +427,14 @@ class PaperTestPanel(QGroupBox):
                     f"{bed_height.PRACTICE}. The real printer's height and the slicer profile were "
                     "not changed.")
         return (f"Saved: the bed height is now {result.height:.2f} mm, here and in the slicer "
-                f"profile.\n\n{OLD_FILES}\n\n{IMPORT.format(path=bed_height.PROFILE)}")
+                f"profile.\n\n{OLD_FILES}\n\n{UPDATE}")
 
     def _repair(self):
         height = self._worker.limits.z_bottom
         try:
             bed_height.refresh_profile(self._worker.limits.usual_z_bottom)
-            self._note = (f"The slicer profile now has {height:.2f} mm.\n\n{OLD_FILES}\n\n"
-                          f"{IMPORT.format(path=bed_height.PROFILE)}")
+            self._note = f"The slicer profile now has {height:.2f} mm.\n\n{OLD_FILES}\n\n{UPDATE}"
+            self.slicer_needed.emit()
         except (ValueError, OSError) as problem:
             self._note = f"The slicer profile could not be changed: {problem}"
         self._show()
@@ -465,7 +470,8 @@ class PaperTestPanel(QGroupBox):
             old, new = future.result()
             self._note = (f"The nozzle is now {abs(by):g} mm {'higher' if by > 0 else 'lower'}. The bed "
                           f"height went from {old:.2f} to {new:.2f} mm, here and in the slicer profile."
-                          f"\n\n{OLD_FILES}\n\n{IMPORT.format(path=bed_height.PROFILE)}")
+                          f"\n\n{OLD_FILES}\n\n{UPDATE}")
+            self.slicer_needed.emit()
         self._show()
 
     def _why_not_tune(self):
@@ -554,6 +560,8 @@ class PaperTestPanel(QGroupBox):
             self._claim.release()           # takes effect when its last work is done
             self._moving = self._saving = self._hood = False
             self._note = note
+            if UPDATE in note:
+                self.slicer_needed.emit()
             self._keyboard(polite=True)
         self._show()
 

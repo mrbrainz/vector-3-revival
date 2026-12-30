@@ -23,7 +23,7 @@ BEFORE, CONNECT, STOP, LEVEL, PAPER, PROFILE, FILAMENT = (
     "before", "connect", "stop", "level", "paper", "profile", "filament")
 NAMES = {BEFORE: "Before you start", CONNECT: "Choose and connect your printer",
          STOP: "The Stop test", LEVEL: "Tape and level the bed", PAPER: "The paper test",
-         PROFILE: "Give PrusaSlicer the profile", FILAMENT: "Load filament"}
+         PROFILE: "Set up PrusaSlicer", FILAMENT: "Load filament"}
 NEEDS = {CONNECT: "the USB cable", STOP: "uses heat", LEVEL: "tape, a pencil, paper",
          PAPER: "a pencil, 5 sheets of paper", PROFILE: "PrusaSlicer", FILAMENT: "PLA, uses heat"}
 TAKES = {STOP: "about 10 minutes"}
@@ -102,16 +102,15 @@ ELSEWHERE = {
             "will not print on yours without it. Take your time: it is about 25 small checks.",
             (("Go to the paper test", "go:paper_test"),)),
     PROFILE: ("PrusaSlicer turns a model into a print file. It needs the settings for this printer, with "
-              "your bed height in them. The app has made that file. The guide From model to print says how "
-              "to import it, in step 2.",
-              (("Open the guide", "guide"), ("I have imported it", "mark:" + proof.PROFILE))),
+              "your bed height in them. The app can put them there for you. This step is done as soon as "
+              "PrusaSlicer has them. Only PrusaSlicer has been tried with this app.",
+              (("Go to Set up PrusaSlicer", "go:slicer"), ("I set up my slicer myself", "mark:" + proof.PROFILE))),
     FILAMENT: ("Open Filament in the list. Choose PLA, then use Load filament. It takes you "
                "through it, and heats the nozzle to 190 °C.",
                (("Go to Load filament", "go:filament"), ("It is already loaded", "mark:" + proof.FILAMENT))),
 }
-PRACTICE_PROFILE = ("On a real printer the app now makes a file with your settings for PrusaSlicer, and you "
-                    "import it. The guide From model to print says how, in step 2. In practice there is "
-                    "nothing to import.")
+PRACTICE_PROFILE = ("On a real printer the app now puts your settings into PrusaSlicer, the program that turns "
+                    "a model into a print file. In practice there is nothing to do here.")
 DONE = ("The guide From model to print takes you from a model to your first "
         "print.")
 PRACTISED = ("You have practised the whole setup. Nothing of it counts for a real printer: there, start "
@@ -127,7 +126,6 @@ def words(role=""):
 
 class SetupPanel(QGroupBox):
     go_to = Signal(str)             # the name of another panel
-    guide_wanted = Signal()
     progressed = Signal()           # look at `finished` again
     carry_on_wanted = Signal()
     turned = Signal()               # another page: begin at its top
@@ -302,10 +300,15 @@ class SetupPanel(QGroupBox):
     def filament_loaded(self):
         self._mark(proof.FILAMENT)
 
-    def _mark(self, name):
+    def slicer_ready(self):
+        """For the chosen printer, also while practising: the settings are always its own."""
+        if proof.PROFILE not in proof.marks(practice=False):
+            self._mark(proof.PROFILE, practice=False)
+
+    def _mark(self, name, practice=None):
         self._note = ""
         try:
-            proof.mark(name, self.practice)
+            proof.mark(name, self.practice if practice is None else practice)
         except OSError as problem:
             self._note = f"This could not be saved ({problem})."
         self._refresh()
@@ -335,9 +338,7 @@ class SetupPanel(QGroupBox):
     def _go_on(self, step, what):
         """To where a step is done, or the person says that it is."""
         self.errand = step
-        if what == "guide":
-            self.guide_wanted.emit()        # this page has the button for afterwards
-        elif what.startswith("mark:"):
+        if what.startswith("mark:"):
             if step == self.step():
                 self._mark(what[5:])
                 self._turn()
@@ -721,7 +722,7 @@ class SetupPanel(QGroupBox):
                     [("Start the Stop test", sure and not why, self.start_test)], why)
         text, buttons = ELSEWHERE[at]
         if at == PROFILE and self.practice:
-            text, buttons = PRACTICE_PROFILE, (buttons[0], ("Done", buttons[1][1]))
+            text, buttons = PRACTICE_PROFILE, (("Done", buttons[1][1]),)
         return heading, text, [(name, True, lambda what=what: self._go_on(at, what)) for name, what in buttons
                                if not later and (at == step or not what.startswith("mark:"))], later
 

@@ -13,6 +13,7 @@ from . import chooser, places, ports, print_words, style
 from .fake_printer import FakePort
 from .panels import find_panels
 from .panels.connection import ConnectionPanel
+from .panels.setup import LEVEL
 from .panels.temperatures import Temperatures
 from .panels.trouble import WATCH_IT, DangerPage
 from .printjob import BY_YOU
@@ -102,6 +103,11 @@ class JobStrip(QFrame):
         layout.addLayout(top)
         layout.addWidget(self.why)
         self.hide()
+
+    @property
+    def finished(self):
+        """Its button is the yellow one."""
+        return not self.isHidden() and self.button.property("role") == "main"
 
     def say(self, doing, why, button, place, urgent=False, finished=False):
         """`why`: what cannot be used here meanwhile, or ""."""
@@ -255,14 +261,17 @@ class MainWindow(QMainWindow):
         self.printing.print_ended.connect(self._print_ended)
         self.printing.guide_wanted.connect(self.show_guide)
         self.printing.chooser_opened.connect(self._place_chooser)
-        self.setup.guide_wanted.connect(lambda: self._go_to_step(self.guide))
         self.setup.carry_on_wanted.connect(self._carry_on)
         self.printing.carry_on_wanted.connect(self._carry_on)
         self.printing.progressed.connect(self._show_halted)
-        self.setup.go_to.connect(lambda name: self._go_to_step(getattr(self, name)))
+        self.setup.go_to.connect(self._go_to)
         self.setup.turned.connect(self._setup_turned)
         self.setup.counting.connect(self._show_strip)
         self.setup.told.connect(self._stop_test_over)
+        self.slicer.go_to.connect(lambda name: self.show_panel(getattr(self, name)))
+        self.slicer.ready.connect(self.setup.slicer_ready)
+        self.slicer.leads.connect(lambda _: self._show_yellow())
+        self.paper_test.slicer_needed.connect(self.slicer.call_for)
         self.setup.progressed.connect(self._setup_progressed)
         self.paper_test.levelled.connect(self.setup.levelled)
         self.filament.loaded.connect(self.setup.filament_loaded)
@@ -293,8 +302,6 @@ class MainWindow(QMainWindow):
     def _go_to_step(self, panel):
         """To where a step of Set up is done. The way back shows until the person goes elsewhere."""
         step = self.setup.errand
-        if panel is self.guide:
-            self.help_print.show_list()         # as in show_guide()
         self.show_panel(panel)
         if step and self.place == self.place_of(panel) != self.place_of(self.setup):
             self._errand = step, self.place
@@ -361,7 +368,13 @@ class MainWindow(QMainWindow):
         return next(name for name, page in self.pages.items() if page.isAncestorOf(panel))
 
     def _place_pressed(self, name):
-        self.open_place(name)
+        # A message or the paper test has just sent the person to that card.
+        self.open_place(name, self.slicer if name == places.PRINTER and self.slicer.called_for else None)
+
+    def _go_to(self, name):
+        if name == "slicer":
+            self.slicer.call_for()
+        self._go_to_step(getattr(self, name))
 
     def _open_past(self, key):
         self.past.open(key)
@@ -453,6 +466,19 @@ class MainWindow(QMainWindow):
         self._show_strip()
 
     def _show_strip(self):
+        self._say_strip()
+        self._show_yellow()
+
+    def _show_yellow(self):
+        """One yellow button in each place: the next thing for whoever came there. Once a step of
+        Set up is done, that is the one in the strip, back to the steps."""
+        done = self.strip.finished
+        levels = bool(self._errand and self._errand[0] == LEVEL)
+        self.slicer.may_lead(not done)
+        self.connection.lead(not done and not self.slicer.called_for)
+        self.paper_test.lead("" if done else "level" if levels else "start")
+
+    def _say_strip(self):
         """One strip and one sentence, not a reason in every panel. Only one job goes on at a time."""
         setup = self.place_of(self.setup)
         if self.setup.going_on and self.place != setup:

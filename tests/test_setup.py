@@ -201,9 +201,8 @@ def test_from_nothing_to_ready_on_the_pretend_printer(fast):
     assert panel.step() == S.PROFILE
     panel.main.click()
     picture(window, "12_profile")
+    run_until(lambda: panel.main.text() == "Done" and not panel.other.isVisible())       # in practice
     panel.main.click()
-    run_until(lambda: window.guide.isVisible())
-    panel.other.click()
     assert panel.step() == S.FILAMENT
 
     assert window.material.standing == "Not chosen"         # the Stop test gave its plastic back

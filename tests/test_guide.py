@@ -36,29 +36,19 @@ def test_opens_without_a_printer_and_leaves_stop_in_sight(window):
     assert window.stop.isEnabled() and QApplication.activeModalWidget() is None
 
 
-def test_opens_while_a_job_has_the_printer(connected, monkeypatch, tmp_path):
-    profile = tmp_path / "profile.ini"
-    profile.write_text("")
-    monkeypatch.setattr(bed_height, "PROFILE", profile)
-    monkeypatch.setattr(bed_height, "is_measured", lambda: True)
+def test_opens_while_a_job_has_the_printer(connected):
     claim = connected.worker.claim("The print")
     try:
         run_until(lambda: not connected.printing.choose.isEnabled())
         assert connected.printing.how.isEnabled()
         connected.show_guide()
         run_until(lambda: at_guide(connected))
-        assert connected.guide.copy.isEnabled()
     finally:
         claim.release()
 
 
 @pytest.mark.parametrize("width", [1, 660, 1000])
-def test_nothing_is_cut_off(window, monkeypatch, tmp_path, width):
-    long = tmp_path / "Library" / "Application Support" / ("a_long_folder_name/" * 6) / "profile.ini"
-    long.parent.mkdir(parents=True)
-    long.write_text("")
-    monkeypatch.setattr(bed_height, "PROFILE", long)
-    monkeypatch.setattr(bed_height, "is_measured", lambda: True)
+def test_nothing_is_cut_off(window, width):
     window.resize(width, 700)
     window.show_guide()
     for _ in range(5):
@@ -68,25 +58,8 @@ def test_nothing_is_cut_off(window, monkeypatch, tmp_path, width):
         assert label.height() >= label.heightForWidth(label.width()), label.text()
 
 
-def test_the_profile_is_the_one_the_app_uses(window, monkeypatch, tmp_path):
-    shown = []
-    monkeypatch.setattr(G, "show_in_finder", shown.append)
-    profile = tmp_path / "moved.ini"
-    monkeypatch.setattr(bed_height, "PROFILE", profile)
-    guide = window.guide
-    go(window, places.HELP)
-    assert guide.place.text() == G.MISSING
-    assert not guide.copy.isEnabled() and not guide.find.isEnabled()
-    profile.write_text("")
-    window.worker.busy_changed.emit("")
-    assert guide.place.text() == G.MISSING      # left by another printer: not this one's
-    monkeypatch.setattr(bed_height, "is_measured", lambda: True)
-    window.worker.busy_changed.emit("")         # as after saving a paper test
-    assert str(profile) in text_of(guide)
-    guide.copy.click()
-    assert QApplication.clipboard().text() == str(profile)
-    guide.find.click()
-    assert shown == [profile]
+def test_nothing_is_imported_by_hand_any_more(window):
+    assert "mport" not in text_of(window.guide)
 
 
 def test_finder_only_points_at_the_file(monkeypatch):
@@ -99,10 +72,10 @@ def test_finder_only_points_at_the_file(monkeypatch):
 def test_uses_the_names_and_sizes_the_app_has(window):
     text = text_of(window.guide)
     titles = {box.title() for box in window.findChildren(QGroupBox)}
-    for title in ("Filament", "Paper test", "First-time setup"):
+    for title in ("Filament", "Paper test", "First-time setup", "Set up PrusaSlicer"):
         assert title in titles and title in text
     buttons = {button.text() for button in window.findChildren(QPushButton)}
-    for name in (*set(places.PLACES) - {places.HELP}, "Load filament", "Print", "STOP", "Copy its location", window.paper_test.higher.text(),
+    for name in (*set(places.PLACES) - {places.HELP}, "Load filament", "Print", "STOP", window.paper_test.higher.text(),
                  window.paper_test.lower.text()):
         assert name in buttons and name in text
     profile = bed_height.TEMPLATE.read_text()

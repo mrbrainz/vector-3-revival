@@ -129,6 +129,10 @@ class ConnectionPanel(QGroupBox):
         column.addLayout(row)
         return made
 
+    def lead(self, leads):
+        """Only one button of a place is yellow. False: it is another card's."""
+        style.change_role(self.button, "main" if leads else "")
+
     # ---- connecting, only ever from a click ------------------------------
     def start(self):
         if self.port is None:

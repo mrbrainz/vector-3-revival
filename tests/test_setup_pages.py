@@ -5,13 +5,14 @@ import pytest
 from app_helpers import at_real_speed, go, printer, run_until, where
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QLabel
+from PySide6.QtWidgets import QApplication, QLabel, QPushButton
 from test_bed_height import PRINTER
 from test_paper_test import Person
 from test_setup import (SPEED, begin, cold_stop, failed, fast, hot_stop, practise, press,  # noqa: F401
                         to_heat, wait_page)
 
 from vector3 import bed_height, places, ports, proof
+from vector3 import slicer_presets as presets
 from vector3.panels import setup as S
 
 ELSEWHERE = [place for place in places.PLACES if place != places.SET_UP]
@@ -418,25 +419,76 @@ def test_all_in_sight_in_the_smallest_window(fast):  # noqa: F811
     in_sight(window.stop, window.strip)
 
 
-@pytest.mark.parametrize("problem", [False, True])
-def test_the_guide_opens_from_its_step(connected, problem):
-    """Also while Help still shows one problem: the guide hides then."""
-    window, panel = connected, connected.setup
+def yellow(window):
+    return [each.text() for each in window.centralWidget().findChildren(QPushButton)
+            if each.isVisible() and each.property("role") == "main"]
+
+
+def measured_printer():
+    ports.remember(PRINTER)
+    proof.save(PRINTER.key, dict.fromkeys(proof.FACTS, True), {}, practice=False)
+    proof.mark(proof.LEVELLED, False)
+
+
+def test_step_6_goes_to_set_up_prusaslicer_and_back(window, monkeypatch):
+    done = S.SetupPanel.done                    # as if the real one is connected, which no test does
+    monkeypatch.setattr(S.SetupPanel, "done", lambda panel: done(panel) | {S.CONNECT})
+    measured_printer()
+    bed_height.save(133.56, 134.1)
+    folder = bed_height.SETTINGS / "PrusaSlicer"
+    folder.mkdir()
+    (folder / "PrusaSlicer.ini").write_text("version = 2.9.8\n")
+    monkeypatch.setattr(presets, "is_open", lambda: False)
+    panel = window.setup
+    panel._ready_said = True
+    panel._refresh()
+    panel.turn_to(S.PROFILE)
+    assert panel.main.text() == "Go to Set up PrusaSlicer" and panel.other.text() == "I set up my slicer myself"
+    panel.main.click()
+    card = window.slicer
+    run_until(lambda: card._doing is None and card.found.page == presets.MISSING)
+    assert window.place == places.PRINTER and window.strip.doing.text() == "Step 6 of 7: Set up PrusaSlicer"
+    assert yellow(window) == ["Set up PrusaSlicer"]
+    card.main.click()
+    assert yellow(window) == []                         # the question
+    card.main.click()
+    run_until(lambda: card._doing is None and card.found.page == presets.UP_TO_DATE)
+    run_until(lambda: window.strip.doing.text() == "Step 6 of 7 is done.")
+    assert yellow(window) == ["Back to the steps"]
+    window.strip.button.click()
+    assert panel.isVisible() and S.PROFILE in panel.done()
+
+
+def test_step_6_in_practice_has_nothing_to_do(connected):
+    panel = connected.setup
     proof.save("", dict.fromkeys(proof.FACTS, True), {}, practice=True)
     proof.mark(proof.LEVELLED, True)
     bed_height.save_practice(133.56, 134.1)
-    if problem:
-        go(window, places.HELP)
-        next(iter(window.help_print.cards.values())).click()
-        assert not window.guide.isVisible()
-        go(window, places.SET_UP)
     panel._refresh()
     assert panel.step() == S.PROFILE
+    panel.turn_to(S.PROFILE)
+    assert panel.main.text() == "Done" and not panel.other.isVisible()
     panel.main.click()
-    assert panel.main.text() == "Open the guide"
+    assert panel.step() == S.FILAMENT
+
+
+def test_who_comes_to_level_gets_that_button_in_yellow(connected):
+    """Larry: the paper test is the next step, not this one."""
+    window, panel = connected, connected.setup
+    proof.save("", dict.fromkeys(proof.FACTS, True), {}, practice=True)
+    go(window, places.BED)
+    assert yellow(window) == ["Start the paper test"]
+    go(window, places.SET_UP)
+    panel._refresh()
+    panel.turn_to(S.LEVEL)
     panel.main.click()
-    assert window.place == places.HELP and window.guide.isVisible()
-    assert window.strip.doing.text().startswith("Step 6 of 7") and window.strip.button.isVisible()
+    assert window.place == places.BED and yellow(window) == ["Level the corners"]
+    window.paper_test.levelled.emit()
+    run_until(lambda: window.strip.doing.text() == "Step 4 of 7 is done.")
+    assert yellow(window) == ["Back to the steps"]
+    window.strip.button.click()
+    go(window, places.BED)
+    assert yellow(window) == ["Start the paper test"]
 
 
 @pytest.mark.parametrize("page", ["check_bed?", "guard?"])

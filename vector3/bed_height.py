@@ -63,7 +63,7 @@ MEASURE_FIRST = ("The bed height has not been measured on this printer yet, so t
 SWITCHED = ("Another printer has been chosen since the app connected. Close the app and open it "
             "again.")
 UNFINISHED = ("This file was made with the empty slicer profile from the project, which has no bed "
-              "height. Do the paper test, import the profile the app makes after it, and slice again.")
+              "height. Do the paper test, then Set up PrusaSlicer, under Printer, and slice again.")
 
 
 class HeightProblem(ValueError):
