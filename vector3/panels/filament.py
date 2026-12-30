@@ -7,6 +7,7 @@ out of that goes through _leave(), which turns it off and checks that it did.
 If that fails, or the cable comes out, the app's own Stop takes over.
 """
 import time
+from functools import partial
 from typing import NamedTuple
 
 from PySide6.QtCore import Qt, QTimer, Signal
@@ -15,7 +16,7 @@ from PySide6.QtWidgets import (QCheckBox, QGroupBox, QLabel, QPushButton, QScrol
                                QVBoxLayout)
 
 from .. import link as L
-from .. import places, plastics, proof, style
+from .. import places, plastics, ports, proof, style
 from ..gate import Refused
 from ..safety import too_warm
 from ..worker import GUARD_GONE, about_guard, in_plain_words
@@ -49,6 +50,7 @@ WAIT_SECONDS = 180      # hot, with nobody pressing anything
 OFF_SECONDS = 15        # for the printer to confirm the heat is off
 SETTLE_SECONDS = 0.5    # a second press in a hurry must not answer a question nobody has read
 STALE_SECONDS = 3       # a click older than this no longer counts
+DISK_SECONDS = 0.5      # at most, for the disk to have ABS before the first push
 
 SLIPPING = ("If the feeder hums but the filament does not go in, push it in gently from outside the "
             "lid during the first few feeds. Keep the hood closed. If it goes the wrong way or "
@@ -98,6 +100,8 @@ class Run:
         self.melt = None                # how it goes for the plastic it began with, whatever comes
         self.over = False
         self.feeds = 0
+        self.pushed = 0                 # mm that the printer was told to push in, also if cut short
+        self.real = False               # not in practice
         self.good = False               # the person saw that it worked
         self.name = "Loading" if loading else "Unloading"
 
@@ -134,7 +138,14 @@ def feed_work(run, goes_in=lambda plastic: None):
             return
         if run.loading:
             goes_in(run.melt.plastic)       # before it moves: if anything ends it, some may be in
-        link.ask(f"G1 E{FEED_MM if run.loading else -FEED_MM} F{FEED_SPEED}")
+            if run.over:                    # it may have waited for the disk
+                return
+            run.pushed += FEED_MM
+        try:
+            link.ask(f"G1 E{FEED_MM if run.loading else -FEED_MM} F{FEED_SPEED}")
+        except Refused:                     # the safety gate did not let it through
+            run.pushed = max(0, run.pushed - FEED_MM)
+            raise
         # Moves are confirmed before they happen. This is confirmed after.
         link.ask("G4 P1", timeout=FEED_MM / FEED_SPEED * 60 + 8)
         link.ask("G92 E0")
@@ -144,6 +155,7 @@ def feed_work(run, goes_in=lambda plastic: None):
 class FilamentPanel(QGroupBox):
     _finished = Signal(str, object, object)     # step, Run, Future
     job_changed = Signal()              # another step: look at `hot` again
+    used = Signal(str, float)           # plastic and mm: once for each loading on a real printer
     loaded = Signal()                   # plastic came out smoothly, and the heat is off
 
     CHOOSE, PREPARE, HEATING, READY, FEEDING, ASK, COOLING, ENDED = (
@@ -263,6 +275,7 @@ class FilamentPanel(QGroupBox):
             if self._claim is None:
                 return
             self.run.melt = MELTS[self._material]
+            self.run.real = ports.is_real(self._worker.supervisor.port)
             self._go(self.HEATING, self.run.melt.seconds)
             self._submit(heat_work(self.run), "Heating the nozzle")
 
@@ -271,7 +284,8 @@ class FilamentPanel(QGroupBox):
         if (self.step in (self.READY, self.ASK) and not self._busy and self.settled
                 and time.monotonic() < self._deadline):     # else the heat is about to go off
             self._go(self.FEEDING, WAIT_SECONDS)
-            self._submit(feed_work(self.run, self._worker.plastic_goes_in), "Moving filament")
+            goes_in = partial(self._worker.plastic_goes_in, wait=DISK_SECONDS)
+            self._submit(feed_work(self.run, goes_in), "Moving filament")
 
     def _good(self):
         if self.step == self.ASK:
@@ -294,7 +308,7 @@ class FilamentPanel(QGroupBox):
 
     def _leave(self, heading, words):
         """The one way out of the hot steps: heat off, then say how it went."""
-        self.run.over = True
+        self._is_over()
         self._ending = heading, words
         self._go(self.COOLING, OFF_SECONDS)
         self._watch(self._claim.heat_off())     # let in even if the claim has ended
@@ -337,13 +351,18 @@ class FilamentPanel(QGroupBox):
             self._leave(f"{self.run.name} stopped", "Nobody pressed anything for a while, so the "
                         f"app turned the heat off. {COOL_FIRST}.")
 
+    def _is_over(self):
+        was_over, self.run.over = self.run.over, True       # nothing more is pushed in from here on
+        if not was_over and self.run.real and self.run.pushed:
+            self.used.emit(self.run.melt.plastic, self.run.pushed)
+
     def _stop_instead(self, reason):
         self._handed_over()
         self._worker.stop_printer(reason)
 
     def _handed_over(self):
         """Stop, or closing the app, is turning the heat off."""
-        self.run.over = True
+        self._is_over()
         self._claim.release()
         self._by_stop = True
         self._ending = (f"{self.run.name} stopped", "The app is turning the heat off. The message "

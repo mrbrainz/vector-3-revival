@@ -75,6 +75,7 @@ class PastPrint:
     filament_mm: float | None = None        # used, an estimate
     turned_out: str = NO_ANSWER
     note: str = ""
+    plastic: str = ""               # such as "PLA", or "" if not known: older ones never say
     reason: str = ""                # why it failed or was stopped, or "" if not known
 
 
@@ -83,19 +84,23 @@ class Past(NamedTuple):
     unreadable: int
 
 
-def begin(*, file, printer, start, bed_height, nozzle, bed):
+def begin(*, file, printer, start, bed_height, nozzle, bed, plastic=""):
     """Keep a print that starts now. Returns its key, or "" if it could not be kept."""
-    return _keep(file, printer, start, None, bed_height, nozzle, bed, NOT_KNOWN, None)
+    return _keep(file, printer, start, None, bed_height, nozzle, bed, NOT_KNOWN, None,
+                 plastic=plastic)
 
 
-def add(*, file, printer, start, taken, bed_height, nozzle, bed, ended, filament_mm, reason=""):
+def add(*, file, printer, start, taken, bed_height, nozzle, bed, ended, filament_mm, reason="",
+        plastic=""):
     """Keep a print that has ended. Returns its key, or "" if it could not be kept."""
     if ended == NOT_KNOWN:
         return ""
-    return _keep(file, printer, start, taken, bed_height, nozzle, bed, ended, filament_mm, reason)
+    return _keep(file, printer, start, taken, bed_height, nozzle, bed, ended, filament_mm, reason,
+                 plastic)
 
 
-def _keep(file, printer, start, taken, bed_height, nozzle, bed, ended, filament_mm, reason=""):
+def _keep(file, printer, start, taken, bed_height, nozzle, bed, ended, filament_mm, reason="",
+          plastic=""):
     try:
         if start.tzinfo is None:
             start = start.astimezone()
@@ -103,7 +108,7 @@ def _keep(file, printer, start, taken, bed_height, nozzle, bed, ended, filament_
         who = hashlib.sha256(json.dumps([utc.isoformat(), printer]).encode()).hexdigest()[:8]
         key = f"{utc:%Y%m%dT%H%M%SZ}-{who}"
         new = _checked(PastPrint(key, os.fspath(file), printer, start, taken, bed_height, nozzle,
-                                 bed, ended, filament_mm, reason=_words(reason)))
+                                 bed, ended, filament_mm, reason=_words(reason), plastic=plastic))
         if ended not in (*ENDINGS, NOT_KNOWN):
             return ""
         with _one_at_a_time:
@@ -227,7 +232,8 @@ def _checked(one):
     def number(value):
         return type(value) in (int, float) and math.isfinite(value)
 
-    right = (all(isinstance(text, str) for text in (one.file, one.printer, one.ended, one.note))
+    texts = one.file, one.printer, one.ended, one.plastic, one.note
+    right = (all(isinstance(text, str) for text in texts)
              and isinstance(one.start, dt.datetime) and one.start.utcoffset() is not None
              and all(value is None or number(value)
                      for value in (one.bed_height, one.nozzle, one.bed))

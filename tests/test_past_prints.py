@@ -444,3 +444,13 @@ def test_an_answer_and_a_note_at_the_same_moment_are_both_kept():
                 for do, value in ((P.answer, P.GOOD), (P.note, "Hi"))]
     assert all(each.result() for each in done)
     assert {(one.turned_out, one.note) for one in P.read().prints} == {(P.GOOD, "Hi")}
+
+
+def test_the_plastic_is_kept_and_older_prints_do_not_say_it():
+    key = add(plastic="ABS")
+    assert P.read().prints[0].plastic == "ABS" and P.note(key, "x") and P.read().prints[0].plastic == "ABS"
+    kept = json.loads(file(key).read_text())
+    del kept["plastic"]                                     # as every version before this one wrote it
+    file(key).write_text(json.dumps(kept))
+    (one,), unreadable = P.read()
+    assert one.plastic == "" and not unreadable

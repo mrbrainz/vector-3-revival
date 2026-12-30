@@ -254,9 +254,10 @@ class PrinterWorker(QObject):
         """Changes with the printer and with connecting: a question about one is not about the next."""
         return self.last_in.place(self._port_now()), self.link.state == L.DISCONNECTED
 
-    def plastic_goes_in(self, plastic):
-        """Just before filament of this plastic is pushed through the nozzle. Never waits."""
-        self.last_in.going_in(plastic, self._port_now())
+    def plastic_goes_in(self, plastic, wait=0.0):
+        """Just before filament of this plastic is pushed through the nozzle. Give a wait only on this
+        thread, never on the window's: see last_in.py."""
+        self.last_in.going_in(plastic, self._port_now(), wait)
 
     def came_clean(self, plastic):
         """The person says that what was in the nozzle before is out."""

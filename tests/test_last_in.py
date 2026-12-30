@@ -4,6 +4,7 @@ import errno
 import os
 import threading
 import time
+from types import SimpleNamespace
 
 import pytest
 from app_helpers import carry_on, carry_on_shown, choose_pla, go, printer, run_until, where
@@ -15,9 +16,10 @@ from test_printjob import BODY, END, START
 from test_setup import (begin, cold_stop, fast, hot_stop, practise, press, stop_test, to_heat,  # noqa: F401
                         wait_page)
 
-from vector3 import last_in, places, ports
+from vector3 import filament_left, last_in, places, ports
 from vector3 import link as L
 from vector3.last_in import LastIn
+from vector3.panels import filament
 
 REAL, PRETEND = PRINTER.port, "/dev/ttys999"        # only names here: nothing opens them
 
@@ -165,6 +167,31 @@ def test_a_stuck_disk_holds_nothing_up(monkeypatch):
     assert after_closing(kept).read(REAL) == "PLA"
 
 
+def slowly(monkeypatch, let_go):
+    """The disk takes until let_go."""
+    real = last_in.write
+    monkeypatch.setattr(last_in, "write", lambda *args: let_go.wait(20) and real(*args))
+
+
+def test_only_abs_waits_for_the_disk_and_not_for_long(monkeypatch):
+    ports.remember(PRINTER)
+    let_go, kept = threading.Event(), LastIn()
+    slowly(monkeypatch, let_go)
+
+    def took(*args):
+        began = time.monotonic()
+        kept.going_in(*args)
+        return time.monotonic() - began
+    try:
+        assert took("PLA", REAL, 5) < 0.2 and took("ABS", REAL) < 0.2
+        assert 0.3 <= took("ABS", REAL, 0.3) < 1            # stuck: it goes on
+        threading.Timer(0.2, let_go.set).start()
+        assert took("ABS", REAL, 5) < 2 and LastIn().read(REAL) == "ABS"
+        assert took("ABS", REAL, 5) < 0.05                  # it is there already
+    finally:
+        let_go.set()
+
+
 # ---- in the window -------------------------------------------------------------------------------
 @pytest.fixture
 def app(tmp_path):
@@ -204,6 +231,58 @@ def push_once(window):
     panel = hot(window, loading=True)
     panel.feed.click()
     run_until(lambda: panel.step == panel.ASK)
+
+
+def pushes(window):
+    return sum(line.startswith("G1 E5") for line in sent(window))
+
+
+def test_abs_is_on_the_disk_before_the_first_push(app, monkeypatch):
+    """Also if the app is killed just then (Shemp)."""
+    before = LastIn()
+    before.going_in("PLA", PRETEND)
+    before.finish()
+    window, on_disk, real = app(), [], L.PrinterLink.ask
+    assert window.worker.last_plastic == "PLA"
+
+    def ask(link, command, *args, **more):
+        if command.startswith("G1 E5"):
+            on_disk.append(LastIn().read(window.worker.supervisor.port))
+        return real(link, command, *args, **more)
+    monkeypatch.setattr(L.PrinterLink, "ask", ask)
+    write = last_in.write
+    monkeypatch.setattr(last_in, "write", lambda *args: (time.sleep(0.2), write(*args)))
+    choose(window, "ABS")
+    push_once(window)
+    assert on_disk == ["ABS"]
+
+
+@pytest.mark.parametrize("end", ["nothing", "leave", "stop"])
+def test_a_stuck_disk_holds_up_the_push_for_a_moment_and_stop_not_at_all(app, monkeypatch, end):
+    window, let_go = app(), threading.Event()
+    choose(window, "ABS")
+    panel = hot(window, loading=True)
+    slowly(monkeypatch, let_go)
+    if end != "nothing":
+        monkeypatch.setattr(filament, "DISK_SECONDS", 3)
+    before = pushes(window)
+    try:
+        panel.feed.click()
+        run_until(lambda: window.worker.last_plastic == "ABS")          # now it waits
+        if end == "nothing":
+            run_until(lambda: panel.step == panel.ASK)
+            assert pushes(window) == before + 1
+            return
+        began = time.monotonic()
+        (window.stop if end == "stop" else panel.leave).click()
+        if end == "stop":
+            run_until(lambda: printer(window).nozzle.target == 0)
+            assert time.monotonic() - began < 1.5
+        run_until(lambda: panel.step not in panel.HOT and printer(window).nozzle.target == 0)
+        a_moment(3)
+        assert pushes(window) == before
+    finally:
+        let_go.set()
 
 
 def material(window):
@@ -276,9 +355,14 @@ def test_a_push_that_was_broken_off_counts(app, ending):
     assert app().worker.last_plastic == "ABS"
 
 
-def test_the_owners_try_to_225_counts_as_nothing(app):
+def test_the_owners_try_to_225_counts_as_nothing(app, monkeypatch):
     """B90-try-225-steps.md, each button, on a printer that knows nothing yet."""
+    for each in ("PLA", "ABS"):
+        filament_left.new_spool(each, 100)
+    monkeypatch.setattr(filament, "ports", SimpleNamespace(is_real=lambda _: True))
+    used = []
     window = app()
+    window.filament.used.connect(lambda *what: used.append(what))
     panel = window.filament
     choose(window, "PLA")                               # 1
     hot(window, loading=False)                          # 2: the PLA comes out
@@ -302,6 +386,7 @@ def test_the_owners_try_to_225_counts_as_nothing(app):
     run_until(lambda: material(window) == "PLA")
     assert not any(each.startswith("G1") for each in sent(window, before))
     window = app()
+    assert not used and [filament_left.read(each).grams for each in ("PLA", "ABS")] == [100, 100]
     # Nothing says that ABS was last, as no filament went in.
     assert window.worker.last_plastic == "PLA"
     assert window.material.was_it_last.isVisible() and window.material.abs_was_last.isHidden()
@@ -640,3 +725,60 @@ def test_the_plastic_lent_for_the_next_part_stays_until_it_is_over(fast):  # noq
     assert material(fast) == "PLA"
     worker.take_back_material()
     nothing_chosen(fast)
+
+
+# ---- what a loading uses comes off the estimate ------------------------------------------------------
+@pytest.mark.parametrize("plastic", ["PLA", "ABS"])
+@pytest.mark.parametrize("ending", ["good", "stop in a push", "closing"])
+def test_a_loading_takes_off_what_was_pushed_in(app, monkeypatch, plastic, ending):
+    for each in ("PLA", "ABS"):
+        filament_left.new_spool(each, 100)
+    monkeypatch.setattr(filament, "ports", SimpleNamespace(is_real=lambda _: True))
+    window = app()
+    choose(window, plastic)
+    panel = hot(window, loading=True)
+    for _ in range(3):
+        run_until(lambda: panel.feed.isEnabled() and panel.settled)
+        panel.feed.click()
+        run_until(lambda: panel.step == panel.ASK)
+    if ending == "good":
+        panel.good.click()
+    elif ending == "stop in a push":
+        run_until(lambda: panel.feed.isEnabled() and panel.settled)
+        window.connection.port.speed = 1
+        panel.feed.click()
+        run_until(lambda: panel.run.pushed == 20)
+        window.stop.click()
+        window.connection.port.speed = 50
+    if ending == "closing":
+        window.close()                                  # as a person does: the heat goes off first
+        run_until(lambda: not window.isVisible(), 30)
+    else:
+        run_until(lambda: panel.step == panel.ENDED, 30)
+        run_until(lambda: filament_left.read(plastic).grams < 100)
+    app()                                               # closes it, and opens it again
+    mm = 20 if ending == "stop in a push" else 15
+    assert filament_left.read(plastic).grams == pytest.approx(100 - filament_left.grams(mm, plastic), abs=1e-6)
+    assert filament_left.read("ABS" if plastic == "PLA" else "PLA").grams == 100
+
+
+def test_practice_loading_and_unloading_take_nothing_off(app, monkeypatch):
+    filament_left.new_spool("PLA", 100)
+    window = app()
+    used = []
+    window.filament.used.connect(lambda *what: used.append(what))
+    choose(window, "PLA")
+    push_once(window)
+    window.filament.good.click()
+    run_until(lambda: window.filament.step == window.filament.ENDED)
+    window.filament.back.click()
+    monkeypatch.setattr(filament, "ports", SimpleNamespace(is_real=lambda _: True))
+    with window.connection.port.lock:
+        printer(window).nozzle.temp = 40
+    run_until(lambda: window.filament._nozzle is not None and window.filament._nozzle < 50)
+    panel = hot(window, loading=False)
+    panel.feed.click()
+    run_until(lambda: panel.step == panel.ASK)
+    panel.leave.click()
+    app()
+    assert not used and filament_left.read("PLA").grams == 100

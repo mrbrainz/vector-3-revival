@@ -4,13 +4,15 @@ import sys
 import threading
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from app_helpers import run_until
 from PySide6.QtWidgets import QApplication
+from test_bed_height import PRINTER
 from test_printjob import BODY, END, SPEED, START, boss, job_from, port  # noqa: F401  (fixtures)
 
-from vector3 import chosen, past_prints, record
+from vector3 import chosen, filament_left, past_prints, ports, record
 from vector3 import printjob as P
 
 
@@ -38,6 +40,16 @@ def stuck(monkeypatch):
                             lambda *a, real=real, **k: (let_go.wait(30), real(*a, **k))[1])
     yield let_go
     let_go.set()
+
+
+@pytest.fixture
+def real(monkeypatch):
+    """The recorder takes the pretend printer for a real one. Nothing else does."""
+    ports.remember(PRINTER)
+    monkeypatch.setattr(record, "ports", SimpleNamespace(is_real=lambda _: True))
+    filament_left._missed.clear()
+    filament_left._now.clear()
+    filament_left.new_spool("PLA", 100)
 
 
 class Going:
@@ -85,14 +97,15 @@ def test_a_finished_print_with_everything_about_it(recorder, boss, tmp_path):  #
     summary = job.check.summary
     assert (one.nozzle, one.bed) == (max(summary.nozzle_temps), max(summary.bed_temps))
     assert one.bed_height == (job.height.used or job.height.sliced)
-    assert one.filament_mm == summary.filament_mm > 0 and one.taken > 5
+    assert one.filament_mm == pytest.approx(summary.filament_mm) and one.filament_mm > 0 and one.taken > 5
+    assert one.plastic == "PLA"
 
 
 @pytest.mark.parametrize("how, kind", [("cancel", P.CANCELLED), ("stop", P.STOPPED),
                                        ("cable", P.FAILED)])
 def test_a_print_that_did_not_finish(recorder, boss, port, tmp_path, how, kind):  # noqa: F811
     going = Going(recorder, boss, job_from(tmp_path))
-    run_until(lambda: P.PRINTING in going.news, 30)
+    run_until(lambda: going.run.fed_mm > 0, 30)
     if how == "cancel":
         going.run.cancel()
     elif how == "stop":
@@ -101,7 +114,8 @@ def test_a_print_that_did_not_finish(recorder, boss, port, tmp_path, how, kind):
         port.unplug()
     assert going.end().kind == kind
     run_until(lambda: going.kept)
-    assert only().ended == kind and only().filament_mm is None      # never the whole file's
+    assert only().ended == kind and only().plastic == "PLA"
+    assert 0 < only().filament_mm == going.run.fed_mm < going.run.job.check.summary.filament_mm
     assert only().reason == going.ending.reason
     assert bool(only().reason) == (how != "cancel")
 
@@ -117,6 +131,8 @@ def test_the_first_stop_says_why_the_print_ended(recorder, tmp_path, stops, kept
     made._on_kept = went.append
 
     class Run:
+        fed_mm = 0.0
+
         def run(self):
             made.noticed()
             for stop in stops:
@@ -230,3 +246,74 @@ def test_the_name_of_the_printer(monkeypatch):
     assert record.printer_name("any") == "Not known"
     chosen.write_choice(chosen.Device("/dev/cu.test", "TEST", 1, 2, "Test chip"))
     assert record.printer_name("any") == "Test chip (test)"
+
+
+# ---- the filament that a print used (B96) ----------------------------------------------------------
+@pytest.mark.parametrize("how", ["finished", "cancel", "stop", "cable", "before any plastic", "closing"])
+def test_what_was_pushed_out_comes_off_once(recorder, real, boss, port, tmp_path, how):  # noqa: F811
+    going = Going(recorder, boss, job_from(tmp_path))
+    if how == "before any plastic":
+        run_until(lambda: P.GETTING_READY in going.news, 30)
+        boss.stop()
+    elif how != "finished":
+        run_until(lambda: going.run.fed_mm > 2, 30)
+        {"cancel": going.run.cancel, "stop": boss.stop, "cable": port.unplug, "closing": boss.close}[how]()
+    going.end()
+    run_until(lambda: going.kept)
+    recorder.read()
+    run_until(lambda: recorder.spools.get("PLA") == filament_left.read("PLA"))
+    recorder.finish(5)
+    left, fed = filament_left.read("PLA"), going.run.fed_mm
+    assert left.grams == pytest.approx(100 - filament_left.grams(fed, "PLA"), abs=1e-6) and left.too_high == ""
+    assert (fed == 0) == (how == "before any plastic")
+    if how == "finished":
+        assert fed == pytest.approx(going.run.job.check.summary.filament_mm)
+    assert only().filament_mm == fed
+
+
+def test_practice_uses_nothing(recorder, boss, tmp_path):  # noqa: F811
+    filament_left.new_spool("PLA", 100)
+    before = filament_left.FILE.read_bytes()
+    Going(recorder, boss, job_from(tmp_path)).end()
+    recorder.finish(5)
+    assert filament_left.FILE.read_bytes() == before
+
+
+def test_a_refused_print_uses_nothing(recorder, real, boss, tmp_path):  # noqa: F811
+    Going(recorder, boss, job_from(tmp_path), warnings_accepted=False).end()
+    recorder.finish(5)
+    assert filament_left.read("PLA").grams == 100 and filament_left.correct("PLA", 90)
+
+
+def test_the_estimate_may_be_too_high_after_the_app_was_killed(real, tmp_path):
+    (tmp_path / "part.gcode").write_text(START + BODY + END)
+    program = """
+import os, signal, sys, time
+from types import SimpleNamespace as S
+from PySide6.QtCore import QCoreApplication
+app = QCoreApplication([])
+from vector3 import printjob, record
+record.ports = S(is_real=lambda _: True)
+recorder = record.Recorder(); recorder.start()
+made = record.Record(recorder, printjob.load(sys.argv[1], "PLA"), "/tmp/pretend")
+class Run:
+    fed_mm = 40.0
+    def run(self):
+        made.noticed()
+        end = time.monotonic() + 10
+        while not recorder.now and time.monotonic() < end:
+            time.sleep(0.01)
+        os.kill(os.getpid(), signal.SIGKILL)
+made.run(Run())
+"""
+    done = subprocess.run([sys.executable, "-c", program, str(tmp_path / "part.gcode")],
+                          cwd=Path(__file__).parents[1], timeout=60)
+    assert done.returncode == -9 and filament_left.read("PLA").too_high == ""
+    QApplication.instance() or QApplication([])
+    opened, heard = record.Recorder(), []
+    opened.left.connect(heard.append)
+    opened.start()
+    opened.read()
+    run_until(lambda: heard)
+    opened.finish(5)
+    assert heard[0]["PLA"].too_high == filament_left.DIED and heard[0]["PLA"].grams == 100

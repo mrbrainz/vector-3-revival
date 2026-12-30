@@ -221,6 +221,7 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.below, 1)
         self.setCentralWidget(whole)
         self.printing.record_with(self.past.recorder)
+        self.filament.used.connect(self.past.recorder.used)
         self.printing.past_wanted.connect(self._open_past)
         self.help_print.listen_to(self.past.recorder)
         self.help_print.print_wanted.connect(self._open_past)

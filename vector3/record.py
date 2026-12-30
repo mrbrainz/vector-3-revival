@@ -1,11 +1,12 @@
-"""Records each print by itself, for Past prints. It never holds anything up.
+"""Records each print by itself, for Past prints, and what it used of the filament. It never holds
+anything up.
 
     recorder = Recorder()                       # one for the window
     record = Record(recorder, job, port)        # one for each print
     run = PrintRun(..., on_progress=...)        # which calls record.noticed() first
     record.run(run)                             # in place of run.run(), on the printer's thread
 
-past_prints.py waits for the disk, which can be slow, full or stuck. So everything that has to
+past_prints.py and filament_left.py wait for the disk, which can be slow, full or stuck. So everything that has to
 do with it runs on a thread of its own: Stop, the heaters, the print and the window never wait
 for it. Nothing here raises into a print; what went wrong is in the log.
 """
@@ -14,11 +15,12 @@ import logging
 import queue
 import threading
 import time
+import uuid
 from typing import NamedTuple
 
 from PySide6.QtCore import QObject, Signal
 
-from . import chosen, past_prints, ports, printjob
+from . import chosen, filament_left, past_prints, ports, printjob
 
 PRACTICE = "Pretend printer"
 UNKNOWN_PRINTER = "Not known"
@@ -46,11 +48,13 @@ class Listed(NamedTuple):
 class Recorder(QObject):
     """The thread, and the list as it was last read."""
     listed = Signal(object)             # Listed. After every change, and after read()
+    left = Signal(object)               # `spools`, at the same moments as `listed`
     _done = Signal(object, object)      # what to call in the window's thread, and with what
 
     def __init__(self):
         super().__init__()
         self.now = ""                   # the key of the print that is going on
+        self.spools = {}                # what is left, by plastic: see filament_left.py
         self.unsaved = {}               # each Refused note, by key. For the window's thread
         self.deleted = set()            # keys, since the app was opened. The same
         self._notes = {}                # as last written, by key. For the recorder's thread
@@ -105,6 +109,11 @@ class Recorder(QObject):
                 then(done)
         self.do(lambda: past_prints.delete(key), tell)
 
+    def used(self, plastic, mm):
+        """A loading on a real printer has pushed in this much. Call it once for each."""
+        name = uuid.uuid4().hex
+        self.do(lambda: filament_left.count(name, plastic, mm))
+
     def finish(self, wait=AT_THE_END):
         """The app closes. False if the disk was too slow to keep everything."""
         if not self._finished:
@@ -122,12 +131,15 @@ class Recorder(QObject):
 
     # ---- the thread ---------------------------------------------------------
     def _work(self):
+        self._safely(filament_left.look_back)       # before the first print of today
         while (job := self._queue.get()) is not None:
             work, then = job
             result = self._safely(work)
             if then is not None:
                 self._tell(self._done, then, result)
             if self._queue.empty():
+                self.spools = filament_left.read_all()
+                self._tell(self.left, self.spools)
                 self._tell(self.listed, self._safely(_read) or Listed([], 1))
 
     @staticmethod
@@ -172,6 +184,8 @@ class Record:
         self._start = None          # when it began, by the calendar...
         self._began = 0.0           # ...and by the clock
         self._printer = None
+        self._name = uuid.uuid4().hex       # for the count of the filament
+        self._real = ports.is_real(port)    # practice uses none
         self._first_stop = None     # (why, whether the app was closing) of the first one
 
     def stopping(self, reason, closing):
@@ -201,8 +215,10 @@ class Record:
             return ending
         finally:
             if self._start is not None:         # not refused before it began
-                taken = max(0.0, self._clock() - self._began)
-                self._recorder.do(lambda: self._close(kind, taken, reason), self._on_kept)
+                taken, fed = max(0.0, self._clock() - self._began), print_run.fed_mm
+                if self._real:
+                    self._recorder.do(lambda: filament_left.count(self._name, self._job.material, fed))
+                self._recorder.do(lambda: self._close(kind, taken, reason, fed), self._on_kept)
                 self._recorder.going_on(False)
 
     # ---- on the recorder's thread ---------------------------------------------
@@ -213,16 +229,16 @@ class Record:
         return dict(file=self._job.name, printer=self._printer, start=self._start,
                     bed_height=height.sliced if height.used is None else height.used,
                     nozzle=max(summary.nozzle_temps, default=None),
-                    bed=max(summary.bed_temps, default=None))
+                    bed=max(summary.bed_temps, default=None), plastic=self._job.material)
 
     def _open(self):
+        if self._real:
+            filament_left.begin(self._name, self._job.material)
         self._recorder.now = past_prints.begin(**self._about())
 
-    def _close(self, kind, taken, reason):
+    def _close(self, kind, taken, reason, fed):
         self._recorder.now = ""
-        # What part of a print used is not known here, and must not be guessed.
-        whole = self._job.check.summary.filament_mm if kind == printjob.FINISHED else None
-        return past_prints.add(**self._about(), taken=taken, ended=kind, filament_mm=whole or None,
+        return past_prints.add(**self._about(), taken=taken, ended=kind, filament_mm=fed,
                                reason=reason)
 
 

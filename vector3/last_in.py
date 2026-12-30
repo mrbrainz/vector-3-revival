@@ -13,8 +13,10 @@ before PLA is chosen after ABS (panels/material.py), and for that it has to reme
 - PLA never goes over ABS by itself. Only the person can say that the ABS is out.
 - Each printer has its own, and practice has one apart. A file that is damaged or cannot be read
   counts as not known.
-- going_in() and came_clean() never wait for the disk and never raise, so they hold up neither a
-  print nor Stop. If it cannot be saved, on_trouble() gets the words, once, and the app still
+- going_in() and came_clean() never raise, and do not wait for the disk, so they hold up neither a
+  print nor Stop. Only for ABS, going_in(..., wait=0.5) waits that long at most, so that ABS is on
+  the disk before the first push. Never do that in the window's thread.
+- If it cannot be saved, on_trouble() gets the words, once, and the app still
   knows it until it is closed.
 """
 import threading
@@ -91,7 +93,7 @@ class LastIn:
                 return self._now.setdefault(path, found)
         return ""
 
-    def going_in(self, plastic, port):
+    def going_in(self, plastic, port, wait=0.0):
         path = _file(port)
         if path is None or plastic not in KNOWN:
             return
@@ -102,7 +104,9 @@ class LastIn:
             if plastic == STAYS:
                 self._out.discard(path)
             self._now[path] = plastic
-        self._save_soon(path)
+        saving = self._save_soon(path)
+        if plastic == STAYS:
+            saving.join(wait)
 
     def came_clean(self, plastic, port):
         path = _file(port)
@@ -124,6 +128,7 @@ class LastIn:
         thread = threading.Thread(target=self._save, args=(path,), name="last plastic", daemon=True)
         self._saving = [each for each in self._saving if each.is_alive()] + [thread]
         thread.start()
+        return thread
 
     def _save(self, path):
         with self._disk:                    # whoever comes last saves what counts then

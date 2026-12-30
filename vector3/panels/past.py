@@ -3,7 +3,6 @@
 It never uses the printer, so it works at any time, also during a print. The disk is read and
 written by record.py, on a thread of its own.
 """
-import math
 
 from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import (QGroupBox, QHBoxLayout, QLabel, QPushButton, QScrollArea, QVBoxLayout,
@@ -90,20 +89,22 @@ def settings(one, now, name_printer):
     out = [", ".join((known("Nozzle", one.nozzle, "{:g} °C"), known("bed", one.bed, "{:g} °C"),
                       known("bed height", one.bed_height, "{:.2f} mm")))]
     if not now:
-        out.append(filament(one.filament_mm, one.nozzle))
+        out.append(filament(one.filament_mm, one.nozzle, one.plastic))
     if name_printer and one.printer != record.PRACTICE:
         out.append(f"Printer: {one.printer}")
     return breakable("\n".join(out))
 
 
-def filament(mm, nozzle=None):
-    """Grams only for PLA. The plastic is not kept, but the heat is, and PLA is never this hot."""
+def filament(mm, nozzle=None, plastic=""):
+    """Grams only if the plastic is known. Older prints do not say it, but PLA is never this hot."""
     if mm is None:
         return "Filament used: not known"
-    grams = math.pi * (filament_left.DIAMETER / 2) ** 2 * mm / 1000 * filecheck.GRAMS_PER_CM3["PLA"]
     metres = f"{mm / 1000:.1f}"
-    if nozzle is not None and nozzle > PLA_NOZZLE:
+    if not plastic and (nozzle is None or nozzle <= PLA_NOZZLE):
+        plastic = "PLA"
+    if plastic not in filecheck.GRAMS_PER_CM3:
         return f"{'Under 0.1' if metres == '0.0' else f'About {metres}'} m of filament"
+    grams = filament_left.grams(mm, plastic)
     return (f"{'Under 1' if grams < 1 else f'About {grams:.0f}'} g of filament"
             + ("" if metres == "0.0" else f" ({metres} m)"))
 
