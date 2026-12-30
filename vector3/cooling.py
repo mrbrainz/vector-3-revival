@@ -1,7 +1,9 @@
 """After a print: has it cooled enough to lift the hood and take the part off?
 
 Says it has only while believable, fresh readings show it. Anything else is "cannot tell".
+And never on the word of the nozzle's sensor alone: see Nozzle.
 """
+import math
 import time
 from typing import NamedTuple
 
@@ -10,6 +12,12 @@ IN_A_ROW = 3            # readings that must agree before it counts as cool
 STALE = 10.0            # seconds without a reading before it no longer counts
 WOBBLE = 1              # C it may creep back up without taking "cool" back
 LOWEST_REAL, HIGHEST_REAL = 5, 320      # outside these the sensor is not being read
+# How a nozzle cools with its heat off: towards ROOM, and after each so many seconds what it has
+# above that is down to about a third. In the owner's logs of 15 to 29 December 2026 the slowest
+# is 290 (191 C to under 50 in 548 s) and the quickest 255 (192 C, in 413 s), towards 25 and 15.
+# So both have room to spare. Never measured: with the part fan on, or over a bed that stays hot.
+SLOWLY, SLOW_ROOM = 340, 25
+QUICKLY, QUICK_ROOM = 150, 15
 
 WAITING, UNKNOWN, COOL = "waiting", "unknown", "cool"
 CANNOT_TELL = "The app cannot tell how hot it is now"
@@ -38,6 +46,11 @@ def ago(seconds):
     if minutes < 1:
         return "less than a minute ago"
     return f"{minutes} minute{'' if minutes == 1 else 's'} ago"
+
+
+def _minutes(seconds):
+    minutes = max(1, math.ceil(seconds / 60))
+    return "a minute" if minutes == 1 else f"{minutes} minutes"
 
 
 class Sensor:
@@ -83,6 +96,51 @@ class Sensor:
         return self.fresh and not self.odd and now - self.heard_at <= STALE
 
 
+def seconds_to_cool(hottest, limit=NOZZLE_COOL):
+    """After this long with no heat a nozzle is under `limit`, whatever its sensor says."""
+    if hottest <= limit:
+        return 0.0
+    return SLOWLY * math.log((hottest - SLOW_ROOM) / (limit - SLOW_ROOM))
+
+
+class Nozzle(Sensor):
+    """The nozzle's sensor, which is not believed on its own: it can stick or slip out. `cool`
+    also needs the time that this printer takes to cool. Give it every reading, also, and above
+    all, while it is hot."""
+
+    def __init__(self, limit=NOZZLE_COOL):
+        super().__init__(limit, slack=30, fall=None, rise=300)     # the reading itself leaps by 22
+        self.hottest = 0.0          # it may have been this hot: read, or only set
+        self.off_since = None       # the first reading with no heat on
+
+    def heat_ended(self):
+        """Just now, or a moment ago: count from the next reading on."""
+        self.off_since, self.cool = None, False
+
+    def read(self, degrees, now, target=0):
+        super().read(degrees, now)
+        if degrees is None:
+            return
+        self.hottest = max(self.hottest, target, 0 if self.odd else degrees)
+        if target > 0:
+            self.off_since = None
+        elif self.off_since is None:
+            self.off_since = now
+        self.cool = self.cool and self.seconds_left(now) <= 0
+
+    def seconds_left(self, now):
+        """Until it must be cool. All of it while the heat is on."""
+        needs = seconds_to_cool(self.hottest, self.limit)
+        return needs if self.off_since is None else max(0.0, self.off_since + needs - now)
+
+    def _possible(self, degrees, now):
+        if self.degrees is None:
+            return True
+        seconds, above = now - self.at, max(0.0, self.degrees - QUICK_ROOM)
+        lowest = self.degrees - above * (1 - math.exp(-seconds / QUICKLY))
+        return lowest - self.slack <= degrees <= self.degrees + self.slack + self.rise * seconds / 60
+
+
 class Cooling:
     """One print's bed and nozzle. Give it every reading from the start of the print on."""
 
@@ -90,13 +148,14 @@ class Cooling:
         self.name, self.port = name, port
         self.timed = f" {TIMED}" if plastic == "PLA" else ""    # another starts from a hotter bed
         self.bed = Sensor(BED_COOL, slack=5, fall=4, rise=60)
-        self.nozzle = Sensor(NOZZLE_COOL, slack=30, fall=90, rise=300)
+        self.nozzle = Nozzle()
         self.announced = False      # the person has been told it can come off
         self._heating = ""
 
     def begin(self):
         """The print has ended. What was read before that does not count."""
         self.lost()
+        self.nozzle.heat_ended()
 
     def lost(self):
         self.bed.forget()
@@ -106,7 +165,7 @@ class Cooling:
         self._heating = ("nozzle" if reading.nozzle_target > 0 else
                          "bed" if reading.bed_target > 0 else "")
         self.bed.read(reading.bed, now)
-        self.nozzle.read(reading.nozzle, now)
+        self.nozzle.read(reading.nozzle, now, reading.nozzle_target)
 
     def say(self, now, trouble="", busy=""):
         """`trouble`: why no reading can be had now; HOOD_UP if it does not answer. `busy`: something else has the printer."""
@@ -130,6 +189,12 @@ class Cooling:
             return Heat(COOL, CAN_COME_OFF, f"The bed is at {bed.degrees} °C and the nozzle at "
                         f"{nozzle.degrees} °C. Lift the hood and ease the part off. The printer stops "
                         "answering while the hood is up: that is normal.")
+        left = nozzle.seconds_left(now)
+        if (bed.cool or bed.degrees < BED_COOL) and nozzle.degrees < NOZZLE_COOL and left > 0:
+            return Heat(WAITING, "Not yet: the nozzle needs more time",
+                        f"It reads {nozzle.degrees} °C already, but a sensor can be wrong, and this "
+                        f"printer's nozzle needs about {_minutes(seconds_to_cool(nozzle.hottest))} "
+                        f"to cool. So wait about {_minutes(left)} more. {HOOD}")
         if bed.degrees < BED_COOL and nozzle.degrees < NOZZLE_COOL:
             return Heat(WAITING, "Nearly: checking once more",
                         f"The bed reads {bed.degrees} °C and the nozzle {nozzle.degrees} °C. {HOOD}")
