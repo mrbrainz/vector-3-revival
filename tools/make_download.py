@@ -91,6 +91,7 @@ inside=${0:A:h:h}
 bundle=${inside:h}
 
 say() {
+  [[ -n $opening ]] && rm -f "$opening"         # told here, so not once more by watch
   [[ $QT_QPA_PLATFORM == offscreen ]] && { print -r -- "$1" >&2; exit 1 }
   osascript -e 'on run argv' -e 'display alert (item 1 of argv) message (item 2 of argv)' \
     -e 'end run' -- "Vector 3 could not open" "$1"
@@ -131,7 +132,7 @@ watch() {
 unset PYTHONPATH PYTHONSTARTUP __PYVENV_LAUNCHER__
 export PYTHONHOME=$inside/Resources/python PYTHONNOUSERSITE=1 PYTHONDONTWRITEBYTECODE=1
 export VECTOR3_LOGS=$logs VECTOR3_APP="$inside/MacOS/Vector 3"
-cd "$inside/Resources/app" || say "A part of it is missing. Get it again."
+cd "$inside/Resources/app" || say "A part of the app is missing. Download it again, and drag the new one to your Applications folder."
 # The Mac asks once whether Vector 3 may send notifications. See vector3/mac_notify.py.
 "$VECTOR3_APP" vector3/mac_notify.py ask > /dev/null 2>&1 < /dev/null &
 exec "$VECTOR3_APP" -m vector3.app >> "$logs/app.log" 2>&1 < /dev/null

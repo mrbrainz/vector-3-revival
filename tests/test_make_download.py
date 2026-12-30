@@ -35,6 +35,11 @@ def test_a_part_with_another_sum_is_never_used(tmp_path):
         M.part("a==1", "a.whl", right, tmp_path)
 
 
+def test_every_part_has_its_licence():
+    there = {each.name.split(" (")[0] for each in (ROOT / "tools" / "licences").iterdir()}
+    assert {"pyserial", "pyobjc-core", "PySide6 and Qt"} <= there      # Python and Printrun bring their own
+
+
 def test_the_parts_are_the_versions_that_the_app_is_tested_with():
     wanted = {line.lower() for line in (ROOT / "requirements.txt").read_text().split() if "pytest" not in line}
     for _, _, own in M.CHIPS.values():
@@ -65,10 +70,10 @@ def shell(tmp_path):
     home = tmp_path / "home"
     home.mkdir()
 
-    def start():
+    def start(**more):
         return subprocess.run(["/bin/zsh", "-f", inside / "Resources" / "start.sh"], capture_output=True, text=True,
                               env={"HOME": str(home), "PATH": "/usr/bin:/bin", "TMPDIR": str(tmp_path),
-                                   "QT_QPA_PLATFORM": "offscreen", "PYTHONPATH": "/somewhere/else"})
+                                   "QT_QPA_PLATFORM": "offscreen", "PYTHONPATH": "/somewhere/else", **more})
     return app, home, start
 
 
@@ -90,6 +95,19 @@ def test_start_refuses_in_the_disk_image_and_without_a_place_for_the_log(shell):
     (home / "Library").write_text("in the way")
     done = start()
     assert done.returncode == 1 and "no place to write down" in done.stderr
+
+
+def test_a_missing_part_is_told_only_once(shell, tmp_path):
+    app, home, start = shell
+    (app / "Contents" / "Resources" / "app").rmdir()
+    told, pretend = tmp_path / "told", tmp_path / "bin"
+    pretend.mkdir()
+    (pretend / "osascript").write_text(f'#!/bin/zsh\nprint -r -- "${{@[-1]}}" >> "{told}"\n')
+    (pretend / "osascript").chmod(0o755)
+    done = start(PATH=f"{pretend}:/usr/bin:/bin", QT_QPA_PLATFORM="")
+    assert done.returncode == 1
+    time.sleep(1.5)         # the one that watches looks every 0.3 s
+    assert told.read_text() == "A part of the app is missing. Download it again, and drag the new one to your Applications folder.\n"
 
 
 def test_the_logs_of_the_project_folder_stay_where_they_are():

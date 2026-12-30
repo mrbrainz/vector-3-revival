@@ -14,20 +14,14 @@ New to the printer? Read [the owner's guide](docs/guide.md): how it behaves, get
 
 For people who only want to use the app. It needs a Mac with macOS 26 or later, and nothing else.
 
-1. Get the disk image for your Mac: "Apple chip", or "Intel". Which one you have is in the Apple menu, under About This Mac.
-2. Open it, and drag Vector 3 to Applications.
+1. Open the Apple menu, then About This Mac. If it says Chip, get "Apple chip". If it says Processor, get "Intel".
+2. Open that disk image, and drag Vector 3 to Applications.
 3. Open Vector 3 from your Applications folder. The Mac refuses the first time, as it does not know who made the app. Choose Done, not Move to Trash.
 4. Open System Settings, then Privacy & Security, and scroll down to Security. Press Open Anyway beside the name Vector 3. Do that within an hour, and give your password. You do this only once for each version.
 
-Did you use an older Vector 3 app, made from this project folder? Put that one in the Trash, and keep only the new one. Your settings, bed height and Stop test stay.
+Did you make a Vector 3 app from the project folder before? It is in the Applications folder of your home folder. Put that one in the Trash and use only the new one. Your settings, bed height and Stop test stay.
 
-If the app does not open, the reason is at the end of `app.log`, in the folder Library/Logs/Vector 3 of your home folder.
-
-To make the disk images (this fetches about 165 MB the first time):
-
-```bash
-.venv/bin/python tools/make_download.py FOLDER --release
-```
+If the app does not open, the reason is at the end of `app.log`. To find it: in Finder choose Go, then Go to Folder, and type `~/Library/Logs/Vector 3`.
 
 ## Setting up Python
 
@@ -47,6 +41,12 @@ To have it as a Mac app, with its own icon and no Terminal window, open Settings
 
 ```bash
 .venv/bin/python tools/make_mac_app.py ~/Applications
+```
+
+To make the disk images of the download (this fetches about 165 MB the first time):
+
+```bash
+.venv/bin/python tools/make_download.py FOLDER --release
 ```
 
 To try the pretend printer by hand, ten times faster than real life:
