@@ -13,7 +13,8 @@ from vector3 import link as L
 from vector3 import places
 from vector3 import printjob as P
 from vector3.safety import Supervisor
-from vector3.worker import GUARD_BACK, GUARD_ENDED, GUARD_GONE, GUARD_NEXT, IF_AGAIN
+from vector3.worker import (GUARD_AND_PRINT, GUARD_BACK, GUARD_ENDED, GUARD_GONE, GUARD_HAD, GUARD_NEXT,
+                            IF_AGAIN, NO_GUARD)
 
 
 def end_guard(window):
@@ -103,17 +104,18 @@ def test_during_a_print(ready, carry_on_first):  # noqa: F811
     at(panel, P.PRINTING)
     end_guard(window)
     ending = ended(panel)
-    assert ending.heading == "The print was stopped" and ending.kind == P.FAILED
+    assert ending.heading == "The print has failed" and ending.kind == P.FAILED
     assert ending.detail.startswith(f"{GUARD_GONE}\n\nHeaters are off.") and ending.heaters_off
     assert "The bed was not lowered" in ending.detail and P.START_AGAIN in ending.detail
     assert heaters_off(window)
     run_until(lambda: carry_on_shown(window))
+    assert window.printing.how_it_went == ending.heading        # what the strip says elsewhere
     if carry_on_first:
         carry_on(window)
         run_until(lambda: not carry_on_shown(window) and not window.worker.link.gate.stopped)
     page = panel.ended_detail
-    run_until(lambda: plain(page).startswith(GUARD_GONE))
-    do_what_it_says(window, lambda: run_until(lambda: plain(page).startswith(GUARD_NEXT)))
+    run_until(lambda: plain(page).startswith(GUARD_GONE.replace(NO_GUARD, GUARD_AND_PRINT)))
+    do_what_it_says(window, lambda: run_until(lambda: plain(page).startswith(GUARD_NEXT.replace(GUARD_HAD, GUARD_AND_PRINT))))
     go(window, places.PRINT)            # it no longer asks for what has been done
     assert page.isVisible() and plain(page).startswith(GUARD_BACK.format("the app stopped the print")) and IF_AGAIN not in plain(page)
     assert "The bed was not lowered" in plain(page)
@@ -171,4 +173,4 @@ def test_the_notification_says_what_the_page_says(ready, monkeypatch):  # noqa: 
     panel = begin(ready)
     at(panel, P.PRINTING)
     end_guard(window)
-    assert ended(panel).heading == "The print was stopped" and told == ["The print was stopped"]
+    assert ended(panel).heading == "The print has failed" and told == ["The print has failed"]

@@ -15,6 +15,7 @@ from .panels import find_panels
 from .panels.connection import ConnectionPanel
 from .panels.temperatures import Temperatures
 from .panels.trouble import WATCH_IT, DangerPage
+from .printjob import BY_YOU
 from .record import CLOSING
 
 EMERGENCY = "Stop can take 15 seconds or more. Emergency: use the printer's power switch."
@@ -27,8 +28,7 @@ IN_USE = {
     places.BED: "The bed is in use. The paper test, levelling and moving the bed come back when the "
                 "print is done.",
 }
-THE_PRINT_WAS = ("The print was stopped. The Print page says what happened. Press Carry on to use the "
-                 "printer again.")
+SEE_THE_PRINT_PAGE = "{}. The Print page says what happened. Press Carry on to use the printer again."
 UNTIL_CARRY_ON = "Nothing more happens until you press Carry on."
 OFF_NOW = "The heaters are off now."
 NOT_ANY_MORE = "The printer is not connected any more. Its heaters were off."
@@ -704,7 +704,9 @@ class MainWindow(QMainWindow):
         else:
             twice = self.place == places.PRINT and self.printing.says_heat_is_off
             why = self._halted_short if twice else self._halted_by
-            self.halted.say(THE_PRINT_WAS if by_print else f"{why} {UNTIL_CARRY_ON}")
+            went = self.printing.how_it_went or (
+                "The print was stopped" if why.startswith(BY_YOU) else "The print has failed")
+            self.halted.say(SEE_THE_PRINT_PAGE.format(went) if by_print else f"{why} {UNTIL_CARRY_ON}")
 
     def _carry_on(self):
         if self.worker.carry_on():

@@ -228,6 +228,38 @@ def test_an_ending_this_version_does_not_know_still_opens_and_stays_in_the_file(
     assert json.loads(file(key).read_text())["ended"] == ended
 
 
+def test_the_reason_is_kept():
+    why = "The nozzle is too hot. It reads 231 °C."
+    key = add(ended="failed", reason=why)
+    assert P.note(key, "Hi") and P.answer(key, P.NOT_RIGHT)
+    assert P.read().prints[0].reason == why
+
+
+def test_a_print_that_began_gets_its_reason_when_it_ends():
+    key = P.begin(**AT_THE_START)
+    assert P.read().prints[0].reason == ""
+    assert P.add(**{**CUBE, "ended": "failed"}, reason="Lost the connection.") == key
+    assert P.read().prints[0].reason == "Lost the connection."
+
+
+def test_one_from_before_reasons_were_kept_has_none():
+    key = add()
+    file(key).write_text(json.dumps({name: value for name, value in GOOD_FILE.items() if name != "reason"}))
+    (one,), unreadable = P.read()
+    assert (one.key, one.reason, unreadable, P.put_aside()) == (key, "", 0, 0)
+
+
+@pytest.mark.parametrize("wrong", [None, 5, [], object(), b"bytes", "\ud800"])
+def test_a_reason_that_cannot_be_kept_never_costs_the_print(wrong):
+    key = add(ended="failed", reason=wrong)
+    (one,), unreadable = P.read()
+    assert (one.key, one.ended, one.reason, unreadable) == (key, "failed", "", 0)
+    if wrong is None or isinstance(wrong, (int, list)):         # nor in a file
+        file(key).write_text(json.dumps({**GOOD_FILE, "reason": wrong}))
+        (one,), unreadable = P.read()
+        assert (one.reason, unreadable, P.put_aside()) == ("", 0, 0)
+
+
 def test_one_saved_without_an_ending_still_opens():
     key = add()
     file(key).write_text(json.dumps({name: value for name, value in GOOD_FILE.items()

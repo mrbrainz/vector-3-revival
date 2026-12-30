@@ -22,6 +22,9 @@
 - `filament_mm` is the length used up to the end, not what the whole file needs. It is an
   estimate, as the feeder can slip: say "about". None is not known, there and in `taken`,
   `bed_height`, `nozzle` and `bed`. Show it as "not known", never as 0.
+- `reason` is why the print failed or was stopped: `ending.reason`, as printjob.py gave it. "" is
+  not known, as in every print from before it was kept: then say nothing about it. Whatever is
+  wrong with it, the print itself is kept.
 - Both wait for the disk: call begin() before the first command is sent, and add() once the
   heaters are off.
 - Nothing here raises. begin() and add() give "" if the print could not be kept; answer(),
@@ -72,6 +75,7 @@ class PastPrint:
     filament_mm: float | None = None        # used, an estimate
     turned_out: str = NO_ANSWER
     note: str = ""
+    reason: str = ""                # why it failed or was stopped, or "" if not known
 
 
 class Past(NamedTuple):
@@ -84,14 +88,14 @@ def begin(*, file, printer, start, bed_height, nozzle, bed):
     return _keep(file, printer, start, None, bed_height, nozzle, bed, NOT_KNOWN, None)
 
 
-def add(*, file, printer, start, taken, bed_height, nozzle, bed, ended, filament_mm):
+def add(*, file, printer, start, taken, bed_height, nozzle, bed, ended, filament_mm, reason=""):
     """Keep a print that has ended. Returns its key, or "" if it could not be kept."""
     if ended == NOT_KNOWN:
         return ""
-    return _keep(file, printer, start, taken, bed_height, nozzle, bed, ended, filament_mm)
+    return _keep(file, printer, start, taken, bed_height, nozzle, bed, ended, filament_mm, reason)
 
 
-def _keep(file, printer, start, taken, bed_height, nozzle, bed, ended, filament_mm):
+def _keep(file, printer, start, taken, bed_height, nozzle, bed, ended, filament_mm, reason=""):
     try:
         if start.tzinfo is None:
             start = start.astimezone()
@@ -99,7 +103,7 @@ def _keep(file, printer, start, taken, bed_height, nozzle, bed, ended, filament_
         who = hashlib.sha256(json.dumps([utc.isoformat(), printer]).encode()).hexdigest()[:8]
         key = f"{utc:%Y%m%dT%H%M%SZ}-{who}"
         new = _checked(PastPrint(key, os.fspath(file), printer, start, taken, bed_height, nozzle,
-                                 bed, ended, filament_mm))
+                                 bed, ended, filament_mm, reason=_words(reason)))
         if ended not in (*ENDINGS, NOT_KNOWN):
             return ""
         with _one_at_a_time:
@@ -200,6 +204,7 @@ def _load(key):
         kept = json.loads(data.decode("utf-8"))
         # Something a newer version of the app added is no damage: it is passed over.
         kept = {each.name: kept[each.name] for each in fields(PastPrint) if each.name in kept}
+        kept["reason"] = _words(kept.get("reason"))
         return _checked(PastPrint(**{"ended": NOT_KNOWN, **kept, "key": key,
                                      "start": dt.datetime.fromisoformat(kept["start"])}))
     except (ValueError, TypeError, KeyError, ArithmeticError, RecursionError):
@@ -210,6 +215,11 @@ def _load(key):
         os.rename(path, aside)
         _aside.add(key)
         return None
+
+
+def _words(reason):
+    """Never worth losing a print over, so what is no text, or cannot be written, is left out."""
+    return reason.encode("utf-8", "ignore").decode() if isinstance(reason, str) else ""
 
 
 def _checked(one):

@@ -308,6 +308,20 @@ def test_carry_on_does_not_sound_like_going_on_with_the_print(ready):  # noqa: F
                                           "Carry on to use the printer again.")
 
 
+def test_the_strip_calls_a_failed_print_failed(ready):  # noqa: F811
+    window, _ = ready
+    panel = begin(ready)
+    at(panel, P.PRINTING)
+    with window.connection.port.lock:
+        printer(window).reset()
+    assert ended(panel).kind == P.FAILED
+    run_until(panel.carry_on.isVisible)                     # the Print page opens by itself
+    go(window, places.HELP)
+    assert window.halted.isVisible()
+    assert window.halted.label.text() == ("The print has failed. The Print page says what happened. Press "
+                                          "Carry on to use the printer again.")
+
+
 def test_the_bar_and_the_page_agree_on_how_old_a_reading_is(ready, monkeypatch):  # noqa: F811
     window, _ = ready
     panel, bar = begin(ready), window.temperatures.nozzle

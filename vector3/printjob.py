@@ -614,7 +614,7 @@ class PrintRun:
         end = time.monotonic() + 90         # restarting the board twice, and then some
         while self.supervisor.last_stop is self._last_stop:
             if time.monotonic() > end:
-                return self.supervisor.stop("The print was stopped.")
+                return self.supervisor.stop("Stopping the printer took too long.")
             time.sleep(0.02)
         if not self._fault(problem):
             time.sleep(0.05)            # one that had to wait for that stop begins at once

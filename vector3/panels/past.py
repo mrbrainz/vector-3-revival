@@ -11,7 +11,8 @@ from PySide6.QtWidgets import (QGroupBox, QHBoxLayout, QLabel, QPushButton, QScr
 
 from .. import filament_left, filecheck, past_prints, places, printjob, record, style
 from ..gate import LIMITS_FILE, Limits
-from ..print_words import breakable
+from ..print_words import breakable, what_happened
+from ..worker import GUARD_AND_PRINT, GUARD_ENDED
 from .turned_out import ANSWERS, TurnedOut
 
 AT_ONCE = 50                # prints in the list. Never more: a long page holds up the window, and Stop
@@ -71,6 +72,15 @@ def in_short(one, now):
     else:
         out += [ENDED[one.ended], how_long(one.taken)]
     return ". ".join(filter(None, out)) + "."
+
+
+def why(one):
+    """Why it failed or was stopped, as the Print page said it, or "" if that was not kept."""
+    if one.ended not in (printjob.FAILED, printjob.STOPPED):
+        return ""
+    if one.reason in GUARD_ENDED:       # that page also says how the guard is now
+        return GUARD_AND_PRINT
+    return breakable(what_happened(one.reason))
 
 
 def settings(one, now, name_printer):
@@ -181,7 +191,7 @@ class PastPanel(QGroupBox):
         self.back = QPushButton("Back to the list")
         self.back.clicked.connect(lambda: self.open(""))
         self.name = label("subheading")
-        self.how = label()
+        self.how, self.why = label(), label()
         self.settings_heading = label("strong")
         self.settings_heading.setText("Settings")
         self.settings = label()
@@ -208,7 +218,7 @@ class PastPanel(QGroupBox):
         inside = QVBoxLayout(self.one)
         inside.setContentsMargins(0, 0, 0, 0)
         inside.addWidget(self.back, 0, Qt.AlignmentFlag.AlignLeft)
-        for widget in (self.name, self.how, self.turned_out, self.settings_heading, self.settings):
+        for widget in (self.name, self.how, self.why, self.turned_out, self.settings_heading, self.settings):
             inside.addWidget(widget)
         inside.addWidget(self.delete, 0, Qt.AlignmentFlag.AlignLeft)
         inside.addWidget(self.question)
@@ -305,6 +315,8 @@ class PastPanel(QGroupBox):
         printers = {each.printer for each in prints} - {record.PRACTICE}
         self.name.setText(breakable(one.file))
         self.how.setText(in_short(one, now))
+        self.why.setText("" if now else why(one))
+        self.why.setVisible(bool(self.why.text()))
         self.settings.setText(settings(one, now, len(printers) > 1))
         self.turned_out.ask(one.key, one.turned_out, one.note)
         self.turned_out.setVisible(not now)

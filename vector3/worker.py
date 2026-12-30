@@ -30,8 +30,10 @@ IF_AGAIN = "If this comes back, close the app and open it again."
 GUARD_GONE = (f"{NO_GUARD} {WHY_GUARD} Go to Printer, press Disconnect, then connect again. "
               f"{IF_AGAIN}")
 # What the same words become once the person has done the first and then the second half of it.
-GUARD_NEXT = f"The app's crash guard had stopped. {WHY_GUARD} Now go to Printer and connect again."
+GUARD_HAD = "The app's crash guard had stopped."
+GUARD_NEXT = f"{GUARD_HAD} {WHY_GUARD} Now go to Printer and connect again."
 GUARD_BACK = "The app's crash guard had stopped, so {}. The guard is running again now."
+GUARD_AND_PRINT = "The app's crash guard had stopped, so the app stopped the print."
 
 
 @dataclass(frozen=True)

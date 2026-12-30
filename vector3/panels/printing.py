@@ -15,7 +15,7 @@ from .. import (bed_height, cooling, notify, places, plastics, print_words, prin
                 style)
 from ..print_words import breakable, raising_left, short, time_left
 from ..safety import too_warm
-from ..worker import GUARD_GONE, about_guard
+from ..worker import GUARD_AND_PRINT, GUARD_GONE, GUARD_HAD, NO_GUARD, about_guard
 from . import picture
 from .temperatures import unread
 from .turned_out import TurnedOut
@@ -66,14 +66,18 @@ NOT_BEGUN = "The print did not start"
 PRESS_CARRY_ON = "Press Carry on to use the printer again. It does not continue this print."
 
 
+def guard_ended_it(words):
+    """First what happened, as Past prints says it, and then what there is to do about it."""
+    return words.replace(NO_GUARD, GUARD_AND_PRINT).replace(GUARD_HAD, GUARD_AND_PRINT)
+
+
 def without_guard(ending, begun):
     """If the crash guard has ended: that, and what to do. Any other ending as it is."""
     if ending.kind != printjob.FAILED or about_guard(ending.detail) == ending.detail:
         return ending
     if not begun and ending.heaters_off:
         return replace(ending, heading=NOT_BEGUN, detail=GUARD_GONE)
-    return replace(ending, heading="The print was stopped",
-                   detail=about_guard(ending.detail).replace(f"{GUARD_GONE} ", f"{GUARD_GONE}\n\n"))
+    return replace(ending, detail=about_guard(ending.detail).replace(f"{GUARD_GONE} ", f"{GUARD_GONE}\n\n"))
 
 
 class PrintingPanel(QGroupBox):
@@ -575,6 +579,11 @@ class PrintingPanel(QGroupBox):
         return self._stopped_it and self._ending is not None
 
     @property
+    def how_it_went(self):
+        """For the strip, in the words of this page's heading. "" until the print has ended."""
+        return self._ending.heading if self.tells_stop else ""
+
+    @property
     def lost_by_restart(self):
         return self.tells_stop and self._ending.lost == printjob.RESTARTED
 
@@ -809,10 +818,10 @@ class PrintingPanel(QGroupBox):
         elif ending.kind == printjob.FINISHED:
             words = ending.detail.replace(WAIT, "").strip() if self._cooling else ending.detail
         else:
-            words = self._worker.as_it_is_now(about_guard(print_words.how_it_ended(
+            words = guard_ended_it(self._worker.as_it_is_now(about_guard(print_words.how_it_ended(
                 ending, self._cooled, self._worker.link.state != L.DISCONNECTED, self._off_late,
                 self._watch, self._cooled and self._bed_up)),
-                "the app stopped the print")
+                "the app stopped the print"))
         advice = plastics.too_cool(self._job.material, words) if self._job else ""
         self.ended_detail.setText(breakable("\n".join(filter(None, (words, advice)))))
 

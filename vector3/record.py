@@ -191,18 +191,18 @@ class Record:
             self._recorder.do(self._open)
 
     def run(self, print_run):
-        kind = printjob.FAILED
+        kind, reason = printjob.FAILED, ""
         try:
             ending = print_run.run()
-            kind = ending.kind
+            kind, reason = ending.kind, ending.reason
             # Whether it was a fault or somebody's STOP, printjob.py knows best.
             if kind == printjob.FAILED and self._first_stop == (CLOSING, True):
-                kind = past_prints.CLOSED
+                kind, reason = past_prints.CLOSED, ""       # which says it all
             return ending
         finally:
             if self._start is not None:         # not refused before it began
                 taken = max(0.0, self._clock() - self._began)
-                self._recorder.do(lambda: self._close(kind, taken), self._on_kept)
+                self._recorder.do(lambda: self._close(kind, taken, reason), self._on_kept)
                 self._recorder.going_on(False)
 
     # ---- on the recorder's thread ---------------------------------------------
@@ -218,11 +218,12 @@ class Record:
     def _open(self):
         self._recorder.now = past_prints.begin(**self._about())
 
-    def _close(self, kind, taken):
+    def _close(self, kind, taken, reason):
         self._recorder.now = ""
         # What part of a print used is not known here, and must not be guessed.
         whole = self._job.check.summary.filament_mm if kind == printjob.FINISHED else None
-        return past_prints.add(**self._about(), taken=taken, ended=kind, filament_mm=whole or None)
+        return past_prints.add(**self._about(), taken=taken, ended=kind, filament_mm=whole or None,
+                               reason=reason)
 
 
 def printer_name(port):

@@ -102,6 +102,8 @@ def test_a_print_that_did_not_finish(recorder, boss, port, tmp_path, how, kind):
     assert going.end().kind == kind
     run_until(lambda: going.kept)
     assert only().ended == kind and only().filament_mm is None      # never the whole file's
+    assert only().reason == going.ending.reason
+    assert bool(only().reason) == (how != "cancel")
 
 
 @pytest.mark.parametrize("stops, kept", [
@@ -119,10 +121,11 @@ def test_the_first_stop_says_why_the_print_ended(recorder, tmp_path, stops, kept
             made.noticed()
             for stop in stops:
                 made.stopping(*stop)
-            return P.Ending(P.FAILED, "", "", True)
+            return P.Ending(P.FAILED, "", "", True, reason="The first one.")
     assert made.run(Run()).kind == P.FAILED         # the Print page is told what it always was
     run_until(lambda: went)
     assert only().ended == kept
+    assert only().reason == ("" if kept == "closed" else "The first one.")
 
 
 def test_a_refused_print_is_no_print(recorder, boss, tmp_path):  # noqa: F811

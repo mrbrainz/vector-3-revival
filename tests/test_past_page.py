@@ -108,6 +108,31 @@ def test_one_print(opened):
     assert stored(key).turned_out == past_prints.NO_ANSWER
 
 
+@pytest.mark.parametrize("ended, reason, says", [
+    ("failed", "The nozzle is too hot.", "The nozzle is too hot."),
+    ("stopped", "Stopped by you.", "You pressed STOP."),
+    ("failed", "The crash guard stopped running.",
+     "The app's crash guard had stopped, so the app stopped the print."),
+    ("failed", "", ""), ("finished", "Odd.", ""), ("cancelled", "", ""), (past_prints.CLOSED, "Closing.", "")])
+def test_why_it_ended(ended, reason, says, opened):
+    key = add(ended=ended, reason=reason)
+    page = opened()
+    assert "why" not in page.rows[0].words.text()
+    page.open(key)
+    assert page.why.text().replace("\u200b", "") == says and page.why.isVisible() == bool(says)
+    if says:
+        tops = [each.mapTo(page, each.rect().topLeft()).y() for each in (page.how, page.why, page.turned_out)]
+        assert tops == sorted(tops)
+
+
+def test_a_print_going_on_has_no_reason(opened):
+    key = add(ended="failed", reason="Too hot.")
+    page = opened()
+    page.recorder.now = page._now = key
+    page.open(key)
+    assert not page.why.isVisible()
+
+
 @pytest.mark.parametrize("mm, words", [(200, "Under 1 g of filament (0.2 m)"),
                                        (49, "Under 1 g of filament"), (0, "Under 1 g of filament")])
 def test_a_little_filament(mm, words):

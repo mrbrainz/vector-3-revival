@@ -13,6 +13,7 @@ from test_printjob import END, LONG, START
 
 from vector3 import past_prints, places
 from vector3 import printjob as P
+from vector3.panels.past import PastPanel
 
 
 def only():
@@ -339,3 +340,50 @@ def test_everything_can_be_reached_after_a_print_in_the_smallest_window(done):
     window, panel = done
     window.resize(1, 1)
     in_reach(window, *panel.turned_out.buttons.values(), panel.turned_out.keep, panel.another)
+
+
+@pytest.mark.parametrize("cause", ["cable", "restart", "too hot", "STOP", "guard"])
+def test_why_it_ended_in_the_words_of_the_print_page(ready, cause):  # noqa: F811
+    window, _ = ready
+    go(window, places.PRINT)
+    panel = begin(ready)
+    at(panel, P.PRINTING)
+    port = window.connection.port
+    if cause == "cable":
+        port.unplug()
+    elif cause == "STOP":
+        window.stop.click()
+    elif cause == "guard":
+        window.worker.supervisor._guard.kill()
+    else:
+        with port.lock:
+            printer(window).reset() if cause == "restart" else setattr(printer(window).nozzle, "stuck_on", True)
+    run_until(lambda: not panel.running and panel._kept, 60)
+    if cause == "cable":                    # until then the danger page covers everything
+        port.plug_in()
+        run_until(lambda: not window.danger.isVisible(), 40)
+    said = panel.ended_detail.text().replace("\u200b", "")
+    heading, listed = (("The print was stopped", "Stopped") if cause == "STOP" else
+                       ("The print has failed", "Failed"))
+    assert panel.ended.text() == heading
+    window._open_past(panel._kept)
+    past = window.past
+    run_until(window.halted.isVisible)
+    assert window.halted.label.text().startswith(f"{heading}. The Print page says what happened.")
+    run_until(lambda: f". {listed}. " in past.how.text())
+    run_until(lambda: past.why.isVisible() and past.why.text())
+    why = past.why.text().replace("\u200b", "")
+    assert why and "\n" not in why
+    if cause == "guard":                    # the Print page also says what to do about it
+        assert why == "The app's crash guard had stopped, so the app stopped the print."
+    assert said.startswith(why) and said[len(why)] in " \n"
+    if cause == "too hot":
+        with port.lock:
+            printer(window).nozzle.stuck_on = False
+    again = PastPanel(None)                 # as after closing the app and opening it
+    try:
+        run_until(lambda: again._listed is not None)
+        again.open(only().key)
+        assert again.why.text().replace("\u200b", "") == why
+    finally:
+        again.recorder.finish(5)
